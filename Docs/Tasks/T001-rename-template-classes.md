@@ -85,3 +85,9 @@ TopDown 템플릿에서 생성된 기본 클래스 3개를 명명 규칙에 맞�
 - RA.log에서 Lvl_TopDown PIE 월드와 BP_TopDownGameMode_C 사용 확인. Error 및 Blueprint Runtime Error 검색 결과 없음.
 - 검증 후 MCP StopPIE로 종료. 소스 변경이 없어 C++ 재빌드는 생략했다.
 - 후속 결정 필요: 현재 BP 기반 템플릿을 유지할지, 별도 작업에서 새 C++ 부모로 이관하고 중복 입력·카메라 로직을 정리할지 검토한다.
+
+### 프로젝트 파일 재생성 후 빌드 검증 (2026-11-24)
+- UE 5.8.4의 공식 UnrealBuildTool에 `-projectfiles -project=RA/RA.uproject -game -rocket -progress`를 전달해 Generate Visual Studio project files와 동일한 프로젝트 파일 생성 기능 실행: Result: Succeeded.
+- 생성 후 RAEditor Win64 Development 빌드: Result: Succeeded (Target is up to date).
+- 생성 시 VS 2022가 .NET 10 C# 프로젝트를 지원하지 않는다는 안내가 있었다. 게임 솔루션 생성은 성공했고 Automation_RA 솔루션은 VS 2026 대상으로 생성되었다.
+- 생성된 솔루션과 자동 생성물은 기존 .gitignore에 의해 제외되며 커밋하지 않았다.
