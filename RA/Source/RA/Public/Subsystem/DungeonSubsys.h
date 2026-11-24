@@ -8,6 +8,7 @@
 class UDungeonDefinitionDA;
 class ADungeonModuleAct;
 struct FActorSpawnParameters;
+struct FDungeonMarkRow;
 
 DECLARE_LOG_CATEGORY_EXTERN(LogDungeon, Log, All);
 
@@ -16,12 +17,14 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE(FDungeonBuiltSignature);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FDungeonCellEnteredSignature, FIntPoint, Coord, bool, bFirstVisit);
 /** 두 칸 사이 경계가 바뀌었을 때 (금 간 벽 파괴 등) */
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_ThreeParams(FDungeonEdgeChangedSignature, FIntPoint, Coord, EDungeonDir, Dir, EDungeonEdge, NewEdge);
+/** 표식 조사를 마쳤을 때 (칸, 표식 행 이름) */
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FDungeonMarkSurveyedSignature, FIntPoint, Coord, FName, MarkRowName);
 
 /**
  * 현재 월드의 격자 던전을 만들고 추적한다.
  * - 지형(칸 역할·통로·금 간 벽·모듈·표식)은 MapSeed만으로, 적·발견물 배치는 RunSeed만으로 정한다.
  * - 플레이어 폰이 있는 칸을 매 틱 확인해 칸 진입 이벤트와 룬 훅(Event.Rune.RoomEnter)을 보낸다.
- * 지도 기록(M1-3)과 귀환·판매(M1-4)는 이 클래스의 조회 함수와 이벤트에 붙인다.
+ * - 이번 출정의 지도 기록(FDungeonMapRecord: 방문 칸, 조사한 표식)을 가진다. 지도 화면과 귀환·판매(M1-4)가 읽는다.
  */
 UCLASS()
 class RA_API UDungeonSubsys : public UTickableWorldSubsystem
@@ -78,6 +81,13 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Dungeon")
 	bool SetEdge(FIntPoint Coord, EDungeonDir Dir, EDungeonEdge NewEdge);
 
+	/**
+	 * 그 칸의 표식을 조사 완료로 기록하고 OnMarkSurveyed를 보낸다. 표식 액터(ADungeonMarkAct)가 E 입력으로 부른다.
+	 * 표식이 없거나 이미 조사했으면 false. 같은 표식은 한 번만 기록된다.
+	 */
+	UFUNCTION(BlueprintCallable, Category = "Dungeon")
+	bool SurveyMark(FIntPoint Coord);
+
 	// ---- 조회 ----
 
 	UFUNCTION(BlueprintPure, Category = "Dungeon")
@@ -111,9 +121,26 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Dungeon")
 	bool GetPlayerCell(FIntPoint& OutCoord) const;
 
-	/** 이번 출정에서 들른 칸 (들른 순서) */
+	/** 이번 출정에서 들른 서로 다른 칸 (처음 들른 순서) */
 	UFUNCTION(BlueprintPure, Category = "Dungeon")
-	const TArray<FIntPoint>& GetVisitedCells() const { return VisitedOrder; }
+	const TArray<FIntPoint>& GetVisitedCells() const { return MapRecord.VisitedCells; }
+
+	/** 이번 출정의 지도 기록 (방문 칸·조사한 표식). 판매가 계산(M1-4)은 이 값만 읽으면 된다. */
+	UFUNCTION(BlueprintPure, Category = "Dungeon")
+	const FDungeonMapRecord& GetMapRecord() const { return MapRecord; }
+
+	UFUNCTION(BlueprintPure, Category = "Dungeon")
+	bool IsMarkSurveyed(FIntPoint Coord) const { return MapRecord.IsSurveyed(Coord); }
+
+	/**
+	 * 월드 위치를 격자 좌표(실수)로 바꾼다. 칸 중심이 정수 좌표다. (X = 북, Y = 동)
+	 * 지도 화면이 플레이어 위치를 칸 안의 점으로 그릴 때 쓴다. 던전이 없으면 false.
+	 */
+	UFUNCTION(BlueprintPure, Category = "Dungeon")
+	bool WorldToGridPosition(const FVector& WorldLocation, FVector2D& OutGridPosition) const;
+
+	/** 표식 행 (던전 정의의 MarkTable). 없으면 nullptr */
+	const FDungeonMarkRow* FindMarkRow(FName RowName) const;
 
 	UFUNCTION(BlueprintPure, Category = "Dungeon")
 	ADungeonModuleAct* GetModuleAt(FIntPoint Coord) const;
@@ -127,6 +154,9 @@ public:
 	UPROPERTY(BlueprintAssignable, Category = "Dungeon")
 	FDungeonEdgeChangedSignature OnEdgeChanged;
 
+	UPROPERTY(BlueprintAssignable, Category = "Dungeon")
+	FDungeonMarkSurveyedSignature OnMarkSurveyed;
+
 	// UTickableWorldSubsystem
 	virtual void Tick(float DeltaTime) override;
 	virtual TStatId GetStatId() const override;
@@ -137,7 +167,7 @@ protected:
 
 private:
 	void SpawnModules();
-	void SpawnPlacement(const FDungeonPlacement& Placement);
+	AActor* SpawnPlacement(const FDungeonPlacement& Placement);
 	void HandleCellEntered(const FIntPoint& Coord);
 
 	UPROPERTY()
@@ -153,8 +183,7 @@ private:
 	UPROPERTY()
 	TArray<TObjectPtr<AActor>> SpawnedActors;
 
-	TSet<FIntPoint> VisitedSet;
-	TArray<FIntPoint> VisitedOrder;
+	FDungeonMapRecord MapRecord;
 	FIntPoint PlayerCell = FIntPoint(INDEX_NONE, INDEX_NONE);
 	bool bHasPlayerCell = false;
 };

@@ -115,6 +115,32 @@ struct RA_API FDungeonPlacement
 };
 
 /**
+ * 이번 출정의 지도 기록. 지도 판매가(README 7.3)와 지도 화면이 읽는다.
+ * 칸과 표식은 서로 다른 것만 한 번씩 들어간다. (왕복해도 한 번만 계산)
+ * 판매가 = VisitedCells.Num() × 던전 정의 GoldPerVisitedCell + SurveyedMarks.Num() × GoldPerSurveyedMark (+ 의뢰 완료금, M1-4)
+ */
+USTRUCT(BlueprintType)
+struct RA_API FDungeonMapRecord
+{
+	GENERATED_BODY()
+
+	/** 이 기록을 만든 지형의 MapSeed. 지도를 보관해 재출정할 때 이 값을 넘긴다. */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Dungeon")
+	int32 MapSeed = 0;
+
+	/** 들른 서로 다른 칸 (처음 들른 순서) */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Dungeon")
+	TArray<FIntPoint> VisitedCells;
+
+	/** 조사를 마친 표식이 있는 칸 (조사한 순서). 표식 행 이름은 FDungeonCell::MarkRowName */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Dungeon")
+	TArray<FIntPoint> SurveyedMarks;
+
+	bool IsVisited(const FIntPoint& Coord) const { return VisitedCells.Contains(Coord); }
+	bool IsSurveyed(const FIntPoint& Coord) const { return SurveyedMarks.Contains(Coord); }
+};
+
+/**
  * 생성된 격자 지형. 같은 던전 정의와 같은 MapSeed면 항상 같은 값이 나온다.
  * Cells는 GridSize.X × GridSize.Y 크기이며 인덱스 = Y * GridSize.X + X 이다.
  */

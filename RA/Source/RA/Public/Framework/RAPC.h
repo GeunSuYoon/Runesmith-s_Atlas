@@ -7,6 +7,7 @@
 
 class UInputMappingContext;
 class UInputAction;
+class UUserWidget;
 struct FInputActionValue;
 
 /**
@@ -18,6 +19,8 @@ struct FInputActionValue;
  *   진행 중이면 Event.Input.Attack을 보내 다음 타를 예약한다. 이때 EventMagnitude에 클릭 순간의 커서 Yaw(도)를 담는다.
  * - 조준: State.AimLocked 등 FaceCursorBlockedTags가 없으면 매 프레임 커서가 가리키는 지면 지점
  *   (폰 높이의 수평면)을 향해 폰을 돌린다. 회피 중에도 돈다.
+ * - 조사: E. 폰과 겹친 액터 중 IInteractIntf를 구현하고 CanInteract가 true인 가장 가까운 것에 Interact를 부른다.
+ * - 지도: Tab. MapWidgetClass 위젯(WBP_Dungeon_Map)을 화면에 띄우거나 내린다. 게임은 멈추지 않는다.
  * 입력 에셋과 조준 설정은 블루프린트 기본값에서 지정한다.
  */
 UCLASS(abstract)
@@ -59,14 +62,35 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "Input")
 	TObjectPtr<UInputAction> AttackAction;
 
+	/** 조사 (E) */
+	UPROPERTY(EditDefaultsOnly, Category = "Input")
+	TObjectPtr<UInputAction> InteractAction;
+
+	/** 지도 화면 열기/닫기 (Tab) */
+	UPROPERTY(EditDefaultsOnly, Category = "Input")
+	TObjectPtr<UInputAction> MapAction;
+
+	/** Tab으로 띄우는 지도 화면 위젯 (WBP_Dungeon_Map, 부모 UDungeonMapWdgt) */
+	UPROPERTY(EditDefaultsOnly, Category = "UI")
+	TSubclassOf<UUserWidget> MapWidgetClass;
+
+	/** 지도 화면의 뷰포트 Z 순서 */
+	UPROPERTY(EditDefaultsOnly, Category = "UI")
+	int32 MapWidgetZOrder = 10;
+
 private:
 	void OnMove(const FInputActionValue& Value);
 	void OnDodge();
 	void OnAttack();
+	void OnInteract();
+	void OnToggleMap();
 
 	/** 커서가 가리키는 지면 지점으로 폰을 돌린다. */
 	void UpdateFaceCursor(float DeltaTime);
 
 	/** 폰에서 커서가 가리키는 지면 지점(폰 높이의 수평면)으로 향하는 Yaw(도). 구할 수 없으면 false. */
 	bool GetCursorAimYaw(float& OutYaw) const;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UUserWidget> MapWidget;
 };
