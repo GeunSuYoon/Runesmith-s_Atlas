@@ -47,6 +47,29 @@ Source/RA/
 │ └ Framework/     (GameMode, PlayerController, HUD, PlayerState)
 ```
 
+### 1.2. 에디터 에셋 폴더 구조 (`Content/RA/`)
+
+에디터에서 만드는 바이너리 에셋(`.uasset`, `.umap`)은 모두 `Content/RA/[LogicName]/` 아래에 만든다.
+
+```
+Content/RA/
+├ Player/              ← [LogicName] 폴더
+│ ├ Animation/         ← 필요하면 하위 폴더 추가
+│ └ Input/
+├ Rune/
+│ ├ Fire/
+│ └ Break/
+├ Dungeon/
+│ └ OldMine/
+└ Test/                ← 기능 테스트 전용 (AGENTS.md 7장)
+```
+
+- **`[LogicName]`**은 그 에셋이 속한 기능·로직 이름을 PascalCase 영문으로 쓴다. (예: `Player`, `Enemy`, `Rune`, `Dungeon`, `Inventory`, `UI`)
+- 같은 로직의 폴더가 이미 있으면 그 폴더에 만든다. 새 로직일 때만 새 폴더를 만든다.
+- 필요에 따라 하위 폴더를 추가로 만들 수 있다. 하위 폴더 이름도 PascalCase 영문이다. (예: `Rune/Fire/`, `Enemy/MineWorm/`, `Player/Animation/`)
+- 예외: 외부 에셋 원본은 `Content/_ExternalAssets/`, 개인 테스트는 `Content/Developers/<이름>/`에 둔다. (4.3 참고)
+- 템플릿 폴더(`Content/TopDown/`, `Content/Variant_Strategy/`, `Content/Variant_TwinStick/` 등)에는 새 에셋을 만들지 않는다.
+
 ---
 
 ## 2. C++ 클래스 명명 규칙
