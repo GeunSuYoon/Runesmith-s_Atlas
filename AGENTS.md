@@ -54,7 +54,13 @@ Runesmith-s_Atlas/          ← 저장소 루트 (에이전트 문서 위치)
 - `RA/Source/RA/Variant_Strategy/`, `RA/Source/RA/Variant_TwinStick/` (템플릿 코드)
 - `RA/Binaries/`, `RA/Intermediate/`, `RA/Saved/`, `RA/DerivedDataCache/`, `*.sln` (자동 생성물)
 - `RA/Content/_ExternalAssets/` (외부 에셋 원본)
-- `.uasset`, `.umap`은 바이너리라서 에이전트가 직접 편집할 수 없다. 에디터 작업이 필요하면 **"에디터에서 해야 할 일"** 목록으로 남긴다.
+- `.uasset`, `.umap`은 바이너리라서 파일로 직접 편집하지 않는다. 에디터 작업은 아래 "에디터 MCP"로 하거나, MCP를 쓸 수 없으면 **"에디터에서 해야 할 일"** 목록으로 남긴다.
+
+### 에디터 MCP (`unreal-mcp`)
+- 에디터를 열면 UE 내장 MCP 서버가 `http://127.0.0.1:8000/mcp`로 자동 시작된다. 연결 설정은 루트의 `.mcp.json`(Claude), `.gemini/settings.json`(Gemini), `.codex/config.toml`(Codex)에 있다.
+- 에디터가 꺼져 있으면 연결되지 않는다. 이때는 "에디터에서 해야 할 일" 목록으로 대신한다.
+- 조회(에셋·블루프린트·태그·설정 확인)는 자유롭게 한다.
+- 에셋 생성·수정·삭제는 작업 요청서나 사용자 요청 범위 안에서만 하고, 완료 보고에 바꾼 에셋 경로를 적는다. 에셋 이름은 `GenerateRules.md` 4장을 따른다.
 
 ### Git
 - 작업 하나에 브랜치 하나를 쓴다. 이름은 `feat-<기능>`, `fix-<대상>`, `docs-<대상>` 형식이다. (예: `feat-player`)
