@@ -1,0 +1,217 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Engine/DataAsset.h"
+#include "Engine/DataTable.h"
+#include "Data/DungeonLayout.h"
+#include "DungeonDefinitionDA.generated.h"
+
+class ADungeonModuleAct;
+class UTexture2D;
+
+/**
+ * 격자 프리셋 한 행. 던전 정의의 GridPresetTable에 들어간다.
+ * MapSeed가 Weight 비율로 행 하나를 고르고, 그 행의 수치로 지형을 만든다.
+ */
+USTRUCT(BlueprintType)
+struct RA_API FDungeonGridPresetRow : public FTableRowBase
+{
+	GENERATED_BODY()
+
+	/** MapSeed가 이 프리셋을 고를 비중 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Grid", meta = (ClampMin = "0"))
+	float Weight = 1.f;
+
+	/** 격자 크기 (X = 북쪽 칸 수, Y = 동쪽 칸 수) */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Grid")
+	FIntPoint GridSize = FIntPoint(6, 6);
+
+	/** 입구 칸 좌표 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Grid")
+	FIntPoint EntranceCoord = FIntPoint(0, 0);
+
+	/** 쓰는 칸 수의 최소·최대 (입구 포함). 이 범위에서 MapSeed가 고른다. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Grid", meta = (ClampMin = "1"))
+	int32 MinActiveCells = 20;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Grid", meta = (ClampMin = "1"))
+	int32 MaxActiveCells = 28;
+
+	/** 길을 넓힐 때 마지막에 연 칸에서 이어 나갈 확률. 높을수록 굽은 긴 갱도, 낮을수록 가지가 많은 모양 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Grid", meta = (ClampMin = "0", ClampMax = "1"))
+	float WindingChance = 0.6f;
+
+	/** 이웃한 두 칸 사이에 고리 모양 일반 통로를 하나 더 뚫을 확률 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Grid", meta = (ClampMin = "0", ClampMax = "1"))
+	float LoopPassageChance = 0.1f;
+
+	/** 금 간 벽 개수 (후보가 모자라면 있는 만큼) */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Grid", meta = (ClampMin = "0"))
+	int32 CrackedWallCount = 2;
+
+	/** 금 간 벽 후보 조건: 두 칸 사이를 일반 통로로 돌아가는 최단 칸 수가 이 값 이상이어야 한다. (지름길 가치) */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Grid", meta = (ClampMin = "2"))
+	int32 MinCrackedWallDetour = 4;
+
+	/** 필수 칸은 입구에서 이 칸 수 이상 떨어진 곳을 우선 고른다. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Grid", meta = (ClampMin = "1"))
+	int32 RequiredMinDistance = 5;
+
+	/** 입구·필수 칸이 아닌 칸이 방(채굴실)이 될 확률. 나머지는 통로(갱도) 칸 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Grid", meta = (ClampMin = "0", ClampMax = "1"))
+	float ChamberChance = 0.35f;
+
+	/** 필수가 아닌 표식 개수 (MapSeed로 고정) */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Marks", meta = (ClampMin = "0"))
+	int32 OptionalMarkCount = 3;
+
+	/** 칸마다 적 무리가 생길 확률 (RunSeed. 입구 제외) */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Spawn", meta = (ClampMin = "0", ClampMax = "1"))
+	float EnemyCellChance = 0.5f;
+
+	/** 적 무리 한 칸의 마릿수 범위 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Spawn", meta = (ClampMin = "0"))
+	int32 MinEnemiesPerCell = 1;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Spawn", meta = (ClampMin = "0"))
+	int32 MaxEnemiesPerCell = 3;
+
+	/** 칸마다 발견물(부산물 더미, 룬 성소 등)이 생길 확률 (RunSeed. 입구 제외) */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Spawn", meta = (ClampMin = "0", ClampMax = "1"))
+	float DiscoveryCellChance = 0.2f;
+};
+
+/** 표식 한 행. 던전 정의의 MarkTable에 들어간다. */
+USTRUCT(BlueprintType)
+struct RA_API FDungeonMarkRow : public FTableRowBase
+{
+	GENERATED_BODY()
+
+	/** 지도에 찍히는 이름 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Mark")
+	FText DisplayName;
+
+	/** 지도에 찍히는 기호 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Mark")
+	TSoftObjectPtr<UTexture2D> MapIcon;
+
+	/** 월드에 놓을 표식 액터. 비어 있으면 위치만 기록한다. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Mark")
+	TSoftClassPtr<AActor> ActorClass;
+
+	/** 필수 표식(의뢰 목표, 경계석 등)이면 매 지형에 하나씩 필수 칸에 놓는다. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Mark")
+	bool bRequired = false;
+
+	/** 필수가 아닌 표식을 고를 비중 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Mark", meta = (ClampMin = "0"))
+	float Weight = 1.f;
+};
+
+/** 적·발견물 한 행. 던전 정의의 EnemyTable, DiscoveryTable에 들어간다. */
+USTRUCT(BlueprintType)
+struct RA_API FDungeonSpawnRow : public FTableRowBase
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Spawn")
+	TSoftClassPtr<AActor> ActorClass;
+
+	/** RunSeed가 이 행을 고를 비중 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Spawn", meta = (ClampMin = "0"))
+	float Weight = 1.f;
+};
+
+/** 칸 역할별 모듈 후보 */
+USTRUCT(BlueprintType)
+struct RA_API FDungeonModuleEntry
+{
+	GENERATED_BODY()
+
+	/** 이 모듈을 쓸 칸 역할 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Module")
+	EDungeonCellRole Role = EDungeonCellRole::Corridor;
+
+	/** 칸에 배치할 모듈 액터 클래스 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Module")
+	TSubclassOf<ADungeonModuleAct> ModuleClass;
+
+	/** 같은 역할 후보 중 MapSeed가 고를 비중 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Module", meta = (ClampMin = "0"))
+	float Weight = 1.f;
+
+	/** 들어가면 룬 훅 OnRoomEnter를 보내는 방인지 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Module")
+	bool bIsRoom = false;
+};
+
+/**
+ * 던전 정의. 던전마다 에셋 하나를 만든다. (DA_Dungeon_OldMine ...) README 8.1
+ * 생성 로직(UDungeonSubsys)은 공통이고, 던전별 차이는 이 데이터로만 둔다.
+ */
+UCLASS(BlueprintType)
+class RA_API UDungeonDefinitionDA : public UPrimaryDataAsset
+{
+	GENERATED_BODY()
+
+public:
+	virtual FPrimaryAssetId GetPrimaryAssetId() const override;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Dungeon")
+	FText DisplayName;
+
+	/**
+	 * 지도 없이 출정할 때의 MapSeed. 0이면 출정마다 새 지형을 만든다.
+	 * 지도를 들고 출정하면 지도의 MapSeed가 이 값보다 우선한다.
+	 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Dungeon")
+	int32 MapSeed = 0;
+
+	/** 격자 프리셋 테이블 (행 구조 FDungeonGridPresetRow) */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Grid", meta = (RequiredAssetDataTags = "RowStructure=/Script/RA.DungeonGridPresetRow"))
+	TObjectPtr<UDataTable> GridPresetTable;
+
+	/** 한 칸의 한 변 길이 (cm) */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Grid", meta = (ClampMin = "100"))
+	float CellSize = 1600.f;
+
+	/** 칸 역할별 모듈 후보. 역할에 맞는 후보가 없으면 ADungeonModuleAct 기본 모듈을 쓴다. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Grid")
+	TArray<FDungeonModuleEntry> Modules;
+
+	/** 금 간 벽 액터. 경계 중앙에 놓인다. 비어 있으면 모듈이 색만 다른 벽으로 막는다. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Grid")
+	TSoftClassPtr<AActor> CrackedWallClass;
+
+	/** 표식 테이블 (행 구조 FDungeonMarkRow). MapSeed로 배치 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Marks", meta = (RequiredAssetDataTags = "RowStructure=/Script/RA.DungeonMarkRow"))
+	TObjectPtr<UDataTable> MarkTable;
+
+	/** 적 테이블 (행 구조 FDungeonSpawnRow). RunSeed로 배치 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Spawn", meta = (RequiredAssetDataTags = "RowStructure=/Script/RA.DungeonSpawnRow"))
+	TObjectPtr<UDataTable> EnemyTable;
+
+	/** 발견물 테이블 (행 구조 FDungeonSpawnRow). RunSeed로 배치 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Spawn", meta = (RequiredAssetDataTags = "RowStructure=/Script/RA.DungeonSpawnRow"))
+	TObjectPtr<UDataTable> DiscoveryTable;
+
+	/** 적·발견물이 놓이는 범위: 칸 중심에서 (CellSize / 2) × 이 비율 안 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Spawn", meta = (ClampMin = "0", ClampMax = "1"))
+	float SpawnAreaRatio = 0.6f;
+
+	/** 적·발견물·표식을 바닥에서 띄워 놓는 높이 (cm) */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Spawn", meta = (ClampMin = "0"))
+	float SpawnHeight = 100.f;
+
+	/** 지도 판매가: 방문한 서로 다른 칸 하나당 골드 (README 7.3) */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Map Value", meta = (ClampMin = "0"))
+	int32 GoldPerVisitedCell = 0;
+
+	/** 지도 판매가: 조사한 표식 하나당 골드 (README 7.3) */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Map Value", meta = (ClampMin = "0"))
+	int32 GoldPerSurveyedMark = 0;
+
+	/** true면 이미 들른 방에 다시 들어가도 OnRoomEnter를 보낸다. false면 출정마다 방당 1회 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Rune Hook")
+	bool bRoomEnterOnRevisit = false;
+};

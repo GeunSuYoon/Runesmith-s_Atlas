@@ -1,0 +1,788 @@
+#include "Subsystem/DungeonSubsys.h"
+
+#include "AbilitySystemBlueprintLibrary.h"
+#include "Data/DungeonDefinitionDA.h"
+#include "Engine/World.h"
+#include "GAS/RAGameplayTags.h"
+#include "GameFramework/Pawn.h"
+#include "Kismet/GameplayStatics.h"
+#include "Level/DungeonModuleAct.h"
+#include "Misc/Crc.h"
+
+DEFINE_LOG_CATEGORY(LogDungeon);
+
+namespace DungeonGen
+{
+	// MapSeed에서 갈라 쓰는 보조 난수열. 모듈·표식 데이터를 바꿔도 칸 연결은 바뀌지 않게 따로 쓴다.
+	constexpr int32 ModuleSalt = 0x4D6F64;	// "Mod"
+	constexpr int32 MarkSalt = 0x4D726B;	// "Mrk"
+
+	const EDungeonDir AllDirs[] = { EDungeonDir::North, EDungeonDir::East, EDungeonDir::South, EDungeonDir::West };
+
+	/** 가중치 비율로 인덱스 하나를 고른다. 가중치 합이 0이면 INDEX_NONE */
+	int32 PickWeighted(const TArray<float>& Weights, FRandomStream& Stream)
+	{
+		float Total = 0.f;
+		for (const float Weight : Weights)
+		{
+			Total += FMath::Max(Weight, 0.f);
+		}
+		if (Total <= 0.f)
+		{
+			return INDEX_NONE;
+		}
+
+		float Roll = Stream.FRandRange(0.f, Total);
+		for (int32 Index = 0; Index < Weights.Num(); ++Index)
+		{
+			const float Weight = FMath::Max(Weights[Index], 0.f);
+			if (Weight > 0.f && Roll < Weight)
+			{
+				return Index;
+			}
+			Roll -= Weight;
+		}
+
+		// 부동소수 오차: 마지막 양수 가중치
+		for (int32 Index = Weights.Num() - 1; Index >= 0; --Index)
+		{
+			if (Weights[Index] > 0.f)
+			{
+				return Index;
+			}
+		}
+		return INDEX_NONE;
+	}
+
+	/** 조건을 통과한 행 중에서 Weight 비율로 행 이름 하나를 고른다. */
+	template <typename RowType, typename FilterType>
+	FName PickWeightedRow(const UDataTable* Table, FRandomStream& Stream, FilterType&& Filter)
+	{
+		if (!Table)
+		{
+			return NAME_None;
+		}
+
+		TArray<FName> Names;
+		TArray<float> Weights;
+		for (const FName& RowName : Table->GetRowNames())
+		{
+			const RowType* Row = Table->FindRow<RowType>(RowName, TEXT("DungeonGen"), false);
+			if (Row && Filter(*Row))
+			{
+				Names.Add(RowName);
+				Weights.Add(Row->Weight);
+			}
+		}
+
+		const int32 Picked = PickWeighted(Weights, Stream);
+		return Names.IsValidIndex(Picked) ? Names[Picked] : NAME_None;
+	}
+
+	/** Start에서 일반 통로만 따라간 칸 수. 못 가는 칸은 INDEX_NONE */
+	TArray<int32> PassageDistances(const FDungeonLayout& Layout, const FIntPoint& Start)
+	{
+		TArray<int32> Distances;
+		Distances.Init(INDEX_NONE, Layout.Cells.Num());
+		if (!Layout.IsInside(Start))
+		{
+			return Distances;
+		}
+
+		TArray<FIntPoint> Queue;
+		Queue.Add(Start);
+		Distances[Layout.ToIndex(Start)] = 0;
+		for (int32 Head = 0; Head < Queue.Num(); ++Head)
+		{
+			const FIntPoint Current = Queue[Head];
+			const FDungeonCell& Cell = Layout.Cells[Layout.ToIndex(Current)];
+			for (const EDungeonDir Dir : AllDirs)
+			{
+				if (Cell.GetEdge(Dir) != EDungeonEdge::Passage)
+				{
+					continue;
+				}
+				const FIntPoint Next = Current + FDungeonLayout::DirOffset(Dir);
+				if (Layout.IsInside(Next) && Distances[Layout.ToIndex(Next)] == INDEX_NONE)
+				{
+					Distances[Layout.ToIndex(Next)] = Distances[Layout.ToIndex(Current)] + 1;
+					Queue.Add(Next);
+				}
+			}
+		}
+		return Distances;
+	}
+
+	const FDungeonGridPresetRow* FindPreset(const UDungeonDefinitionDA& Definition, FName RowName)
+	{
+		return Definition.GridPresetTable ? Definition.GridPresetTable->FindRow<FDungeonGridPresetRow>(RowName, TEXT("DungeonGen"), false) : nullptr;
+	}
+}
+
+// ============================================================================
+// 생성
+// ============================================================================
+
+bool UDungeonSubsys::GenerateLayout(const UDungeonDefinitionDA& Definition, int32 MapSeed, FDungeonLayout& OutLayout)
+{
+	using namespace DungeonGen;
+
+	OutLayout = FDungeonLayout();
+	FRandomStream Terrain(MapSeed);
+
+	// 1. 격자 프리셋 고르기
+	const FName PresetName = PickWeightedRow<FDungeonGridPresetRow>(Definition.GridPresetTable, Terrain, [](const FDungeonGridPresetRow&) { return true; });
+	const FDungeonGridPresetRow* Preset = FindPreset(Definition, PresetName);
+	if (!Preset)
+	{
+		UE_LOG(LogDungeon, Error, TEXT("%s: GridPresetTable에 쓸 수 있는 행이 없습니다."), *Definition.GetName());
+		return false;
+	}
+
+	OutLayout.MapSeed = MapSeed;
+	OutLayout.PresetRowName = PresetName;
+	OutLayout.GridSize = FIntPoint(FMath::Max(Preset->GridSize.X, 1), FMath::Max(Preset->GridSize.Y, 1));
+	OutLayout.EntranceCoord = FIntPoint(
+		FMath::Clamp(Preset->EntranceCoord.X, 0, OutLayout.GridSize.X - 1),
+		FMath::Clamp(Preset->EntranceCoord.Y, 0, OutLayout.GridSize.Y - 1));
+
+	const int32 TotalCells = OutLayout.GridSize.X * OutLayout.GridSize.Y;
+	OutLayout.Cells.SetNum(TotalCells);
+	for (int32 Y = 0; Y < OutLayout.GridSize.Y; ++Y)
+	{
+		for (int32 X = 0; X < OutLayout.GridSize.X; ++X)
+		{
+			FDungeonCell& Cell = OutLayout.Cells[OutLayout.ToIndex(FIntPoint(X, Y))];
+			Cell.Coord = FIntPoint(X, Y);
+			Cell.Edges.Init(EDungeonEdge::Wall, 4);
+		}
+	}
+
+	// 2. 입구에서 나무 모양으로 칸을 넓힌다. 나무의 간선이 모두 일반 통로라서 모든 칸이 입구와 이어진다.
+	const int32 MinCells = FMath::Clamp(Preset->MinActiveCells, 1, TotalCells);
+	const int32 MaxCells = FMath::Clamp(Preset->MaxActiveCells, MinCells, TotalCells);
+	const int32 TargetCells = Terrain.RandRange(MinCells, MaxCells);
+
+	TArray<FIntPoint> Active;
+	Active.Add(OutLayout.EntranceCoord);
+	OutLayout.FindCell(OutLayout.EntranceCoord)->Role = EDungeonCellRole::Corridor;
+
+	auto FreeDirs = [&OutLayout](const FIntPoint& Coord)
+	{
+		TArray<EDungeonDir> Dirs;
+		for (const EDungeonDir Dir : AllDirs)
+		{
+			const FDungeonCell* Next = OutLayout.FindCell(Coord + FDungeonLayout::DirOffset(Dir));
+			if (Next && !Next->IsActive())
+			{
+				Dirs.Add(Dir);
+			}
+		}
+		return Dirs;
+	};
+
+	FIntPoint Last = OutLayout.EntranceCoord;
+	while (Active.Num() < TargetCells)
+	{
+		FIntPoint Source = Last;
+		TArray<EDungeonDir> Dirs = FreeDirs(Source);
+		if (Dirs.Num() == 0 || Terrain.FRand() >= Preset->WindingChance)
+		{
+			TArray<FIntPoint> Growable;
+			for (const FIntPoint& Coord : Active)
+			{
+				if (FreeDirs(Coord).Num() > 0)
+				{
+					Growable.Add(Coord);
+				}
+			}
+			if (Growable.Num() == 0)
+			{
+				break;
+			}
+			Source = Growable[Terrain.RandRange(0, Growable.Num() - 1)];
+			Dirs = FreeDirs(Source);
+		}
+
+		const EDungeonDir Dir = Dirs[Terrain.RandRange(0, Dirs.Num() - 1)];
+		const FIntPoint Next = Source + FDungeonLayout::DirOffset(Dir);
+		OutLayout.FindCell(Next)->Role = EDungeonCellRole::Corridor;
+		OutLayout.SetEdgeBoth(Source, Dir, EDungeonEdge::Passage);
+		Active.Add(Next);
+		Last = Next;
+	}
+
+	// 3. 고리 통로. 북·동쪽만 봐서 이웃 쌍을 한 번씩만 본다.
+	for (const FIntPoint& Coord : Active)
+	{
+		for (const EDungeonDir Dir : { EDungeonDir::North, EDungeonDir::East })
+		{
+			const FDungeonCell* Next = OutLayout.FindCell(Coord + FDungeonLayout::DirOffset(Dir));
+			if (Next && Next->IsActive() && OutLayout.FindCell(Coord)->GetEdge(Dir) == EDungeonEdge::Wall
+				&& Terrain.FRand() < Preset->LoopPassageChance)
+			{
+				OutLayout.SetEdgeBoth(Coord, Dir, EDungeonEdge::Passage);
+			}
+		}
+	}
+
+	// 4. 금 간 벽. 모든 칸이 이미 일반 통로로 이어져 있으므로, 남은 이웃 쌍 중 돌아가는 길이 긴 곳을 고른다. (README 7.2)
+	{
+		struct FCandidate { FIntPoint Coord; EDungeonDir Dir; };
+		TArray<FCandidate> Candidates;
+		for (const FIntPoint& Coord : Active)
+		{
+			const TArray<int32> Distances = PassageDistances(OutLayout, Coord);
+			for (const EDungeonDir Dir : { EDungeonDir::North, EDungeonDir::East })
+			{
+				const FIntPoint NextCoord = Coord + FDungeonLayout::DirOffset(Dir);
+				const FDungeonCell* Next = OutLayout.FindCell(NextCoord);
+				if (!Next || !Next->IsActive() || OutLayout.FindCell(Coord)->GetEdge(Dir) != EDungeonEdge::Wall)
+				{
+					continue;
+				}
+				const int32 Detour = Distances[OutLayout.ToIndex(NextCoord)];
+				if (Detour != INDEX_NONE && Detour >= Preset->MinCrackedWallDetour)
+				{
+					Candidates.Add({ Coord, Dir });
+				}
+			}
+		}
+
+		for (int32 Count = 0; Count < Preset->CrackedWallCount && Candidates.Num() > 0; ++Count)
+		{
+			const int32 Picked = Terrain.RandRange(0, Candidates.Num() - 1);
+			OutLayout.SetEdgeBoth(Candidates[Picked].Coord, Candidates[Picked].Dir, EDungeonEdge::CrackedWall);
+			Candidates.RemoveAt(Picked);
+		}
+	}
+
+	// 5. 입구에서의 거리 (일반 통로만)
+	{
+		const TArray<int32> Distances = PassageDistances(OutLayout, OutLayout.EntranceCoord);
+		for (const FIntPoint& Coord : Active)
+		{
+			OutLayout.FindCell(Coord)->DistanceFromEntrance = Distances[OutLayout.ToIndex(Coord)];
+		}
+	}
+
+	// 6. 칸 역할: 입구, 필수 칸(필수 표식 수만큼, 먼 곳 우선), 나머지는 방/통로
+	OutLayout.FindCell(OutLayout.EntranceCoord)->Role = EDungeonCellRole::Entrance;
+
+	TArray<FName> RequiredMarks;
+	if (Definition.MarkTable)
+	{
+		for (const FName& RowName : Definition.MarkTable->GetRowNames())
+		{
+			const FDungeonMarkRow* Row = Definition.MarkTable->FindRow<FDungeonMarkRow>(RowName, TEXT("DungeonGen"), false);
+			if (Row && Row->bRequired)
+			{
+				RequiredMarks.Add(RowName);
+			}
+		}
+	}
+
+	{
+		TArray<FIntPoint> FarCells;
+		TArray<FIntPoint> NearCells;
+		for (const FIntPoint& Coord : Active)
+		{
+			if (Coord == OutLayout.EntranceCoord)
+			{
+				continue;
+			}
+			(OutLayout.FindCell(Coord)->DistanceFromEntrance >= Preset->RequiredMinDistance ? FarCells : NearCells).Add(Coord);
+		}
+		// 먼 칸이 모자라면 가까운 칸 중 가장 먼 곳부터 쓴다.
+		NearCells.StableSort([&OutLayout](const FIntPoint& A, const FIntPoint& B)
+		{
+			return OutLayout.FindCell(A)->DistanceFromEntrance > OutLayout.FindCell(B)->DistanceFromEntrance;
+		});
+
+		for (int32 Index = 0; Index < RequiredMarks.Num(); ++Index)
+		{
+			FIntPoint Picked;
+			if (FarCells.Num() > 0)
+			{
+				const int32 PickIndex = Terrain.RandRange(0, FarCells.Num() - 1);
+				Picked = FarCells[PickIndex];
+				FarCells.RemoveAt(PickIndex);
+			}
+			else if (NearCells.Num() > 0)
+			{
+				Picked = NearCells[0];
+				NearCells.RemoveAt(0);
+			}
+			else
+			{
+				UE_LOG(LogDungeon, Warning, TEXT("%s: 필수 표식 %d개를 놓을 칸이 모자랍니다."), *Definition.GetName(), RequiredMarks.Num());
+				break;
+			}
+			OutLayout.FindCell(Picked)->Role = EDungeonCellRole::Required;
+			OutLayout.RequiredCoords.Add(Picked);
+		}
+	}
+
+	for (const FIntPoint& Coord : Active)
+	{
+		FDungeonCell* Cell = OutLayout.FindCell(Coord);
+		if (Cell->Role == EDungeonCellRole::Corridor && Terrain.FRand() < Preset->ChamberChance)
+		{
+			Cell->Role = EDungeonCellRole::Chamber;
+		}
+	}
+
+	// 7. 모듈 고르기 (보조 난수열)
+	{
+		FRandomStream ModuleStream((int32)HashCombine((uint32)MapSeed, (uint32)ModuleSalt));
+		for (const FIntPoint& Coord : Active)
+		{
+			FDungeonCell* Cell = OutLayout.FindCell(Coord);
+			TArray<int32> Indices;
+			TArray<float> Weights;
+			for (int32 Index = 0; Index < Definition.Modules.Num(); ++Index)
+			{
+				if (Definition.Modules[Index].Role == Cell->Role)
+				{
+					Indices.Add(Index);
+					Weights.Add(Definition.Modules[Index].Weight);
+				}
+			}
+
+			const int32 Picked = PickWeighted(Weights, ModuleStream);
+			if (Indices.IsValidIndex(Picked))
+			{
+				Cell->ModuleIndex = Indices[Picked];
+				Cell->bIsRoom = Definition.Modules[Cell->ModuleIndex].bIsRoom;
+			}
+			else
+			{
+				Cell->ModuleIndex = INDEX_NONE;
+				Cell->bIsRoom = Cell->Role == EDungeonCellRole::Chamber || Cell->Role == EDungeonCellRole::Required;
+			}
+		}
+	}
+
+	// 8. 표식 (보조 난수열). 필수 표식은 필수 칸에, 나머지는 입구·필수 칸이 아닌 빈 칸에.
+	{
+		FRandomStream MarkStream((int32)HashCombine((uint32)MapSeed, (uint32)MarkSalt));
+		auto AddMark = [&OutLayout, &Definition](const FIntPoint& Coord, FName RowName)
+		{
+			OutLayout.FindCell(Coord)->MarkRowName = RowName;
+
+			FDungeonPlacement Placement;
+			Placement.Kind = EDungeonPlacementKind::Mark;
+			Placement.Coord = Coord;
+			Placement.RowName = RowName;
+			if (const FDungeonMarkRow* Row = Definition.MarkTable->FindRow<FDungeonMarkRow>(RowName, TEXT("DungeonGen"), false))
+			{
+				Placement.ActorClass = Row->ActorClass;
+			}
+			OutLayout.MarkPlacements.Add(Placement);
+		};
+
+		for (int32 Index = 0; Index < OutLayout.RequiredCoords.Num(); ++Index)
+		{
+			AddMark(OutLayout.RequiredCoords[Index], RequiredMarks[Index]);
+		}
+
+		TArray<FIntPoint> FreeCells;
+		for (const FIntPoint& Coord : Active)
+		{
+			const FDungeonCell* Cell = OutLayout.FindCell(Coord);
+			if (Cell->Role != EDungeonCellRole::Entrance && Cell->Role != EDungeonCellRole::Required)
+			{
+				FreeCells.Add(Coord);
+			}
+		}
+
+		for (int32 Count = 0; Count < Preset->OptionalMarkCount && FreeCells.Num() > 0; ++Count)
+		{
+			const FName RowName = PickWeightedRow<FDungeonMarkRow>(Definition.MarkTable, MarkStream, [](const FDungeonMarkRow& Row) { return !Row.bRequired; });
+			if (RowName.IsNone())
+			{
+				break;
+			}
+			const int32 CellIndex = MarkStream.RandRange(0, FreeCells.Num() - 1);
+			AddMark(FreeCells[CellIndex], RowName);
+			FreeCells.RemoveAt(CellIndex);
+		}
+	}
+
+	return true;
+}
+
+void UDungeonSubsys::GeneratePlacements(const UDungeonDefinitionDA& Definition, const FDungeonLayout& Layout, int32 InRunSeed, TArray<FDungeonPlacement>& OutPlacements)
+{
+	using namespace DungeonGen;
+
+	OutPlacements.Reset();
+	const FDungeonGridPresetRow* Preset = FindPreset(Definition, Layout.PresetRowName);
+	if (!Preset || !Layout.IsValid())
+	{
+		return;
+	}
+
+	FRandomStream Run(InRunSeed);
+	const float Radius = Definition.CellSize * 0.5f * FMath::Clamp(Definition.SpawnAreaRatio, 0.f, 1.f);
+	auto RandomOffset = [&Run, Radius]()
+	{
+		return FVector2D(Run.FRandRange(-Radius, Radius), Run.FRandRange(-Radius, Radius));
+	};
+	auto AddPlacement = [&OutPlacements, &RandomOffset](EDungeonPlacementKind Kind, const FIntPoint& Coord, FName RowName, const UDataTable* Table)
+	{
+		FDungeonPlacement Placement;
+		Placement.Kind = Kind;
+		Placement.Coord = Coord;
+		Placement.RowName = RowName;
+		Placement.LocalOffset = RandomOffset();
+		if (const FDungeonSpawnRow* Row = Table->FindRow<FDungeonSpawnRow>(RowName, TEXT("DungeonGen"), false))
+		{
+			Placement.ActorClass = Row->ActorClass;
+		}
+		OutPlacements.Add(Placement);
+	};
+	auto AnyRow = [](const FDungeonSpawnRow&) { return true; };
+
+	for (const FDungeonCell& Cell : Layout.Cells)
+	{
+		if (!Cell.IsActive() || Cell.Role == EDungeonCellRole::Entrance)
+		{
+			continue;
+		}
+
+		if (Definition.EnemyTable && Run.FRand() < Preset->EnemyCellChance)
+		{
+			const int32 MinCount = FMath::Max(Preset->MinEnemiesPerCell, 0);
+			const int32 Count = Run.RandRange(MinCount, FMath::Max(Preset->MaxEnemiesPerCell, MinCount));
+			for (int32 Index = 0; Index < Count; ++Index)
+			{
+				const FName RowName = PickWeightedRow<FDungeonSpawnRow>(Definition.EnemyTable, Run, AnyRow);
+				if (!RowName.IsNone())
+				{
+					AddPlacement(EDungeonPlacementKind::Enemy, Cell.Coord, RowName, Definition.EnemyTable);
+				}
+			}
+		}
+
+		if (Definition.DiscoveryTable && Run.FRand() < Preset->DiscoveryCellChance)
+		{
+			const FName RowName = PickWeightedRow<FDungeonSpawnRow>(Definition.DiscoveryTable, Run, AnyRow);
+			if (!RowName.IsNone())
+			{
+				AddPlacement(EDungeonPlacementKind::Discovery, Cell.Coord, RowName, Definition.DiscoveryTable);
+			}
+		}
+	}
+}
+
+int32 UDungeonSubsys::ResolveSeed(int32 Seed)
+{
+	while (Seed == 0)
+	{
+		Seed = (int32)HashCombine(GetTypeHash(FDateTime::UtcNow().GetTicks()), (uint32)FMath::Rand());
+	}
+	return Seed;
+}
+
+// ============================================================================
+// 월드 배치
+// ============================================================================
+
+bool UDungeonSubsys::BuildDungeon(UDungeonDefinitionDA* InDefinition, int32 MapSeed, int32 InRunSeed, const FTransform& Origin)
+{
+	ClearDungeon();
+	if (!InDefinition)
+	{
+		UE_LOG(LogDungeon, Error, TEXT("BuildDungeon: 던전 정의가 없습니다."));
+		return false;
+	}
+
+	const int32 ResolvedMapSeed = ResolveSeed(MapSeed != 0 ? MapSeed : InDefinition->MapSeed);
+	FDungeonLayout NewLayout;
+	if (!GenerateLayout(*InDefinition, ResolvedMapSeed, NewLayout))
+	{
+		return false;
+	}
+
+	Definition = InDefinition;
+	Layout = MoveTemp(NewLayout);
+	RunSeed = ResolveSeed(InRunSeed);
+	GridOrigin = Origin;
+	GridOrigin.SetScale3D(FVector::OneVector);
+
+	SpawnModules();
+
+	for (const FDungeonPlacement& Placement : Layout.MarkPlacements)
+	{
+		SpawnPlacement(Placement);
+	}
+
+	TArray<FDungeonPlacement> RunPlacements;
+	GeneratePlacements(*Definition, Layout, RunSeed, RunPlacements);
+	for (const FDungeonPlacement& Placement : RunPlacements)
+	{
+		SpawnPlacement(Placement);
+	}
+
+	UE_LOG(LogDungeon, Log, TEXT("던전 생성: %s  MapSeed=%d  RunSeed=%d  Preset=%s  지형 CRC=%08X  표식 %d  적·발견물 %d\n%s"),
+		*Definition->GetName(), Layout.MapSeed, RunSeed, *Layout.PresetRowName.ToString(),
+		FCrc::StrCrc32(*Layout.ToSignatureString()), Layout.MarkPlacements.Num(), RunPlacements.Num(), *Layout.ToAsciiString());
+
+	OnDungeonBuilt.Broadcast();
+	return true;
+}
+
+void UDungeonSubsys::SpawnModules()
+{
+	UWorld* World = GetWorld();
+	const bool bHasCrackedWallActor = !Definition->CrackedWallClass.IsNull();
+	UClass* CrackedWallClass = bHasCrackedWallActor ? Definition->CrackedWallClass.LoadSynchronous() : nullptr;
+
+	FActorSpawnParameters SpawnParams;
+	SpawnParams.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+
+	for (const FDungeonCell& Cell : Layout.Cells)
+	{
+		if (!Cell.IsActive())
+		{
+			continue;
+		}
+
+		TSubclassOf<ADungeonModuleAct> ModuleClass = ADungeonModuleAct::StaticClass();
+		if (Definition->Modules.IsValidIndex(Cell.ModuleIndex) && Definition->Modules[Cell.ModuleIndex].ModuleClass)
+		{
+			ModuleClass = Definition->Modules[Cell.ModuleIndex].ModuleClass;
+		}
+
+		ADungeonModuleAct* Module = World->SpawnActor<ADungeonModuleAct>(ModuleClass, CellToWorld(Cell.Coord), GridOrigin.Rotator(), SpawnParams);
+		if (Module)
+		{
+			Module->BuildModule(Cell, Definition->CellSize, !CrackedWallClass);
+			Modules.Add(Module);
+		}
+
+		// 금 간 벽 액터는 경계 중앙에 하나만 둔다. 액터의 +X가 북·동쪽 이웃 칸을 향한다.
+		if (CrackedWallClass)
+		{
+			for (const EDungeonDir Dir : { EDungeonDir::North, EDungeonDir::East })
+			{
+				if (Cell.GetEdge(Dir) != EDungeonEdge::CrackedWall)
+				{
+					continue;
+				}
+				const FIntPoint Next = Cell.Coord + FDungeonLayout::DirOffset(Dir);
+				const FVector Location = (CellToWorld(Cell.Coord) + CellToWorld(Next)) * 0.5f;
+				const FRotator Rotation = GridOrigin.Rotator() + FRotator(0.f, Dir == EDungeonDir::North ? 0.f : 90.f, 0.f);
+				if (AActor* Wall = World->SpawnActor<AActor>(CrackedWallClass, Location, Rotation, SpawnParams))
+				{
+					SpawnedActors.Add(Wall);
+				}
+			}
+		}
+	}
+}
+
+void UDungeonSubsys::SpawnPlacement(const FDungeonPlacement& Placement)
+{
+	if (Placement.ActorClass.IsNull())
+	{
+		return;
+	}
+
+	UClass* ActorClass = Placement.ActorClass.LoadSynchronous();
+	if (!ActorClass)
+	{
+		return;
+	}
+
+	const FVector Location = CellToWorld(Placement.Coord)
+		+ GridOrigin.TransformVectorNoScale(FVector(Placement.LocalOffset, 0.f))
+		+ GridOrigin.GetRotation().GetUpVector() * Definition->SpawnHeight;
+
+	FActorSpawnParameters SpawnParams;
+	SpawnParams.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButAlwaysSpawn;
+	if (AActor* Spawned = GetWorld()->SpawnActor<AActor>(ActorClass, Location, GridOrigin.Rotator(), SpawnParams))
+	{
+		SpawnedActors.Add(Spawned);
+	}
+}
+
+void UDungeonSubsys::ClearDungeon()
+{
+	for (ADungeonModuleAct* Module : Modules)
+	{
+		if (IsValid(Module))
+		{
+			Module->Destroy();
+		}
+	}
+	for (AActor* Actor : SpawnedActors)
+	{
+		if (IsValid(Actor))
+		{
+			Actor->Destroy();
+		}
+	}
+
+	Modules.Reset();
+	SpawnedActors.Reset();
+	Definition = nullptr;
+	Layout = FDungeonLayout();
+	RunSeed = 0;
+	VisitedSet.Reset();
+	VisitedOrder.Reset();
+	bHasPlayerCell = false;
+	PlayerCell = FIntPoint(INDEX_NONE, INDEX_NONE);
+}
+
+bool UDungeonSubsys::MovePlayerToEntrance()
+{
+	APawn* Pawn = UGameplayStatics::GetPlayerPawn(this, 0);
+	if (!Pawn || !HasDungeon())
+	{
+		return false;
+	}
+
+	const FVector Location = CellToWorld(Layout.EntranceCoord) + FVector(0.f, 0.f, Pawn->GetSimpleCollisionHalfHeight() + 5.f);
+	return Pawn->SetActorLocation(Location, false, nullptr, ETeleportType::TeleportPhysics);
+}
+
+bool UDungeonSubsys::SetEdge(FIntPoint Coord, EDungeonDir Dir, EDungeonEdge NewEdge)
+{
+	const FDungeonCell* Cell = Layout.FindCell(Coord);
+	const FDungeonCell* Next = Layout.FindCell(Coord + FDungeonLayout::DirOffset(Dir));
+	if (!Cell || !Next || !Cell->IsActive() || !Next->IsActive())
+	{
+		return false;
+	}
+
+	Layout.SetEdgeBoth(Coord, Dir, NewEdge);
+	OnEdgeChanged.Broadcast(Coord, Dir, NewEdge);
+	return true;
+}
+
+// ============================================================================
+// 조회
+// ============================================================================
+
+bool UDungeonSubsys::GetCell(FIntPoint Coord, FDungeonCell& OutCell) const
+{
+	if (const FDungeonCell* Cell = Layout.FindCell(Coord))
+	{
+		OutCell = *Cell;
+		return true;
+	}
+	return false;
+}
+
+FVector UDungeonSubsys::CellToWorld(FIntPoint Coord) const
+{
+	const float CellSize = Definition ? Definition->CellSize : 0.f;
+	return GridOrigin.TransformPositionNoScale(FVector(Coord.X * CellSize, Coord.Y * CellSize, 0.f));
+}
+
+bool UDungeonSubsys::WorldToCell(const FVector& WorldLocation, FIntPoint& OutCoord) const
+{
+	if (!HasDungeon() || !Definition || Definition->CellSize <= 0.f)
+	{
+		return false;
+	}
+
+	const FVector Local = GridOrigin.InverseTransformPositionNoScale(WorldLocation);
+	const float Half = Definition->CellSize * 0.5f;
+	OutCoord = FIntPoint(FMath::FloorToInt((Local.X + Half) / Definition->CellSize), FMath::FloorToInt((Local.Y + Half) / Definition->CellSize));
+	return Layout.IsInside(OutCoord);
+}
+
+bool UDungeonSubsys::GetPlayerCell(FIntPoint& OutCoord) const
+{
+	OutCoord = PlayerCell;
+	return bHasPlayerCell;
+}
+
+ADungeonModuleAct* UDungeonSubsys::GetModuleAt(FIntPoint Coord) const
+{
+	for (ADungeonModuleAct* Module : Modules)
+	{
+		if (IsValid(Module) && Module->GetCell().Coord == Coord)
+		{
+			return Module;
+		}
+	}
+	return nullptr;
+}
+
+// ============================================================================
+// 칸 진입
+// ============================================================================
+
+void UDungeonSubsys::Tick(float DeltaTime)
+{
+	Super::Tick(DeltaTime);
+
+	if (!HasDungeon())
+	{
+		return;
+	}
+
+	const APawn* Pawn = UGameplayStatics::GetPlayerPawn(this, 0);
+	FIntPoint Coord;
+	if (!Pawn || !WorldToCell(Pawn->GetActorLocation(), Coord))
+	{
+		return;
+	}
+
+	const FDungeonCell* Cell = Layout.FindCell(Coord);
+	if (Cell && Cell->IsActive() && (!bHasPlayerCell || Coord != PlayerCell))
+	{
+		HandleCellEntered(Coord);
+	}
+}
+
+void UDungeonSubsys::HandleCellEntered(const FIntPoint& Coord)
+{
+	bool bAlreadyVisited = false;
+	VisitedSet.Add(Coord, &bAlreadyVisited);
+	if (!bAlreadyVisited)
+	{
+		VisitedOrder.Add(Coord);
+	}
+	PlayerCell = Coord;
+	bHasPlayerCell = true;
+
+	UE_LOG(LogDungeon, Verbose, TEXT("칸 진입 (%d,%d) 첫 방문=%d"), Coord.X, Coord.Y, !bAlreadyVisited);
+	OnCellEntered.Broadcast(Coord, !bAlreadyVisited);
+
+	// 룬 최초 발동 훅 OnRoomEnter (README 8.1)
+	const FDungeonCell* Cell = Layout.FindCell(Coord);
+	if (Cell && Cell->bIsRoom && (!bAlreadyVisited || Definition->bRoomEnterOnRevisit))
+	{
+		if (APawn* Pawn = UGameplayStatics::GetPlayerPawn(this, 0))
+		{
+			FGameplayEventData Payload;
+			Payload.Instigator = Pawn;
+			Payload.Target = Pawn;
+			UAbilitySystemBlueprintLibrary::SendGameplayEventToActor(Pawn, RATags::Event_Rune_RoomEnter, Payload);
+			UE_LOG(LogDungeon, Log, TEXT("룬 훅 RoomEnter: 칸 (%d,%d)"), Coord.X, Coord.Y);
+		}
+	}
+}
+
+TStatId UDungeonSubsys::GetStatId() const
+{
+	RETURN_QUICK_DECLARE_CYCLE_STAT(UDungeonSubsys, STATGROUP_Tickables);
+}
+
+void UDungeonSubsys::Deinitialize()
+{
+	Modules.Reset();
+	SpawnedActors.Reset();
+	Layout = FDungeonLayout();
+	Super::Deinitialize();
+}
+
+bool UDungeonSubsys::DoesSupportWorldType(const EWorldType::Type WorldType) const
+{
+	return WorldType == EWorldType::Game || WorldType == EWorldType::PIE;
+}
