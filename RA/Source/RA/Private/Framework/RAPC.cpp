@@ -13,7 +13,63 @@
 
 ARAPC::ARAPC()
 {
-	bShowMouseCursor = false;
+	bShowMouseCursor = true;
+	FaceCursorBlockedTags.AddTag(RATags::State_Dodging);
+}
+
+void ARAPC::PlayerTick(float DeltaTime)
+{
+	Super::PlayerTick(DeltaTime);
+
+	if (bFaceCursor)
+	{
+		UpdateFaceCursor(DeltaTime);
+	}
+}
+
+void ARAPC::UpdateFaceCursor(float DeltaTime)
+{
+	APawn* ControlledPawn = GetPawn();
+	if (!ControlledPawn)
+	{
+		return;
+	}
+
+	if (const UAbilitySystemComponent* ASC = UAbilitySystemBlueprintLibrary::GetAbilitySystemComponent(ControlledPawn))
+	{
+		if (ASC->HasAnyMatchingGameplayTags(FaceCursorBlockedTags))
+		{
+			return;
+		}
+	}
+
+	FVector RayOrigin;
+	FVector RayDirection;
+	if (!DeprojectMousePositionToWorld(RayOrigin, RayDirection) || FMath::IsNearlyZero(RayDirection.Z))
+	{
+		return;
+	}
+
+	// 폰 높이의 수평면과 커서 광선의 교점을 조준 지점으로 쓴다.
+	const FVector PawnLocation = ControlledPawn->GetActorLocation();
+	const double T = (PawnLocation.Z - RayOrigin.Z) / RayDirection.Z;
+	if (T <= 0.0)
+	{
+		return;
+	}
+
+	const FVector ToCursor = (RayOrigin + RayDirection * T - PawnLocation).GetSafeNormal2D();
+	if (ToCursor.IsNearlyZero())
+	{
+		return;
+	}
+
+	const FRotator Current = ControlledPawn->GetActorRotation();
+	const FRotator Target(0.f, ToCursor.Rotation().Yaw, 0.f);
+	const FRotator NewRotation = FaceCursorRotationRate > 0.f
+		? FMath::RInterpConstantTo(Current, Target, DeltaTime, FaceCursorRotationRate)
+		: Target;
+	ControlledPawn->SetActorRotation(NewRotation);
 }
 
 void ARAPC::BeginPlay()
