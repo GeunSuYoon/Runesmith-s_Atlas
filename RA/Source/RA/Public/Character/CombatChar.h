@@ -1,0 +1,62 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "GameFramework/Character.h"
+#include "AbilitySystemInterface.h"
+#include "CombatChar.generated.h"
+
+class UAbilitySystemComponent;
+class UStatAttrSet;
+class UGameplayAbility;
+class UGameplayEffect;
+class UDataTable;
+struct FOnAttributeChangeData;
+
+/**
+ * 플레이어와 적이 공용으로 상속하는 전투 캐릭터 기반.
+ * ASC와 UStatAttrSet을 직접 소유한다. (싱글 플레이라 PlayerState로 분리하지 않음)
+ */
+UCLASS(abstract)
+class RA_API ACombatChar : public ACharacter, public IAbilitySystemInterface
+{
+	GENERATED_BODY()
+
+public:
+	ACombatChar();
+
+	virtual UAbilitySystemComponent* GetAbilitySystemComponent() const override;
+
+	UStatAttrSet* GetStatAttrSet() const { return StatAttrSet; }
+
+	UFUNCTION(BlueprintPure, Category = "Combat")
+	bool IsDead() const;
+
+protected:
+	virtual void BeginPlay() override;
+
+	/** 체력이 0이 되었을 때 한 번 호출된다. 파생 클래스에서 사망·구출 처리를 구현한다. */
+	virtual void HandleDeath();
+
+	/** 능력치 초깃값 테이블. 행 이름은 "StatAttrSet.<속성 이름>" 형식이다. (예: StatAttrSet.MaxHealth) */
+	UPROPERTY(EditDefaultsOnly, Category = "GAS")
+	TObjectPtr<UDataTable> InitStatsTable;
+
+	/** 시작할 때 부여하는 어빌리티 */
+	UPROPERTY(EditDefaultsOnly, Category = "GAS")
+	TArray<TSubclassOf<UGameplayAbility>> StartupAbilities;
+
+	/** 시작할 때 적용하는 GE (패시브, 초기 버프 등) */
+	UPROPERTY(EditDefaultsOnly, Category = "GAS")
+	TArray<TSubclassOf<UGameplayEffect>> StartupEffects;
+
+private:
+	void InitializeAbilitySystem();
+	void OnHealthChanged(const FOnAttributeChangeData& Data);
+	void OnMoveSpeedChanged(const FOnAttributeChangeData& Data);
+
+	UPROPERTY(VisibleAnywhere, Category = "GAS")
+	TObjectPtr<UAbilitySystemComponent> AbilitySystemComp;
+
+	UPROPERTY()
+	TObjectPtr<UStatAttrSet> StatAttrSet;
+};

@@ -27,6 +27,7 @@
 ```
 Source/RA/
 ├ Public/                       ├ Private/
+│ ├ Character/     (플레이어·적 공용 캐릭터 기반)  │ ├ Character/
 │ ├ Player/                     │ ├ Player/       ... (Public과 동일 구조)
 │ ├ Enemy/
 │ ├ Component/
