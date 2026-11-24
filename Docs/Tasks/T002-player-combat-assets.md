@@ -1,6 +1,6 @@
 # T002 플레이어 이동·회피·망치 콤보 에디터 구성
 - 마일스톤: M1-1 (에디터 구성 부분. C++은 Claude가 완료)
-- 담당: Codex (에디터 MCP 사용)
+- 담당: Claude (에디터 MCP 사용. 2026-11-24 Codex에서 변경)
 - 브랜치: feat-player-combat-assets
 - 먼저 읽을 것: Docs/Rules/Architecture.md "클래스 구조"·"블루프린트 연결 현황", Docs/Rules/GenerateRules.md 1.2·4장, AGENTS.md 7장
 
