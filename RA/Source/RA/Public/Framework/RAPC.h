@@ -5,21 +5,19 @@
 #include "CoreMinimal.h"
 //#include "Templates/SubclassOf.h"
 #include "GameFramework/PlayerController.h"
-#include "RAPlayerController.generated.h"
+#include "RAPC.generated.h"
 
 class UNiagaraSystem;
 class UInputMappingContext;
 class UInputAction;
 class UPathFollowingComponent;
 
-DECLARE_LOG_CATEGORY_EXTERN(LogTemplateCharacter, Log, All);
-
 /**
  *  Player controller for a top-down perspective game.
  *  Implements point and click based controls
  */
 UCLASS(abstract)
-class ARAPlayerController : public APlayerController
+class ARAPC : public APlayerController
 {
 	GENERATED_BODY()
 
@@ -64,7 +62,7 @@ protected:
 public:
 
 	/** Constructor */
-	ARAPlayerController();
+	ARAPC();
 
 protected:
 

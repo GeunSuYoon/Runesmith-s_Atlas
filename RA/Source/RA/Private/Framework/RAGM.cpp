@@ -1,8 +1,8 @@
 // Copyright Epic Games, Inc. All Rights Reserved.
 
-#include "RAGameMode.h"
+#include "Framework/RAGM.h"
 
-ARAGameMode::ARAGameMode()
+ARAGM::ARAGM()
 {
 	// stub
 }

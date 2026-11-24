@@ -4,7 +4,7 @@
 
 #include "CoreMinimal.h"
 #include "Character/CombatChar.h"
-#include "RACharacter.generated.h"
+#include "PlayerChar.generated.h"
 
 class UCameraComponent;
 class USpringArmComponent;
@@ -13,7 +13,7 @@ class USpringArmComponent;
  *  A controllable top-down perspective character
  */
 UCLASS(abstract)
-class ARACharacter : public ACombatChar
+class APlayerChar : public ACombatChar
 {
 	GENERATED_BODY()
 
@@ -30,7 +30,7 @@ private:
 public:
 
 	/** Constructor */
-	ARACharacter();
+	APlayerChar();
 
 	/** Initialization */
 	virtual void BeginPlay() override;

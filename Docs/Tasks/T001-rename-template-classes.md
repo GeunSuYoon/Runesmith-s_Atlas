@@ -42,17 +42,38 @@ TopDown 템플릿에서 생성된 기본 클래스 3개를 명명 규칙에 맞�
 - 없음
 
 ## 완료 기준
-- [ ] 빌드 성공: `"C:\Program Files\Epic Games\UE_5.8\Engine\Build\BatchFiles\Build.bat" RAEditor Win64 Development "-Project=C:\GeunSu\RA\Runesmith-s_Atlas\RA\RA.uproject" -WaitMutex`
-- [ ] 소스 전체에 `RAGameMode`, `RAPlayerController`, `RACharacter`, `LogTemplateCharacter`가 남아 있지 않다 (`Variant_*` 폴더와 리다이렉트 줄 제외)
+- [x] 빌드 성공: `"C:\Program Files\Epic Games\UE_5.8\Engine\Build\BatchFiles\Build.bat" RAEditor Win64 Development "-Project=C:\GeunSu\RA\Runesmith-s_Atlas\RA\RA.uproject" -WaitMutex`
+- [x] 소스 전체에 `RAGameMode`, `RAPlayerController`, `RACharacter`, `LogTemplateCharacter`가 남아 있지 않다 (`Variant_*` 폴더와 리다이렉트 줄 제외)
 - [ ] 에디터에서 `Lvl_TopDown`을 열었을 때 블루프린트 오류가 없고, PIE에서 클릭 이동이 이전처럼 동작한다
-- [ ] 테스트 폴더: 동작을 바꾸지 않는 이름 변경이므로 만들지 않는다. 완료 보고에 "테스트 없음: 이름 변경만, Lvl_TopDown PIE로 확인"이라고 적는다
+- [x] 테스트 폴더: 동작을 바꾸지 않는 이름 변경이므로 만들지 않는다. 완료 보고에 "테스트 없음: 이름 변경만, Lvl_TopDown PIE로 확인"이라고 적는다
 
 ## 에디터에서 해야 할 일
 - 에디터를 열어 `BP_TopDownGameMode`, `BP_TopDownController`, `BP_TopDownCharacter`의 부모 클래스가 새 이름으로 보이는지 확인한다. 에디터 MCP를 쓸 수 있으면 MCP로 확인하고, 아니면 사용자에게 확인을 요청한다.
 - 리다이렉트로 불러온 블루프린트는 한 번 열어 저장(Resave)해 둔다.
 
 ## 완료 보고 (수행자가 작성)
+- 작업일: 2026-11-24
+- 브랜치: refactor-template-class-names (origin/main 최신 상태에서 생성)
 - 변경한 파일:
-- 테스트 폴더:
-- Architecture.md에 반영할 내용: (`ARACharacter` → `APlayerChar` 상속 구조 변경)
+  - RA/Source/RA/RAGameMode.h/.cpp → Public/Framework/RAGM.h, Private/Framework/RAGM.cpp
+  - RA/Source/RA/RAPlayerController.h/.cpp → Public/Framework/RAPC.h, Private/Framework/RAPC.cpp
+  - RA/Source/RA/RACharacter.h/.cpp → Public/Player/PlayerChar.h, Private/Player/PlayerChar.cpp
+  - RA/Config/DefaultEngine.ini: ActiveClassRedirects 3개를 CoreRedirects 6개로 교체. ActiveGameNameRedirects 2개 유지.
+  - 이 작업 요청서: 완료 기준과 검증 결과 기록.
+  - .agents/ue-project-context.md: AGENTS.md의 UE 프로젝트 컨텍스트 지침에 따라 실제 파일과 설치 엔진으로 최초 생성.
+- 로그: LogRA 선언(RA.h), 정의(RA.cpp), 사용처는 이미 존재했다. 중복 추가 없이 RAPC.h의 사용되지 않는 LogTemplateCharacter 선언만 제거했다.
+- 검증:
+  - 설치 엔진 5.8.4, RAEditor Win64 Development 빌드 성공 (Result: Succeeded).
+  - RA/Source 전체에서 RAGameMode, RAPlayerController, RACharacter, LogTemplateCharacter 검색 결과 없음. Variant 코드의 해당 참조도 없음.
+  - 변경 전후 소스를 이름/include 경로/옛 로그 선언만 치환해 비교하여 동작 코드가 동일함을 확인.
+  - 클래스 3개의 abstract 지정, APlayerChar → ACombatChar 상속 유지.
+  - 변경 소스·문서·설정 CRLF 확인, git diff --check 통과.
+- 테스트 폴더: 테스트 없음: 이름 변경만, Lvl_TopDown PIE로 확인. 단, 이번 작업에서는 에디터가 꺼져 있어 PIE 확인은 미실시이며 위 완료 기준을 미체크로 남겼다.
+- 에셋 변경: 없음. 블루프린트 직접 편집/재저장 없음.
+- Architecture.md에 반영할 내용 (Claude 다음 작업 전 검토):
+  - ACombatChar 하위 ARACharacter를 APlayerChar (abstract, Public/Player/PlayerChar.h)로 교체하고 M0-4 교체 예정 표시 제거.
+  - ARAGM (Public/Framework/RAGM.h), ARAPC (Public/Framework/RAPC.h)의 현재 이름/위치 반영.
+- 예외 수정 근거: 사용자가 T001 기본 클래스 이름 변경을 명시적으로 요청했다. 동작·기반 인터페이스는 유지하며, 추가 파일은 AGENTS.md에서 요구한 프로젝트 컨텍스트와 요청서 완료 보고뿐이다.
 - 남은 문제:
+  - 에디터 MCP 도구가 제공되지 않았고 UnrealEditor 프로세스도 없었다. 위 에디터 작업 목록대로 BP_TopDownGameMode/BP_TopDownController/BP_TopDownCharacter의 새 부모 확인 및 재저장, Lvl_TopDown PIE 클릭 이동 확인 필요.
+  - 범위 밖 발견 사항: RA/Config/DefaultGame.ini의 [/Script/RA.RACharacter]에 FixedCameraPitch/FixedCameraDistance가 남아 있으나 현재 캐릭터에 해당 프로퍼티가 없다. 이번에는 수정하지 않았으며 후속 정리 검토가 필요하다.
