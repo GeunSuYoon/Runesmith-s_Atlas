@@ -7,6 +7,7 @@
 
 class UDungeonDefinitionDA;
 class ADungeonModuleAct;
+struct FActorSpawnParameters;
 
 DECLARE_LOG_CATEGORY_EXTERN(LogDungeon, Log, All);
 
@@ -38,6 +39,19 @@ public:
 
 	/** 0이면 새 무작위 시드(0이 아닌 값)를 돌려준다. */
 	static int32 ResolveSeed(int32 Seed);
+
+	/** 지형 요약 한 줄 (MapSeed, 프리셋, 지형 CRC, 표식 수). 로그·에디터 미리보기용 */
+	static FString DescribeLayout(const FDungeonLayout& Layout);
+
+	/** Origin을 (0,0) 칸 중심으로 했을 때 칸 중심의 월드 위치 */
+	static FVector GridToWorld(const FTransform& Origin, float CellSize, FIntPoint Coord);
+
+	/**
+	 * 지형의 칸 모듈과 금 간 벽 액터를 스폰한다. 게임(BuildDungeon)과 에디터 미리보기(ADungeonGridAct)가 함께 쓴다.
+	 * 스폰한 액터를 OutActors에 더한다.
+	 */
+	static void SpawnLayoutModules(UWorld* World, const UDungeonDefinitionDA& Definition, const FDungeonLayout& Layout, const FTransform& Origin,
+		const FActorSpawnParameters& SpawnParams, TArray<AActor*>& OutActors);
 
 	// ---- 월드 배치 ----
 

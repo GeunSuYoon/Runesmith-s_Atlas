@@ -525,24 +525,30 @@ bool UDungeonSubsys::BuildDungeon(UDungeonDefinitionDA* InDefinition, int32 MapS
 		SpawnPlacement(Placement);
 	}
 
-	UE_LOG(LogDungeon, Log, TEXT("던전 생성: %s  MapSeed=%d  RunSeed=%d  Preset=%s  지형 CRC=%08X  표식 %d  적·발견물 %d\n%s"),
-		*Definition->GetName(), Layout.MapSeed, RunSeed, *Layout.PresetRowName.ToString(),
-		FCrc::StrCrc32(*Layout.ToSignatureString()), Layout.MarkPlacements.Num(), RunPlacements.Num(), *Layout.ToAsciiString());
+	UE_LOG(LogDungeon, Log, TEXT("던전 생성: %s  %s  RunSeed=%d  적·발견물 %d\n%s"),
+		*Definition->GetName(), *DescribeLayout(Layout), RunSeed, RunPlacements.Num(), *Layout.ToAsciiString());
 
 	OnDungeonBuilt.Broadcast();
 	return true;
 }
 
-void UDungeonSubsys::SpawnModules()
+FVector UDungeonSubsys::GridToWorld(const FTransform& Origin, float CellSize, FIntPoint Coord)
 {
-	UWorld* World = GetWorld();
-	const bool bHasCrackedWallActor = !Definition->CrackedWallClass.IsNull();
-	UClass* CrackedWallClass = bHasCrackedWallActor ? Definition->CrackedWallClass.LoadSynchronous() : nullptr;
+	return Origin.TransformPositionNoScale(FVector(Coord.X * CellSize, Coord.Y * CellSize, 0.f));
+}
 
-	FActorSpawnParameters SpawnParams;
-	SpawnParams.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+void UDungeonSubsys::SpawnLayoutModules(UWorld* World, const UDungeonDefinitionDA& InDefinition, const FDungeonLayout& InLayout, const FTransform& Origin,
+	const FActorSpawnParameters& SpawnParams, TArray<AActor*>& OutActors)
+{
+	if (!World)
+	{
+		return;
+	}
 
-	for (const FDungeonCell& Cell : Layout.Cells)
+	UClass* CrackedWallClass = InDefinition.CrackedWallClass.IsNull() ? nullptr : InDefinition.CrackedWallClass.LoadSynchronous();
+	const float CellSize = InDefinition.CellSize;
+
+	for (const FDungeonCell& Cell : InLayout.Cells)
 	{
 		if (!Cell.IsActive())
 		{
@@ -550,16 +556,16 @@ void UDungeonSubsys::SpawnModules()
 		}
 
 		TSubclassOf<ADungeonModuleAct> ModuleClass = ADungeonModuleAct::StaticClass();
-		if (Definition->Modules.IsValidIndex(Cell.ModuleIndex) && Definition->Modules[Cell.ModuleIndex].ModuleClass)
+		if (InDefinition.Modules.IsValidIndex(Cell.ModuleIndex) && InDefinition.Modules[Cell.ModuleIndex].ModuleClass)
 		{
-			ModuleClass = Definition->Modules[Cell.ModuleIndex].ModuleClass;
+			ModuleClass = InDefinition.Modules[Cell.ModuleIndex].ModuleClass;
 		}
 
-		ADungeonModuleAct* Module = World->SpawnActor<ADungeonModuleAct>(ModuleClass, CellToWorld(Cell.Coord), GridOrigin.Rotator(), SpawnParams);
+		ADungeonModuleAct* Module = World->SpawnActor<ADungeonModuleAct>(ModuleClass, GridToWorld(Origin, CellSize, Cell.Coord), Origin.Rotator(), SpawnParams);
 		if (Module)
 		{
-			Module->BuildModule(Cell, Definition->CellSize, !CrackedWallClass);
-			Modules.Add(Module);
+			Module->BuildModule(Cell, CellSize, !CrackedWallClass);
+			OutActors.Add(Module);
 		}
 
 		// 금 간 벽 액터는 경계 중앙에 하나만 둔다. 액터의 +X가 북·동쪽 이웃 칸을 향한다.
@@ -572,13 +578,39 @@ void UDungeonSubsys::SpawnModules()
 					continue;
 				}
 				const FIntPoint Next = Cell.Coord + FDungeonLayout::DirOffset(Dir);
-				const FVector Location = (CellToWorld(Cell.Coord) + CellToWorld(Next)) * 0.5f;
-				const FRotator Rotation = GridOrigin.Rotator() + FRotator(0.f, Dir == EDungeonDir::North ? 0.f : 90.f, 0.f);
+				const FVector Location = (GridToWorld(Origin, CellSize, Cell.Coord) + GridToWorld(Origin, CellSize, Next)) * 0.5f;
+				const FRotator Rotation = Origin.Rotator() + FRotator(0.f, Dir == EDungeonDir::North ? 0.f : 90.f, 0.f);
 				if (AActor* Wall = World->SpawnActor<AActor>(CrackedWallClass, Location, Rotation, SpawnParams))
 				{
-					SpawnedActors.Add(Wall);
+					OutActors.Add(Wall);
 				}
 			}
+		}
+	}
+}
+
+FString UDungeonSubsys::DescribeLayout(const FDungeonLayout& InLayout)
+{
+	return FString::Printf(TEXT("MapSeed=%d  Preset=%s  지형 CRC=%08X  표식 %d"),
+		InLayout.MapSeed, *InLayout.PresetRowName.ToString(), FCrc::StrCrc32(*InLayout.ToSignatureString()), InLayout.MarkPlacements.Num());
+}
+
+void UDungeonSubsys::SpawnModules()
+{
+	FActorSpawnParameters SpawnParams;
+	SpawnParams.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+
+	TArray<AActor*> Spawned;
+	SpawnLayoutModules(GetWorld(), *Definition, Layout, GridOrigin, SpawnParams, Spawned);
+	for (AActor* Actor : Spawned)
+	{
+		if (ADungeonModuleAct* Module = Cast<ADungeonModuleAct>(Actor))
+		{
+			Modules.Add(Module);
+		}
+		else
+		{
+			SpawnedActors.Add(Actor);
 		}
 	}
 }
@@ -678,8 +710,7 @@ bool UDungeonSubsys::GetCell(FIntPoint Coord, FDungeonCell& OutCell) const
 
 FVector UDungeonSubsys::CellToWorld(FIntPoint Coord) const
 {
-	const float CellSize = Definition ? Definition->CellSize : 0.f;
-	return GridOrigin.TransformPositionNoScale(FVector(Coord.X * CellSize, Coord.Y * CellSize, 0.f));
+	return GridToWorld(GridOrigin, Definition ? Definition->CellSize : 0.f, Coord);
 }
 
 bool UDungeonSubsys::WorldToCell(const FVector& WorldLocation, FIntPoint& OutCoord) const

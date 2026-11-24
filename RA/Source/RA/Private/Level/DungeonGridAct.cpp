@@ -1,8 +1,15 @@
 #include "Level/DungeonGridAct.h"
 
 #include "Components/BillboardComponent.h"
+#include "Data/DungeonDefinitionDA.h"
 #include "Engine/World.h"
+#include "EngineUtils.h"
 #include "Subsystem/DungeonSubsys.h"
+
+namespace
+{
+	const FName PreviewTag(TEXT("DungeonPreview"));
+}
 
 ADungeonGridAct::ADungeonGridAct()
 {
@@ -21,6 +28,9 @@ ADungeonGridAct::ADungeonGridAct()
 
 void ADungeonGridAct::BeginPlay()
 {
+	// 에디터 미리보기가 Play 월드로 복제됐을 경우를 대비해 먼저 지운다.
+	DestroyPreviewActors();
+
 	Super::BeginPlay();
 
 	if (bBuildOnBeginPlay)
@@ -48,3 +58,122 @@ bool ADungeonGridAct::BuildDungeon()
 	}
 	return true;
 }
+
+// ============================================================================
+// 에디터 미리보기
+// ============================================================================
+
+void ADungeonGridAct::PreviewDungeon()
+{
+	UWorld* World = GetWorld();
+	if (!World || World->IsGameWorld())
+	{
+		return;
+	}
+
+	ClearPreview();
+	if (!Dungeon)
+	{
+		PreviewInfo = TEXT("Dungeon(던전 정의)을 먼저 지정하세요.");
+		return;
+	}
+
+	const int32 MapSeed = UDungeonSubsys::ResolveSeed(MapSeedOverride != 0 ? MapSeedOverride : Dungeon->MapSeed);
+	FDungeonLayout Layout;
+	if (!UDungeonSubsys::GenerateLayout(*Dungeon, MapSeed, Layout))
+	{
+		PreviewInfo = TEXT("지형 생성 실패 (GridPresetTable 확인)");
+		return;
+	}
+
+	FTransform Origin = GetActorTransform();
+	Origin.SetScale3D(FVector::OneVector);
+
+	FActorSpawnParameters SpawnParams;
+	SpawnParams.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+	SpawnParams.ObjectFlags |= RF_Transient;
+#if WITH_EDITOR
+	SpawnParams.bHideFromSceneOutliner = true;
+#endif
+
+	TArray<AActor*> Spawned;
+	UDungeonSubsys::SpawnLayoutModules(World, *Dungeon, Layout, Origin, SpawnParams, Spawned);
+	for (AActor* Actor : Spawned)
+	{
+		Actor->Tags.Add(PreviewTag);
+		PreviewActors.Add(Actor);
+	}
+
+	PreviewInfo = UDungeonSubsys::DescribeLayout(Layout);
+	if (MapSeedOverride == 0 && Dungeon->MapSeed == 0)
+	{
+		PreviewInfo += TEXT("  (무작위. Play마다 달라진다. 고정하려면 이 MapSeed를 MapSeedOverride에 넣는다)");
+	}
+	UE_LOG(LogDungeon, Log, TEXT("던전 미리보기: %s  %s\n%s"), *Dungeon->GetName(), *PreviewInfo, *Layout.ToAsciiString());
+}
+
+void ADungeonGridAct::PreviewRandomSeed()
+{
+	Modify();
+	MapSeedOverride = UDungeonSubsys::ResolveSeed(0);
+	PreviewDungeon();
+}
+
+void ADungeonGridAct::ClearPreview()
+{
+	DestroyPreviewActors();
+	PreviewInfo.Reset();
+}
+
+void ADungeonGridAct::DestroyPreviewActors()
+{
+	PreviewActors.Reset();
+
+	UWorld* World = GetWorld();
+	if (!World)
+	{
+		return;
+	}
+
+	for (TActorIterator<AActor> It(World); It; ++It)
+	{
+		if (IsValid(*It) && It->ActorHasTag(PreviewTag))
+		{
+			World->DestroyActor(*It);
+		}
+	}
+}
+
+void ADungeonGridAct::Destroyed()
+{
+	if (GetWorld() && !GetWorld()->IsGameWorld())
+	{
+		DestroyPreviewActors();
+	}
+	Super::Destroyed();
+}
+
+#if WITH_EDITOR
+void ADungeonGridAct::PostEditChangeProperty(FPropertyChangedEvent& PropertyChangedEvent)
+{
+	Super::PostEditChangeProperty(PropertyChangedEvent);
+
+	const FName PropertyName = PropertyChangedEvent.GetMemberPropertyName();
+	const bool bSeedOrDungeon = PropertyName == GET_MEMBER_NAME_CHECKED(ADungeonGridAct, MapSeedOverride)
+		|| PropertyName == GET_MEMBER_NAME_CHECKED(ADungeonGridAct, Dungeon);
+	if (bAutoRefreshPreview && bSeedOrDungeon && PreviewActors.Num() > 0)
+	{
+		PreviewDungeon();
+	}
+}
+
+void ADungeonGridAct::PostEditMove(bool bFinished)
+{
+	Super::PostEditMove(bFinished);
+
+	if (bFinished && bAutoRefreshPreview && PreviewActors.Num() > 0)
+	{
+		PreviewDungeon();
+	}
+}
+#endif
