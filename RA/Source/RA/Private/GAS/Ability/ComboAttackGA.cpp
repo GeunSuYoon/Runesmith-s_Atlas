@@ -81,6 +81,36 @@ void UComboAttackGA::ActivateAbility(const FGameplayAbilitySpecHandle Handle, co
 	HitTask->ReadyForActivation();
 	NextTask->ReadyForActivation();
 	MontageTask->ReadyForActivation();
+
+	LockAim();
+}
+
+void UComboAttackGA::EndAbility(const FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo,
+	const FGameplayAbilityActivationInfo ActivationInfo, bool bReplicateEndAbility, bool bWasCancelled)
+{
+	UnlockAim();
+
+	Super::EndAbility(Handle, ActorInfo, ActivationInfo, bReplicateEndAbility, bWasCancelled);
+}
+
+void UComboAttackGA::LockAim()
+{
+	UAbilitySystemComponent* ASC = GetAbilitySystemComponentFromActorInfo();
+	if (!bAimLocked && ASC)
+	{
+		ASC->AddLooseGameplayTag(RATags::State_AimLocked);
+		bAimLocked = true;
+	}
+}
+
+void UComboAttackGA::UnlockAim()
+{
+	UAbilitySystemComponent* ASC = GetAbilitySystemComponentFromActorInfo();
+	if (bAimLocked && ASC)
+	{
+		ASC->RemoveLooseGameplayTag(RATags::State_AimLocked);
+	}
+	bAimLocked = false;
 }
 
 void UComboAttackGA::OnMontageFinished()
@@ -94,6 +124,7 @@ void UComboAttackGA::OnAttackInput(FGameplayEventData Payload)
 	if (Weapon && Weapon->Steps.IsValidIndex(CurrentStepIndex + 1))
 	{
 		bNextStepQueued = true;
+		QueuedAimYaw = Payload.EventMagnitude;
 	}
 }
 
@@ -118,6 +149,10 @@ void UComboAttackGA::OnComboNext(FGameplayEventData Payload)
 	{
 		bNextStepQueued = false;
 		++CurrentStepIndex;
+		if (AActor* Avatar = GetAvatarActorFromActorInfo())
+		{
+			Avatar->SetActorRotation(FRotator(0.f, QueuedAimYaw, 0.f));
+		}
 		MontageJumpToSection(Weapon->Steps[CurrentStepIndex].SectionName);
 		return;
 	}
