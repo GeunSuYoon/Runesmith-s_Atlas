@@ -50,4 +50,4 @@ Explicitly enabled in RA.uproject:
 - Six CoreRedirects map RA and TP_TopDown legacy class names directly to the renamed classes.
 - LogRA already existed before T001; only the unused LogTemplateCharacter declaration needed removal.
 - DefaultGame.ini still has a legacy RACharacter section with FixedCameraPitch/FixedCameraDistance; neither property exists on the inspected character. Reported, not modified.
-- Editor was not running during the initial inspection; Blueprint resave and PIE require editor verification.
+- Follow-up editor MCP verification: the three TopDown Blueprints directly inherit Engine.GameModeBase, Engine.PlayerController, and Engine.Character, not the renamed RA C++ classes. All three compile without warnings/errors; save_assets returned success with no Git asset changes. Lvl_TopDown PIE mouse-click movement passed; PIE was stopped afterward. This does not verify the renamed C++ runtime path. Reparenting/Blueprint logic migration requires a separate scope decision.

@@ -44,7 +44,7 @@ TopDown 템플릿에서 생성된 기본 클래스 3개를 명명 규칙에 맞�
 ## 완료 기준
 - [x] 빌드 성공: `"C:\Program Files\Epic Games\UE_5.8\Engine\Build\BatchFiles\Build.bat" RAEditor Win64 Development "-Project=C:\GeunSu\RA\Runesmith-s_Atlas\RA\RA.uproject" -WaitMutex`
 - [x] 소스 전체에 `RAGameMode`, `RAPlayerController`, `RACharacter`, `LogTemplateCharacter`가 남아 있지 않다 (`Variant_*` 폴더와 리다이렉트 줄 제외)
-- [ ] 에디터에서 `Lvl_TopDown`을 열었을 때 블루프린트 오류가 없고, PIE에서 클릭 이동이 이전처럼 동작한다
+- [x] 에디터에서 `Lvl_TopDown`을 열었을 때 블루프린트 오류가 없고, PIE에서 클릭 이동이 이전처럼 동작한다
 - [x] 테스트 폴더: 동작을 바꾸지 않는 이름 변경이므로 만들지 않는다. 완료 보고에 "테스트 없음: 이름 변경만, Lvl_TopDown PIE로 확인"이라고 적는다
 
 ## 에디터에서 해야 할 일
@@ -68,12 +68,20 @@ TopDown 템플릿에서 생성된 기본 클래스 3개를 명명 규칙에 맞�
   - 변경 전후 소스를 이름/include 경로/옛 로그 선언만 치환해 비교하여 동작 코드가 동일함을 확인.
   - 클래스 3개의 abstract 지정, APlayerChar → ACombatChar 상속 유지.
   - 변경 소스·문서·설정 CRLF 확인, git diff --check 통과.
-- 테스트 폴더: 테스트 없음: 이름 변경만, Lvl_TopDown PIE로 확인. 단, 이번 작업에서는 에디터가 꺼져 있어 PIE 확인은 미실시이며 위 완료 기준을 미체크로 남겼다.
-- 에셋 변경: 없음. 블루프린트 직접 편집/재저장 없음.
+- 테스트 폴더: 테스트 없음: 이름 변경만, Lvl_TopDown PIE로 확인. 후속 검증에서 MCP로 PIE를 실행하고 실제 마우스 클릭 후 캐릭터 이동·정지를 확인했다. 단, 아래 부모 클래스 불일치로 새 C++ 클래스 경로의 런타임 검증은 아니다.
+- 에셋 변경: MCP로 /Game/TopDown/Blueprints/BP_TopDownGameMode, BP_TopDownController, BP_TopDownCharacter를 컴파일(warnings_as_errors=true)하고 save_assets 성공을 확인했다. 저장 호출 후 Git 바이너리 변경은 없었다.
 - Architecture.md에 반영할 내용 (Claude 다음 작업 전 검토):
   - ACombatChar 하위 ARACharacter를 APlayerChar (abstract, Public/Player/PlayerChar.h)로 교체하고 M0-4 교체 예정 표시 제거.
   - ARAGM (Public/Framework/RAGM.h), ARAPC (Public/Framework/RAPC.h)의 현재 이름/위치 반영.
 - 예외 수정 근거: 사용자가 T001 기본 클래스 이름 변경을 명시적으로 요청했다. 동작·기반 인터페이스는 유지하며, 추가 파일은 AGENTS.md에서 요구한 프로젝트 컨텍스트와 요청서 완료 보고뿐이다.
 - 남은 문제:
-  - 에디터 MCP 도구가 제공되지 않았고 UnrealEditor 프로세스도 없었다. 위 에디터 작업 목록대로 BP_TopDownGameMode/BP_TopDownController/BP_TopDownCharacter의 새 부모 확인 및 재저장, Lvl_TopDown PIE 클릭 이동 확인 필요.
+  - 후속 MCP 조회에서 BP_TopDownGameMode → /Script/Engine.GameModeBase, BP_TopDownController → /Script/Engine.PlayerController, BP_TopDownCharacter → /Script/Engine.Character임을 확인했다. 에디터 화면에서도 Character 부모를 확인했다. 요청서의 기존 C++ 클래스 상속 전제와 실제 에셋이 다르다. 리다이렉트가 적용될 기존 RA 부모 참조가 없으므로 새 C++ 클래스 연결 검증은 보류한다. 동작 유지 범위를 넘는 재부모화 및 기존 BP 입력/카메라 로직 정리는 수행하지 않았다.
   - 범위 밖 발견 사항: RA/Config/DefaultGame.ini의 [/Script/RA.RACharacter]에 FixedCameraPitch/FixedCameraDistance가 남아 있으나 현재 캐릭터에 해당 프로퍼티가 없다. 이번에는 수정하지 않았으며 후속 정리 검토가 필요하다.
+
+### 에디터 후속 검증 (2026-11-24)
+- 사용자 실행 에디터의 http://127.0.0.1:8000/mcp에 연결해 수행.
+- BlueprintTools.get_parent, compile_blueprint(warnings_as_errors=true), AssetTools.save_assets 사용. 3개 모두 컴파일 오류·경고 없음, 저장 성공 반환.
+- EditorAppToolset.StartPIE로 Lvl_TopDown을 실행하고 별도 PIE 창에서 바닥 좌클릭 → 이동 시작 → 이동·정지를 화면으로 확인.
+- RA.log에서 Lvl_TopDown PIE 월드와 BP_TopDownGameMode_C 사용 확인. Error 및 Blueprint Runtime Error 검색 결과 없음.
+- 검증 후 MCP StopPIE로 종료. 소스 변경이 없어 C++ 재빌드는 생략했다.
+- 후속 결정 필요: 현재 BP 기반 템플릿을 유지할지, 별도 작업에서 새 C++ 부모로 이관하고 중복 입력·카메라 로직을 정리할지 검토한다.
