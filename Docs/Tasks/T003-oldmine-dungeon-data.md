@@ -89,3 +89,4 @@
 - 빌드: 코드 변경 없음(프로젝트 파일 재생성·빌드 미실시).
 - 테스트: 새 테스트 폴더 없음 — 데이터 수치만 바꾼 작업. 기존 `Content/RA/Test/002_DungeonGrid/Lvl_Test_DungeonGrid`에서 사용자가 Play로 확인한다. `LogDungeon`에 고른 프리셋 이름과 지형 그림이 찍히고, 선택 표식 이름이 새 목록(OldMinecart·CollapsedShaft·ExposedOreVein·SpiderNestSign·PilgrimRelief)에서 나오면 된다.
 - 남은 문제: 선택 표식 복원 추출(같은 표식 중복 가능)은 M1-3에서 고친다.
+- 추가(사용자 요청): CSV 원본을 `Docs/Data/OldMine/`에서 `RA/Content/RA/Data/01_OldMine/`으로 옮기고, 두 DataTable의 원본 경로를 새 위치로 다시 연결했다. 이후 수치는 CSV에서 고치고 Reimport로 반영한다. (규칙: `GenerateRules.md` 1.3, `Architecture.md` "DataTable 원본은 CSV")
