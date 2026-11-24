@@ -10,6 +10,7 @@
 - C++ 코드는 **언리얼 엔진 기본 코딩 표준(Epic C++ Coding Standard)** 을 따른다.
     - https://dev.epicgames.com/documentation/en-us/unreal-engine/epic-cplusplus-coding-standard-for-unreal-engine
 - 이 문서의 규칙(명명·약어·폴더)과 위 표준이 충돌하면 **이 문서를 우선**한다. 그 외 모든 항목(중괄호, 들여쓰기, `bIsXxx` 불리언 접두사, `const` 정확성, 포인터 표기 등)은 표준을 그대로 따른다.
+- 모든 소스 코드와 문서 파일의 줄바꿈은 **CRLF**로 통일한다.
 
 ---
 
@@ -205,6 +206,7 @@ AEnemyChar
 
 - 각 구간은 PascalCase로 쓰고 `_`로 구분한다.
 - **대상**은 그 에셋이 속한 주체(`Player`, `Enemy`, `Boss`, `Rune` 등)이다.
+- C++ 클래스를 상속하는 에디터 에셋(블루프린트 등)은 대응하는 C++ 클래스 이름(엔진 접두사 제외)으로 이름을 통일한다. (예: `APlayerChar` → `BP_PlayerChar`)
 - 변형이나 번호가 필요하면 마지막에 붙인다. 번호는 두 자리로 쓴다. (`_01`, `_02`)
     - 예: `NS_Player_SwordTrail`, `AM_Enemy_MineWorm_Attack`, `SW_Boss_Walk_04`, `GA_Rune_Fire`
 
@@ -214,7 +216,7 @@ AEnemyChar
 
 | 접두사 | 에셋 타입 | 예시 |
 | :--- | :--- | :--- |
-| `BP_` | Blueprint 클래스 | `BP_PlayerCharacter` |
+| `BP_` | Blueprint 클래스 | `BP_PlayerChar` |
 | `BPI_` | Blueprint Interface | `BPI_Interact` |
 | `BPFL_` | Blueprint Function Library | `BPFL_RuneUtil` |
 | `GM_` | GameMode Blueprint | `GM_Town` |
@@ -259,7 +261,7 @@ AEnemyChar
 | `SKM_` | Skeletal Mesh | `SKM_Player` |
 | `SK_` | Skeleton | `SK_Mannequin` |
 | `PA_` | Physics Asset | `PA_Player` |
-| `AS_` | Animation Sequence | `AS_Player_Hammer_Attack01` |
+| `AS_` | Animation Sequence | `AS_Player_Hammer_Attack_01` |
 | `AM_` | Animation Montage | `AM_Player_HammerCombo` |
 | `BS_` | Blend Space | `BS_Player_Locomotion` |
 | `AO_` | Aim Offset | `AO_Player` |
@@ -284,7 +286,7 @@ AEnemyChar
 | `NE_` | Niagara Emitter | `NE_Spark` |
 | `SW_` | Sound Wave | `SW_Enemy_MineWorm_Attack` |
 | `SC_` | Sound Class | `SC_SFX` |
-| `SA_` | Sound Attenuation | `SA_EnemyFootstep` |
+| `SA_` | Sound Attenuation | `SA_Enemy_Footstep` |
 | `MS_` | MetaSound Source | `MS_Hammer_Hit` |
 
 **레벨 / 시네마틱**
