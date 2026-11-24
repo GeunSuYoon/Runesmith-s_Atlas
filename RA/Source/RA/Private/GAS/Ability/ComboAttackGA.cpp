@@ -10,7 +10,6 @@
 #include "Data/WeaponDefinitionDA.h"
 #include "DrawDebugHelpers.h"
 #include "Engine/World.h"
-#include "TimerManager.h"
 #include "GAS/RAGameplayTags.h"
 
 UComboAttackGA::UComboAttackGA()
@@ -83,44 +82,15 @@ void UComboAttackGA::ActivateAbility(const FGameplayAbilitySpecHandle Handle, co
 	NextTask->ReadyForActivation();
 	MontageTask->ReadyForActivation();
 
-	StartAimLockTimer();
+	LockAim();
 }
 
 void UComboAttackGA::EndAbility(const FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo,
 	const FGameplayAbilityActivationInfo ActivationInfo, bool bReplicateEndAbility, bool bWasCancelled)
 {
-	if (const UWorld* World = GetWorld())
-	{
-		World->GetTimerManager().ClearTimer(AimLockTimerHandle);
-	}
 	UnlockAim();
 
 	Super::EndAbility(Handle, ActorInfo, ActivationInfo, bReplicateEndAbility, bWasCancelled);
-}
-
-void UComboAttackGA::StartAimLockTimer()
-{
-	UWorld* World = GetWorld();
-	const UWeaponDefinitionDA* Weapon = GetWeapon();
-	if (!World || !Weapon || !Weapon->Steps.IsValidIndex(CurrentStepIndex))
-	{
-		return;
-	}
-
-	World->GetTimerManager().ClearTimer(AimLockTimerHandle);
-	UnlockAim();
-
-	const float LockTime = Weapon->Steps[CurrentStepIndex].AimLockTime;
-	if (LockTime < 0.f)
-	{
-		return;
-	}
-	if (LockTime == 0.f)
-	{
-		LockAim();
-		return;
-	}
-	World->GetTimerManager().SetTimer(AimLockTimerHandle, this, &UComboAttackGA::LockAim, LockTime, false);
 }
 
 void UComboAttackGA::LockAim()
@@ -154,6 +124,7 @@ void UComboAttackGA::OnAttackInput(FGameplayEventData Payload)
 	if (Weapon && Weapon->Steps.IsValidIndex(CurrentStepIndex + 1))
 	{
 		bNextStepQueued = true;
+		QueuedAimYaw = Payload.EventMagnitude;
 	}
 }
 
@@ -178,8 +149,11 @@ void UComboAttackGA::OnComboNext(FGameplayEventData Payload)
 	{
 		bNextStepQueued = false;
 		++CurrentStepIndex;
+		if (AActor* Avatar = GetAvatarActorFromActorInfo())
+		{
+			Avatar->SetActorRotation(FRotator(0.f, QueuedAimYaw, 0.f));
+		}
 		MontageJumpToSection(Weapon->Steps[CurrentStepIndex].SectionName);
-		StartAimLockTimer();
 		return;
 	}
 

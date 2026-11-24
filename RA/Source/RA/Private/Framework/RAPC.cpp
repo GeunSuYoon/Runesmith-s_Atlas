@@ -43,11 +43,28 @@ void ARAPC::UpdateFaceCursor(float DeltaTime)
 		}
 	}
 
-	FVector RayOrigin;
-	FVector RayDirection;
-	if (!DeprojectMousePositionToWorld(RayOrigin, RayDirection) || FMath::IsNearlyZero(RayDirection.Z))
+	float AimYaw = 0.f;
+	if (!GetCursorAimYaw(AimYaw))
 	{
 		return;
+	}
+
+	const FRotator Current = ControlledPawn->GetActorRotation();
+	const FRotator Target(0.f, AimYaw, 0.f);
+	const FRotator NewRotation = FaceCursorRotationRate > 0.f
+		? FMath::RInterpConstantTo(Current, Target, DeltaTime, FaceCursorRotationRate)
+		: Target;
+	ControlledPawn->SetActorRotation(NewRotation);
+}
+
+bool ARAPC::GetCursorAimYaw(float& OutYaw) const
+{
+	const APawn* ControlledPawn = GetPawn();
+	FVector RayOrigin;
+	FVector RayDirection;
+	if (!ControlledPawn || !DeprojectMousePositionToWorld(RayOrigin, RayDirection) || FMath::IsNearlyZero(RayDirection.Z))
+	{
+		return false;
 	}
 
 	// 폰 높이의 수평면과 커서 광선의 교점을 조준 지점으로 쓴다.
@@ -55,21 +72,17 @@ void ARAPC::UpdateFaceCursor(float DeltaTime)
 	const double T = (PawnLocation.Z - RayOrigin.Z) / RayDirection.Z;
 	if (T <= 0.0)
 	{
-		return;
+		return false;
 	}
 
 	const FVector ToCursor = (RayOrigin + RayDirection * T - PawnLocation).GetSafeNormal2D();
 	if (ToCursor.IsNearlyZero())
 	{
-		return;
+		return false;
 	}
 
-	const FRotator Current = ControlledPawn->GetActorRotation();
-	const FRotator Target(0.f, ToCursor.Rotation().Yaw, 0.f);
-	const FRotator NewRotation = FaceCursorRotationRate > 0.f
-		? FMath::RInterpConstantTo(Current, Target, DeltaTime, FaceCursorRotationRate)
-		: Target;
-	ControlledPawn->SetActorRotation(NewRotation);
+	OutYaw = ToCursor.Rotation().Yaw;
+	return true;
 }
 
 void ARAPC::BeginPlay()
@@ -145,15 +158,24 @@ void ARAPC::OnAttack()
 		return;
 	}
 
-	// 콤보가 이미 진행 중이면 다음 타를 예약하고, 아니면 새로 시작한다.
+	// 클릭한 순간의 커서 방향. 구할 수 없으면 지금 바라보는 방향을 쓴다.
+	float AimYaw = ControlledPawn->GetActorRotation().Yaw;
+	GetCursorAimYaw(AimYaw);
+
+	// 콤보가 이미 진행 중이면 다음 타를 예약하고(방향은 그 타가 시작될 때 적용), 아니면 그 방향으로 돌고 새로 시작한다.
 	if (ASC->HasMatchingGameplayTag(RATags::Ability_Combo))
 	{
 		FGameplayEventData Payload;
 		Payload.EventTag = RATags::Event_Input_Attack;
 		Payload.Instigator = ControlledPawn;
+		Payload.EventMagnitude = AimYaw;
 		UAbilitySystemBlueprintLibrary::SendGameplayEventToActor(ControlledPawn, RATags::Event_Input_Attack, Payload);
 		return;
 	}
 
+	if (!ASC->HasAnyMatchingGameplayTags(FaceCursorBlockedTags) && !ASC->HasMatchingGameplayTag(RATags::State_Dodging))
+	{
+		ControlledPawn->SetActorRotation(FRotator(0.f, AimYaw, 0.f));
+	}
 	ASC->TryActivateAbilitiesByTag(FGameplayTagContainer(RATags::Ability_Combo));
 }
