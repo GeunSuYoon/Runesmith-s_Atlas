@@ -26,6 +26,9 @@ UComboAttackGA::UComboAttackGA()
 	ActivationBlockedTags.AddTag(RATags::State_Dead);
 	ActivationBlockedTags.AddTag(RATags::State_Dodging);
 	ActivationBlockedTags.AddTag(RATags::Status_Stun);
+
+	HitObjectTypes.Add(ECC_Pawn);
+	HitObjectTypes.Add(ECC_WorldDynamic);
 }
 
 const UWeaponDefinitionDA* UComboAttackGA::GetWeapon() const
@@ -180,7 +183,10 @@ void UComboAttackGA::PerformHit(const FWeaponComboStep& Step)
 	const FVector End = Start + Forward * Step.HitRange;
 
 	FCollisionObjectQueryParams ObjectParams;
-	ObjectParams.AddObjectTypesToQuery(ECC_Pawn);
+	for (const TEnumAsByte<ECollisionChannel> ObjectType : HitObjectTypes)
+	{
+		ObjectParams.AddObjectTypesToQuery(ObjectType);
+	}
 	FCollisionQueryParams QueryParams(SCENE_QUERY_STAT(ComboAttackHit), false, Avatar);
 
 	TArray<FHitResult> Hits;
@@ -228,6 +234,7 @@ void UComboAttackGA::PerformHit(const FWeaponComboStep& Step)
 		HookPayload.EventTag = RuneHookTag;
 		HookPayload.Instigator = Avatar;
 		HookPayload.Target = Target;
+		HookPayload.EventMagnitude = Step.DamageMultiplier;
 		UAbilitySystemBlueprintLibrary::SendGameplayEventToActor(Avatar, RuneHookTag, HookPayload);
 	}
 }

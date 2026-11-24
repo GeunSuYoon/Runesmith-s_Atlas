@@ -24,6 +24,11 @@ namespace RATags
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Event_Rune_RoomEnter, "Event.Rune.RoomEnter", "룬 훅: 방 진입");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Event_Rune_EnemyKill, "Event.Rune.EnemyKill", "룬 훅: 적 처치");
 
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Rune, "Rune", "룬 식별 태그의 부모");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Rune_Break, "Rune.Break", "파쇄 룬 (식별용)");
+
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Effect_CrackedWall_Break, "Effect.CrackedWall.Break", "이 태그를 단 GE를 받은 금 간 벽은 부서진다");
+
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(SetByCaller_Damage, "SetByCaller.Damage", "GE에 전달하는 피해량");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(SetByCaller_Magnitude, "SetByCaller.Magnitude", "GE에 전달하는 일반 수치");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(SetByCaller_DamageMultiplier, "SetByCaller.DamageMultiplier", "피해 배율. 최종 피해 = 공격력 × 배율 × (1 - 피해 감소)");

@@ -3,6 +3,7 @@
 #include "Player/PlayerChar.h"
 #include "UObject/ConstructorHelpers.h"
 #include "Camera/CameraComponent.h"
+#include "Component/RuneCombatComp.h"
 #include "Components/DecalComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "GameFramework/CharacterMovementComponent.h"
@@ -13,6 +14,8 @@
 
 APlayerChar::APlayerChar()
 {
+	RuneCombatComp = CreateDefaultSubobject<URuneCombatComp>(TEXT("RuneCombatComp"));
+
 	// Set size for player capsule
 	GetCapsuleComponent()->InitCapsuleSize(42.f, 96.0f);
 
