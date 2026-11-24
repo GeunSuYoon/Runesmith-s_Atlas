@@ -97,7 +97,7 @@ UAttributeSet
 | `/Game/RA/Weapon/Hammer/DA_Weapon_Hammer` | `UWeaponDefinitionDA` | 몽타주 `AM_Player_HammerCombo`(임시, 섹션 `Melee01~03`, `UComboEventAN` 노티파이), 피해 GE `GE_Combat_Damage` |
 | `/Game/RA/Test/001_PlayerMoveCombo/GM_Test_PlayerMoveCombo` | `ARAGM` | 테스트 레벨 Override. Pawn·PC는 본편 것을 재사용 |
 | `/Game/RA/Test/001_PlayerMoveCombo/BP_Test_PlayerMoveCombo_Dummy` | `ACombatChar` | 허수아비. 체력 100, 이동 속도 0 |
-| `/Game/RA/Dungeon/OldMine/DA_Dungeon_OldMine` | `UDungeonDefinitionDA` | (M1-2, 임시값) `MapSeed` 0, `CellSize` 1600, `GridPresetTable` = `DT_Dungeon_OldMine_GridPreset`(행 `Default`: 6×6, 입구 (0,0), 칸 20~28), `MarkTable` = `DT_Dungeon_OldMine_Mark`(필수 `BoundaryStone`, 선택 `OldMinecart`·`CollapsedShaft`), `EnemyTable`·`DiscoveryTable` = 빈 테이블, `Modules` = 역할 4종 모두 `ADungeonModuleAct`(방: Chamber·Required), 판매가 5 / 20. T003(Gemini)에서 값 교체 |
+| `/Game/RA/Dungeon/OldMine/DA_Dungeon_OldMine` | `UDungeonDefinitionDA` | `MapSeed` 0, `CellSize` 1600, `GridPresetTable` = `DT_Dungeon_OldMine_GridPreset`(T003: `WindingShaft` 5·`BranchingTunnels` 3·`LoopedChambers` 2, 모두 6×6, 칸 18~26), `MarkTable` = `DT_Dungeon_OldMine_Mark`(필수 `BoundaryStone`, 선택 `OldMinecart`·`CollapsedShaft`·`ExposedOreVein`·`SpiderNestSign`·`PilgrimRelief`), `EnemyTable`·`DiscoveryTable` = 빈 테이블, `Modules` = 역할 4종 모두 `ADungeonModuleAct`(방: Chamber·Required), 판매가 5 / 25. 원본 CSV는 `Docs/Data/OldMine/` |
 | `/Game/RA/Test/002_DungeonGrid/GM_Test_DungeonGrid` | `ARAGM` | `Lvl_Test_DungeonGrid` Override. Pawn·PC는 본편 것을 재사용 |
 | `/Game/RA/Test/002_DungeonGrid/Lvl_Test_DungeonGrid` | (레벨) | `Template_Default` 복제, 바닥 제거. `ADungeonGridAct` 하나(원점, `Dungeon` = `DA_Dungeon_OldMine`, `MapSeedOverride` 12345, `RunSeed` 0) |
 

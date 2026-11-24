@@ -39,7 +39,7 @@
 - [x] 줄바꿈 CRLF
 
 ## 에디터에서 해야 할 일
-- (Claude) CSV를 `DT_Dungeon_OldMine_GridPreset`·`DT_Dungeon_OldMine_Mark`에 가져오고, 판매가 계수를 `DA_Dungeon_OldMine`에 넣은 뒤 `Content/RA/Test/002_DungeonGrid`에서 지형이 나오는지 확인한다.
+- [x] (Claude) CSV를 `DT_Dungeon_OldMine_GridPreset`·`DT_Dungeon_OldMine_Mark`에 가져오고, 판매가 계수를 `DA_Dungeon_OldMine`에 넣은 뒤 `Content/RA/Test/002_DungeonGrid`에서 지형이 나오는지 확인한다. (에셋 반영 완료. Play 확인은 사용자가 한다 — 아래 "Claude 반영 결과")
 
 ## 완료 보고 (수행자가 작성)
 - 변경한 파일:
@@ -74,3 +74,18 @@
   - `UDungeonSubsys::GenerateLayout`(`RA/Source/RA/Private/Subsystem/DungeonSubsys.cpp:399-409`)에서 선택 표식을 뽑을 때 `PickWeightedRow`가 매번 전체 선택 표식 풀에서 복원 추출한다. 현재 선택 표식을 5종으로 늘려 중복 빈도를 줄였지만, 한 지형에 같은 이름의 선택 표식이 2개 놓일 수 있다. 표식 이름이 지도에서 겹치지 않아야 한다면 추후 비복원 추출로 보완할지 검토가 필요하다.
   - 적·발견물 테이블(`EnemyTable`, `DiscoveryTable`)과 `Mark.csv`의 `MapIcon`·`ActorClass`는 M1-3·M2-4 이후 채워야 한다.
   - `GoldPerVisitedCell`·`GoldPerSurveyedMark`는 M2-G(경제 루프·제작식·상점가 초안) 작성 시 부산물 자동 판매금과 합산해 최종 밸런스를 재검증할 예정이다.
+
+### Claude 반영 결과 (2026-11-24)
+- 방법: 에디터 MCP `DataTableTools`의 행 단위 편집(`add_rows` → `set_rows` → `remove_rows`). `import_file`은 새 에셋을 만드는 도구라서, `DA_Dungeon_OldMine`의 참조를 유지하려고 기존 에셋에 행을 직접 넣었다. 값은 CSV와 같다.
+- 바꾼 에셋:
+  - `/Game/RA/Dungeon/OldMine/DT_Dungeon_OldMine_GridPreset` — 임시 행 `Default` 삭제, `WindingShaft`·`BranchingTunnels`·`LoopedChambers` 3행 추가
+  - `/Game/RA/Dungeon/OldMine/DT_Dungeon_OldMine_Mark` — 기존 3행 값 갱신(`OldMinecart`·`CollapsedShaft` 비중 1 → 2, `CollapsedShaft` 이름 "무너진 수직갱" → "무너진 수갱"), `ExposedOreVein`·`SpiderNestSign`·`PilgrimRelief` 3행 추가
+  - `/Game/RA/Dungeon/OldMine/DA_Dungeon_OldMine` — `GoldPerVisitedCell` 5(유지), `GoldPerSurveyedMark` 20 → 25
+- 다시 읽어 확인한 값(MCP `get_rows`·`get_properties`):
+  - 프리셋 3행, `WindingShaft.WindingChance` 0.78, `BranchingTunnels.EntranceCoord` (0,2), `LoopedChambers.CrackedWallCount` 1 등 전 열이 CSV와 일치
+  - 표식 6행, `BoundaryStone.bRequired` True(나머지 False), 한글 `DisplayName` 6개 모두 정상(경계석, 버려진 광차, 무너진 수갱, 드러난 광맥, 거미줄 둥지 터, 옛 순례자 부조)
+  - `DA_Dungeon_OldMine`: `GoldPerVisitedCell` 5, `GoldPerSurveyedMark` 25, `GridPresetTable`·`MarkTable` 참조 유지
+- CSV 두 개를 작업 폴더에서 CRLF로 맞췄다(저장소에는 `.gitattributes`에 따라 LF로 저장된다).
+- 빌드: 코드 변경 없음(프로젝트 파일 재생성·빌드 미실시).
+- 테스트: 새 테스트 폴더 없음 — 데이터 수치만 바꾼 작업. 기존 `Content/RA/Test/002_DungeonGrid/Lvl_Test_DungeonGrid`에서 사용자가 Play로 확인한다. `LogDungeon`에 고른 프리셋 이름과 지형 그림이 찍히고, 선택 표식 이름이 새 목록(OldMinecart·CollapsedShaft·ExposedOreVein·SpiderNestSign·PilgrimRelief)에서 나오면 된다.
+- 남은 문제: 선택 표식 복원 추출(같은 표식 중복 가능)은 M1-3에서 고친다.
