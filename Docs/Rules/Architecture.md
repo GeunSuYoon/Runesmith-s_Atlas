@@ -44,6 +44,21 @@
 | 경로 | CSV를 `Content/` 안에 두면 원본 경로가 에셋 기준 상대 경로로 저장되어 다른 PC·체크아웃 위치에서도 Reimport가 같은 파일을 찾는다. 처음 `Docs/Data/`에 두었을 때는 엔진 실행 폴더 기준 경로가 저장되어 PC마다 깨질 수 있었다. |
 | 적용 | `DT_Dungeon_OldMine_GridPreset` ← `Data/01_OldMine/GridPreset.csv`, `DT_Dungeon_OldMine_Mark` ← `Data/01_OldMine/Mark.csv` |
 
+### 지도 화면: NativePaint로 직접 그리기 (2026-11-24, M1-3)
+
+Tab 지도 화면(`UDungeonMapWdgt`)은 UMG 격자 위젯을 쌓지 않고 **`NativePaint`에서 Slate 그리기 요소(사각형·글자)로 직접 그린다.**
+
+| 항목 | 결정 |
+| :--- | :--- |
+| 이유 | 칸·통로·금 간 벽·표식이 매 프레임 바뀌고(벽 파괴, 조사) 격자 크기도 프리셋마다 다르다. 위젯 트리를 만들고 지우는 것보다 그때그때 `UDungeonSubsys`를 읽어 그리는 쪽이 코드가 짧고 상태 동기화가 없다. 에디터 MCP로 위젯 트리를 짜지 않아도 된다. |
+| 데이터 | 그리는 동안 `UDungeonSubsys::GetLayout`·`GetMapRecord`·`GetPlayerCell`·`WorldToGridPosition`만 읽는다. 위젯은 상태를 갖지 않는다(아이콘 브러시 캐시만). |
+| 조정 | 색·크기·여백·문구는 `WBP_Dungeon_Map`(부모 `UDungeonMapWdgt`)의 클래스 기본값에서 바꾼다. 표식 기호는 `FDungeonMarkRow::MapIcon`, 없으면 사각 기호. |
+| 배낭 | README 6.1의 탐사 배낭·안전 주머니는 오른쪽 `BackpackPanelWidth` 영역에 자리만 그린다. M2-5에서 이 영역에 배낭 UI를 얹는다(WBP 위젯 트리 또는 별도 `*Wdgt`). |
+
+### 상호작용(E): 겹침 + 인터페이스 (2026-11-24, M1-3)
+
+조사 키 대상은 `IInteractIntf`로 통일한다. `ARAPC`는 폰과 **겹친** 액터 중 `CanInteract`가 true인 가장 가까운 것 하나에 `Interact`를 부른다. 범위는 각 액터의 겹침 영역(표식은 `InteractSphere`)이 정한다. 룬 성소·발견물(M2)도 이 인터페이스를 구현하면 입력 코드를 고치지 않고 붙는다.
+
 ---
 
 ## 클래스 구조
@@ -61,7 +76,14 @@ AGameModeBase
 
 AActor
 ├ ADungeonGridAct (던전 생성 지점)                    Level/DungeonGridAct
-└ ADungeonModuleAct (격자 한 칸, 기본은 큐브 바닥·벽)  Level/DungeonModuleAct
+├ ADungeonModuleAct (격자 한 칸, 기본은 큐브 바닥·벽)  Level/DungeonModuleAct
+└ ADungeonMarkAct (표식, IInteractIntf)               Level/DungeonMarkAct
+
+UInterface
+└ UInteractIntf / IInteractIntf (조사 키 E 대상)       Interface/InteractIntf
+
+UUserWidget
+└ UDungeonMapWdgt (Tab 지도 화면, NativePaint)       Widget/DungeonMapWdgt
 
 APlayerController
 └ ARAPC (abstract, WASD·회피·공격 입력, 마우스 조준)  Framework/RAPC
@@ -86,7 +108,7 @@ FTableRowBase
 └ FDungeonSpawnRow (적·발견물)                      Data/DungeonDefinitionDA
 
 구조체
-FDungeonLayout · FDungeonCell · FDungeonPlacement   Data/DungeonLayout
+FDungeonLayout · FDungeonCell · FDungeonPlacement · FDungeonMapRecord   Data/DungeonLayout
 
 UAnimNotify
 └ UComboEventAN (몽타주 → GameplayEvent)            Animation/ComboEventAN
@@ -101,7 +123,11 @@ UAttributeSet
 | :--- | :--- | :--- |
 | `/Game/RA/Framework/GM_Default` | `ARAGM` | `DefaultPawnClass` = `BP_PlayerChar`, `PlayerControllerClass` = `PC_Player`. `DefaultEngine.ini`의 `GlobalDefaultGameMode` |
 | `/Game/RA/Player/BP_PlayerChar` | `APlayerChar` | 메시 `SKM_Manny_Simple` + `ABP_Unarmed`, `InitStatsTable` = `DT_Player_InitStats`, `StartupAbilities` = `GA_Player_HammerCombo`·`GA_Player_Dodge`, `EquippedWeapon` = `DA_Weapon_Hammer` |
-| `/Game/RA/Player/PC_Player` | `ARAPC` | `IMC_Player`, `IA_Move`·`IA_Dodge`·`IA_Attack` |
+| `/Game/RA/Player/PC_Player` | `ARAPC` | `IMC_Player`, `IA_Move`·`IA_Dodge`·`IA_Attack`·`IA_Interact`(E)·`IA_Map`(Tab), `MapWidgetClass` = `WBP_Dungeon_Map` |
+| `/Game/RA/UI/Map/WBP_Dungeon_Map` | `UDungeonMapWdgt` | 기본값(위젯 트리 없음) |
+| `/Game/RA/Dungeon/Mark/BP_DungeonMarkAct` | `ADungeonMarkAct` | 기본값(엔진 원기둥, 조사 반경 250). `DT_Dungeon_OldMine_Mark` 모든 행의 `ActorClass` |
+| `/Game/RA/Test/003_MapSurvey/GM_Test_MapSurvey` | `ARAGM` | `Lvl_Test_MapSurvey` Override. Pawn·PC는 본편 것을 재사용 |
+| `/Game/RA/Test/003_MapSurvey/Lvl_Test_MapSurvey` | (레벨) | `Lvl_Test_DungeonGrid` 복제. `MapSeedOverride` 12345(표식 4개) |
 | `/Game/RA/Player/GAS/GA_Player_HammerCombo` | `UComboAttackGA` | 기본값 |
 | `/Game/RA/Player/GAS/GA_Player_Dodge` | `UDodgeGA` | 400 / 0.25초 / 쿨다운 0.8초, 쿨다운 GE `GE_Player_DodgeCooldown`(`Cooldown.Dodge` 부여, 시간은 `SetByCaller.Duration`) |
 | `/Game/RA/Combat/GE_Combat_Damage` | `UGameplayEffect` | Instant, Execution `UStatDamageEC` |
@@ -131,7 +157,11 @@ UAttributeSet
 | `UComboEventAN` | `Public/Animation/ComboEventAN.h` | 몽타주의 지정 시점에 소유자에게 `EventTag`(Event.Combo.Hit / Event.Combo.Next) GameplayEvent를 보낸다. |
 | `UDungeonDefinitionDA` | `Public/Data/DungeonDefinitionDA.h` | 던전 하나 = 에셋 하나(README 8.1). `GridPresetTable`(`FDungeonGridPresetRow`: 비중·격자 크기·입구·칸 수·굽음·고리·금 간 벽 수와 최소 우회 거리·필수 칸 거리·방 확률·선택 표식 수·적/발견물 확률), `MapSeed`(0이면 출정마다 무작위), `CellSize`, `Modules`(칸 역할별 모듈 클래스·비중·`bIsRoom`), `CrackedWallClass`, `MarkTable`(`FDungeonMarkRow`), `EnemyTable`·`DiscoveryTable`(`FDungeonSpawnRow`), `SpawnAreaRatio`·`SpawnHeight`, 지도 판매가 계수 `GoldPerVisitedCell`·`GoldPerSurveyedMark`, `bRoomEnterOnRevisit`. 던전 이름을 코드에서 참조하지 않는다. |
 | `FDungeonLayout` | `Public/Data/DungeonLayout.h` | 생성된 지형. `GridSize` 크기의 `Cells`(인덱스 = Y × 너비 + X), 입구·필수 칸 좌표, 표식 배치. 칸(`FDungeonCell`)은 역할(`Entrance`·`Corridor`·`Chamber`·`Required`, 안 쓰면 `None`), 네 변의 경계(`Wall`·`Passage`·`CrackedWall`, 북 = +X, 동 = +Y), 모듈 인덱스, `bIsRoom`, 입구 거리, 표식 행 이름을 가진다. `ToAsciiString`·`ToSignatureString`으로 지형을 비교한다. |
-| `UDungeonSubsys` | `Public/Subsystem/DungeonSubsys.h` | **생성:** `GenerateLayout(정의, MapSeed)`가 프리셋을 고르고 입구에서 나무 모양으로 칸을 넓혀(모든 칸이 일반 통로로 입구와 연결) 고리 통로를 더한 뒤, 일반 통로로 돌아가는 거리가 `MinCrackedWallDetour` 이상인 이웃 쌍에만 금 간 벽을 둔다. 필수 표식 수만큼 입구에서 먼 칸을 필수 칸으로 정하고 나머지는 방/통로로 나눈다. 모듈·표식은 보조 난수열로 고른다. `GeneratePlacements(정의, 지형, RunSeed)`는 입구를 뺀 칸에 적·발견물을 놓는다. **배치:** `BuildDungeon`이 칸마다 모듈을, 금 간 벽·표식·적·발견물 액터를 스폰하고 지형 그림과 CRC를 `LogDungeon`에 남긴다. **칸 진입:** 매 틱 플레이어 폰의 칸을 확인해 바뀌면 방문 기록 → `OnCellEntered(칸, 첫 방문)` → 방(`bIsRoom`)이면 폰에 `Event.Rune.RoomEnter` GameplayEvent(기본은 출정마다 방당 1회). **조회:** `GetCell`, `CellToWorld`, `WorldToCell`, `GetPlayerCell`, `GetVisitedCells`, `GetModuleAt`, 시드. `SetEdge`는 경계를 바꾸고 `OnEdgeChanged`를 보낸다(금 간 벽 파괴용). |
+| `FDungeonMapRecord` | `Public/Data/DungeonLayout.h` | 이번 출정의 지도 기록. `MapSeed`, 들른 서로 다른 칸 `VisitedCells`(처음 들른 순서), 조사한 표식 칸 `SurveyedMarks`. 같은 칸·표식은 한 번만 들어간다. M1-4 판매가 = `VisitedCells.Num() × GoldPerVisitedCell + SurveyedMarks.Num() × GoldPerSurveyedMark (+ 의뢰 완료금)`. |
+| `IInteractIntf` | `Public/Interface/InteractIntf.h` | 조사 키(E) 대상. `CanInteract(Pawn)`, `Interact(Pawn)` (BlueprintNativeEvent). |
+| `ADungeonMarkAct` | `Public/Level/DungeonMarkAct.h` | 표식 기반(`FDungeonMarkRow::ActorClass`). `UDungeonSubsys`가 스폰 뒤 `InitializeMark(칸, 행 이름)`을 부른다. `InteractSphere`와 겹친 채 E → `UDungeonSubsys::SurveyMark` → 색을 `SurveyedColor`로 바꾸고 `OnSurveyed`(BP 이벤트). 이미 조사했으면 상호작용 후보에서 빠진다. |
+| `UDungeonMapWdgt` | `Public/Widget/DungeonMapWdgt.h` | Tab 지도 화면. 방문 칸(역할별 색), 방문 칸에서 이어진 통로(안 가 본 쪽은 짧은 출구), 방문 칸에 붙은 금 간 벽, 조사한 표식의 기호·이름, 현재 칸 테두리와 플레이어 위치 점, 제목(던전 이름·MapSeed·방문 칸 수·조사 표식 수), 오른쪽 배낭 자리(M2-5). 북(+X)이 위. 클릭을 막지 않는다(HitTestInvisible). |
+| `UDungeonSubsys` | `Public/Subsystem/DungeonSubsys.h` | **생성:** `GenerateLayout(정의, MapSeed)`가 프리셋을 고르고 입구에서 나무 모양으로 칸을 넓혀(모든 칸이 일반 통로로 입구와 연결) 고리 통로를 더한 뒤, 일반 통로로 돌아가는 거리가 `MinCrackedWallDetour` 이상인 이웃 쌍에만 금 간 벽을 둔다. 필수 표식 수만큼 입구에서 먼 칸을 필수 칸으로 정하고 나머지는 방/통로로 나눈다. 모듈·표식은 보조 난수열로 고른다. 선택 표식은 **비복원 추출**이라 한 지형에 같은 표식이 두 번 나오지 않는다. `GeneratePlacements(정의, 지형, RunSeed)`는 입구를 뺀 칸에 적·발견물을 놓는다. **배치:** `BuildDungeon`이 칸마다 모듈을, 금 간 벽·표식·적·발견물 액터를 스폰하고 지형 그림과 CRC를 `LogDungeon`에 남긴다. **칸 진입:** 매 틱 플레이어 폰의 칸을 확인해 바뀌면 방문 기록(`FDungeonMapRecord::VisitedCells`) → `OnCellEntered(칸, 첫 방문)` → 방(`bIsRoom`)이면 폰에 `Event.Rune.RoomEnter` GameplayEvent(기본은 출정마다 방당 1회). **조회:** `GetCell`, `CellToWorld`, `WorldToCell`, `GetPlayerCell`, `GetVisitedCells`, `GetModuleAt`, 시드. `SetEdge`는 경계를 바꾸고 `OnEdgeChanged`를 보낸다(금 간 벽 파괴용). **지도 기록:** `GetMapRecord`, `SurveyMark(칸)`(조사 완료 기록 → `OnMarkSurveyed`), `IsMarkSurveyed`, `WorldToGridPosition`(실수 격자 좌표), `FindMarkRow`. 기록은 `BuildDungeon`·`ClearDungeon` 때 비운다. |
 | `ADungeonModuleAct` | `Public/Level/DungeonModuleAct.h` | 칸 하나. 액터 위치 = 칸 중심, 바닥 윗면 높이. `BuildModule`이 바닥과 네 변의 벽을 만들고, 통로·금 간 벽 변은 가운데를 `PassageWidth`만큼 비운다. 금 간 벽 액터가 정의되지 않았으면 그 틈을 `CrackedWallColor` 벽으로 막는다. 메시·머티리얼·색·치수는 블루프린트 기본값. 역할별 바닥 색으로 입구(초록)·필수(파랑)·방(황토)·통로(회색)를 임시 구분한다. |
 | `ADungeonGridAct` | `Public/Level/DungeonGridAct.h` | 던전 레벨에 하나 둔다. 액터 위치가 (0,0) 칸 중심. `BeginPlay`에서 `Dungeon`·`MapSeedOverride`·`RunSeed`로 `UDungeonSubsys::BuildDungeon`을 부르고 플레이어를 입구로 옮긴다. **에디터 미리보기:** Details의 `Dungeon|Preview` 버튼 `PreviewDungeon`·`PreviewRandomSeed`·`ClearPreview`가 Play 없이 `UDungeonSubsys::GenerateLayout`·`SpawnLayoutModules`로 같은 지형을 그린다(적·발견물 제외). 미리보기 액터는 Transient·`DungeonPreview` 태그라 레벨에 저장되지 않고 `BeginPlay`에서 지운다. 미리보기가 떠 있으면 `MapSeedOverride`·`Dungeon` 변경과 액터 이동 때 다시 그린다(`bAutoRefreshPreview`). `PreviewInfo`에 MapSeed·지형 CRC를 보여 준다. |
 
@@ -154,5 +184,5 @@ UAttributeSet
 ### 알려진 제한
 
 - 콤보 판정은 자기 자신만 제외한다. 팀 구분이 없어서 적끼리도 맞을 수 있다. 적을 만드는 M2-4에서 팀 필터를 추가한다.
-- 던전: 금 간 벽 액터(`CrackedWallClass`)·표식 액터·적이 아직 없어서 옛 광산은 색 벽과 위치 기록만 쓴다. 금 간 벽 파괴와 표식 조사는 M1-3에서 `SetEdge`·`OnCellEntered`·`FDungeonCell::MarkRowName`에 붙인다. 내비게이션 메시는 아직 없다(M2-4 적 AI에서 동적 내비메시를 정한다).
+- 던전: 금 간 벽 액터(`CrackedWallClass`)·적이 아직 없어서 옛 광산 금 간 벽은 색 벽으로 막혀 있다. 금 간 벽 파괴는 M1-3 룬 기반 작업에서 `SetEdge`에 붙인다. 지도 기록은 출정 중에만 있고 귀환·보관·저장은 M1-4에서 붙인다. 내비게이션 메시는 아직 없다(M2-4 적 AI에서 동적 내비메시를 정한다).
 - 무기 메시 부착(`UWeaponDefinitionDA::Mesh`, `AttachSocketName`)은 데이터만 있고 부착 코드는 아직 없다. 망치 메시가 생기면 추가한다.

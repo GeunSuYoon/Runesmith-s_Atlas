@@ -1,6 +1,7 @@
 #include "Framework/RAPC.h"
 
 #include "AbilitySystemBlueprintLibrary.h"
+#include "Blueprint/UserWidget.h"
 #include "AbilitySystemComponent.h"
 #include "Camera/PlayerCameraManager.h"
 #include "EnhancedInputComponent.h"
@@ -9,6 +10,7 @@
 #include "GameFramework/Pawn.h"
 #include "GAS/RAGameplayTags.h"
 #include "InputActionValue.h"
+#include "Interface/InteractIntf.h"
 #include "RA.h"
 
 ARAPC::ARAPC()
@@ -121,6 +123,14 @@ void ARAPC::SetupInputComponent()
 	{
 		Input->BindAction(AttackAction, ETriggerEvent::Started, this, &ARAPC::OnAttack);
 	}
+	if (InteractAction)
+	{
+		Input->BindAction(InteractAction, ETriggerEvent::Started, this, &ARAPC::OnInteract);
+	}
+	if (MapAction)
+	{
+		Input->BindAction(MapAction, ETriggerEvent::Started, this, &ARAPC::OnToggleMap);
+	}
 }
 
 void ARAPC::OnMove(const FInputActionValue& Value)
@@ -178,4 +188,64 @@ void ARAPC::OnAttack()
 		ControlledPawn->SetActorRotation(FRotator(0.f, AimYaw, 0.f));
 	}
 	ASC->TryActivateAbilitiesByTag(FGameplayTagContainer(RATags::Ability_Combo));
+}
+
+void ARAPC::OnInteract()
+{
+	APawn* ControlledPawn = GetPawn();
+	if (!ControlledPawn)
+	{
+		return;
+	}
+
+	// 폰과 겹친 상호작용 액터 중 가장 가까운 것 하나
+	TArray<AActor*> Overlapping;
+	ControlledPawn->GetOverlappingActors(Overlapping);
+
+	AActor* Best = nullptr;
+	double BestDistSq = TNumericLimits<double>::Max();
+	for (AActor* Actor : Overlapping)
+	{
+		if (!Actor || !Actor->Implements<UInteractIntf>() || !IInteractIntf::Execute_CanInteract(Actor, ControlledPawn))
+		{
+			continue;
+		}
+		const double DistSq = FVector::DistSquared2D(Actor->GetActorLocation(), ControlledPawn->GetActorLocation());
+		if (DistSq < BestDistSq)
+		{
+			BestDistSq = DistSq;
+			Best = Actor;
+		}
+	}
+
+	if (Best)
+	{
+		IInteractIntf::Execute_Interact(Best, ControlledPawn);
+	}
+}
+
+void ARAPC::OnToggleMap()
+{
+	if (!MapWidget)
+	{
+		if (!MapWidgetClass)
+		{
+			UE_LOG(LogRA, Warning, TEXT("'%s' MapWidgetClass가 비어 있어 지도를 띄우지 못했습니다."), *GetNameSafe(this));
+			return;
+		}
+		MapWidget = CreateWidget<UUserWidget>(this, MapWidgetClass);
+		if (!MapWidget)
+		{
+			return;
+		}
+	}
+
+	if (MapWidget->IsInViewport())
+	{
+		MapWidget->RemoveFromParent();
+	}
+	else
+	{
+		MapWidget->AddToViewport(MapWidgetZOrder);
+	}
 }

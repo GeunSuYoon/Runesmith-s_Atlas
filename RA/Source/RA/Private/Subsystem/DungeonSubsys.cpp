@@ -6,6 +6,7 @@
 #include "GAS/RAGameplayTags.h"
 #include "GameFramework/Pawn.h"
 #include "Kismet/GameplayStatics.h"
+#include "Level/DungeonMarkAct.h"
 #include "Level/DungeonModuleAct.h"
 #include "Misc/Crc.h"
 
@@ -396,13 +397,32 @@ bool UDungeonSubsys::GenerateLayout(const UDungeonDefinitionDA& Definition, int3
 			}
 		}
 
+		// 선택 표식은 비복원 추출한다. 한 지형에 같은 표식이 두 번 나오지 않는다.
+		// 후보 순서는 테이블 행 순서로 고정되어 있어 같은 MapSeed면 같은 결과가 나온다.
+		TArray<FName> OptionalNames;
+		TArray<float> OptionalWeights;
+		const TArray<FName> MarkRowNames = Definition.MarkTable ? Definition.MarkTable->GetRowNames() : TArray<FName>();
+		for (const FName& RowName : MarkRowNames)
+		{
+			const FDungeonMarkRow* Row = Definition.MarkTable->FindRow<FDungeonMarkRow>(RowName, TEXT("DungeonGen"), false);
+			if (Row && !Row->bRequired)
+			{
+				OptionalNames.Add(RowName);
+				OptionalWeights.Add(Row->Weight);
+			}
+		}
+
 		for (int32 Count = 0; Count < Preset->OptionalMarkCount && FreeCells.Num() > 0; ++Count)
 		{
-			const FName RowName = PickWeightedRow<FDungeonMarkRow>(Definition.MarkTable, MarkStream, [](const FDungeonMarkRow& Row) { return !Row.bRequired; });
-			if (RowName.IsNone())
+			const int32 Picked = PickWeighted(OptionalWeights, MarkStream);
+			if (!OptionalNames.IsValidIndex(Picked))
 			{
 				break;
 			}
+			const FName RowName = OptionalNames[Picked];
+			OptionalNames.RemoveAt(Picked);
+			OptionalWeights.RemoveAt(Picked);
+
 			const int32 CellIndex = MarkStream.RandRange(0, FreeCells.Num() - 1);
 			AddMark(FreeCells[CellIndex], RowName);
 			FreeCells.RemoveAt(CellIndex);
@@ -513,9 +533,15 @@ bool UDungeonSubsys::BuildDungeon(UDungeonDefinitionDA* InDefinition, int32 MapS
 
 	SpawnModules();
 
+	MapRecord = FDungeonMapRecord();
+	MapRecord.MapSeed = Layout.MapSeed;
+
 	for (const FDungeonPlacement& Placement : Layout.MarkPlacements)
 	{
-		SpawnPlacement(Placement);
+		if (ADungeonMarkAct* Mark = Cast<ADungeonMarkAct>(SpawnPlacement(Placement)))
+		{
+			Mark->InitializeMark(Placement.Coord, Placement.RowName);
+		}
 	}
 
 	TArray<FDungeonPlacement> RunPlacements;
@@ -615,17 +641,17 @@ void UDungeonSubsys::SpawnModules()
 	}
 }
 
-void UDungeonSubsys::SpawnPlacement(const FDungeonPlacement& Placement)
+AActor* UDungeonSubsys::SpawnPlacement(const FDungeonPlacement& Placement)
 {
 	if (Placement.ActorClass.IsNull())
 	{
-		return;
+		return nullptr;
 	}
 
 	UClass* ActorClass = Placement.ActorClass.LoadSynchronous();
 	if (!ActorClass)
 	{
-		return;
+		return nullptr;
 	}
 
 	const FVector Location = CellToWorld(Placement.Coord)
@@ -634,10 +660,12 @@ void UDungeonSubsys::SpawnPlacement(const FDungeonPlacement& Placement)
 
 	FActorSpawnParameters SpawnParams;
 	SpawnParams.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButAlwaysSpawn;
-	if (AActor* Spawned = GetWorld()->SpawnActor<AActor>(ActorClass, Location, GridOrigin.Rotator(), SpawnParams))
+	AActor* Spawned = GetWorld()->SpawnActor<AActor>(ActorClass, Location, GridOrigin.Rotator(), SpawnParams);
+	if (Spawned)
 	{
 		SpawnedActors.Add(Spawned);
 	}
+	return Spawned;
 }
 
 void UDungeonSubsys::ClearDungeon()
@@ -662,8 +690,7 @@ void UDungeonSubsys::ClearDungeon()
 	Definition = nullptr;
 	Layout = FDungeonLayout();
 	RunSeed = 0;
-	VisitedSet.Reset();
-	VisitedOrder.Reset();
+	MapRecord = FDungeonMapRecord();
 	bHasPlayerCell = false;
 	PlayerCell = FIntPoint(INDEX_NONE, INDEX_NONE);
 }
@@ -691,6 +718,20 @@ bool UDungeonSubsys::SetEdge(FIntPoint Coord, EDungeonDir Dir, EDungeonEdge NewE
 
 	Layout.SetEdgeBoth(Coord, Dir, NewEdge);
 	OnEdgeChanged.Broadcast(Coord, Dir, NewEdge);
+	return true;
+}
+
+bool UDungeonSubsys::SurveyMark(FIntPoint Coord)
+{
+	const FDungeonCell* Cell = Layout.FindCell(Coord);
+	if (!Cell || Cell->MarkRowName.IsNone() || MapRecord.IsSurveyed(Coord))
+	{
+		return false;
+	}
+
+	MapRecord.SurveyedMarks.Add(Coord);
+	UE_LOG(LogDungeon, Log, TEXT("표식 조사: %s 칸 (%d,%d)  조사한 표식 %d개"), *Cell->MarkRowName.ToString(), Coord.X, Coord.Y, MapRecord.SurveyedMarks.Num());
+	OnMarkSurveyed.Broadcast(Coord, Cell->MarkRowName);
 	return true;
 }
 
@@ -724,6 +765,27 @@ bool UDungeonSubsys::WorldToCell(const FVector& WorldLocation, FIntPoint& OutCoo
 	const float Half = Definition->CellSize * 0.5f;
 	OutCoord = FIntPoint(FMath::FloorToInt((Local.X + Half) / Definition->CellSize), FMath::FloorToInt((Local.Y + Half) / Definition->CellSize));
 	return Layout.IsInside(OutCoord);
+}
+
+bool UDungeonSubsys::WorldToGridPosition(const FVector& WorldLocation, FVector2D& OutGridPosition) const
+{
+	if (!HasDungeon() || !Definition || Definition->CellSize <= 0.f)
+	{
+		return false;
+	}
+
+	const FVector Local = GridOrigin.InverseTransformPositionNoScale(WorldLocation);
+	OutGridPosition = FVector2D(Local.X / Definition->CellSize, Local.Y / Definition->CellSize);
+	return true;
+}
+
+const FDungeonMarkRow* UDungeonSubsys::FindMarkRow(FName RowName) const
+{
+	if (!Definition || !Definition->MarkTable || RowName.IsNone())
+	{
+		return nullptr;
+	}
+	return Definition->MarkTable->FindRow<FDungeonMarkRow>(RowName, TEXT("DungeonSubsys"), false);
 }
 
 bool UDungeonSubsys::GetPlayerCell(FIntPoint& OutCoord) const
@@ -773,11 +835,10 @@ void UDungeonSubsys::Tick(float DeltaTime)
 
 void UDungeonSubsys::HandleCellEntered(const FIntPoint& Coord)
 {
-	bool bAlreadyVisited = false;
-	VisitedSet.Add(Coord, &bAlreadyVisited);
+	const bool bAlreadyVisited = MapRecord.IsVisited(Coord);
 	if (!bAlreadyVisited)
 	{
-		VisitedOrder.Add(Coord);
+		MapRecord.VisitedCells.Add(Coord);
 	}
 	PlayerCell = Coord;
 	bHasPlayerCell = true;
