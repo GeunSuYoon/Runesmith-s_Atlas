@@ -10,6 +10,7 @@ class UStatAttrSet;
 class UGameplayAbility;
 class UGameplayEffect;
 class UDataTable;
+class UWeaponDefinitionDA;
 struct FOnAttributeChangeData;
 
 /**
@@ -31,6 +32,13 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Combat")
 	bool IsDead() const;
 
+	/** 현재 장착한 무기 정의. 콤보 공격 GA가 이 데이터를 읽는다. */
+	UFUNCTION(BlueprintPure, Category = "Combat")
+	const UWeaponDefinitionDA* GetEquippedWeapon() const { return EquippedWeapon; }
+
+	UFUNCTION(BlueprintCallable, Category = "Combat")
+	void SetEquippedWeapon(UWeaponDefinitionDA* NewWeapon) { EquippedWeapon = NewWeapon; }
+
 protected:
 	virtual void BeginPlay() override;
 
@@ -44,6 +52,10 @@ protected:
 	/** 시작할 때 부여하는 어빌리티 */
 	UPROPERTY(EditDefaultsOnly, Category = "GAS")
 	TArray<TSubclassOf<UGameplayAbility>> StartupAbilities;
+
+	/** 시작할 때 장착하는 무기 */
+	UPROPERTY(EditDefaultsOnly, Category = "Combat")
+	TObjectPtr<UWeaponDefinitionDA> EquippedWeapon;
 
 	/** 시작할 때 적용하는 GE (패시브, 초기 버프 등) */
 	UPROPERTY(EditDefaultsOnly, Category = "GAS")

@@ -43,7 +43,7 @@
 
 | ID | 날짜 | 작업 | 담당 |
 | :--- | :--- | :--- | :---: |
-| M1-1 | 11-24 ~ 11-25 | 쿼터뷰 카메라·이동·회피, 체력(`UStatAttrSet`)과 피해 처리, `UWeaponDefinitionDA`와 망치 3연타 GA(몽타주 + 히트 판정) | C |
+| M1-1 | 11-24 ~ 11-25 | 쿼터뷰 카메라·이동·회피, 체력(`UStatAttrSet`)과 피해 처리, `UWeaponDefinitionDA`와 망치 3연타 GA(몽타주 + 히트 판정). C++ 완료, 에디터 구성은 `Docs/Tasks/T002` | C → X |
 | M1-2 | 11-25 ~ 11-26 | `UDungeonDefinitionDA`, 6×6 격자 생성기(`MapSeed` 지형 / `RunSeed` 배치), 격자 모듈 배치, 옛 광산 데이터 | C |
 | M1-3 | 11-27 | 방문 칸 기록, 표식 조사(`E`), 지도 화면(`Tab`), 룬 기반(`URuneDefinitionDA`, `URuneCombatComp`, 4개 훅에서 GE 적용) + `파쇄` 1중첩 GE와 금 간 벽 | C |
 | M1-4 | 11-28 | 입구 귀환, 지도 판매가 계산(README 7.3), 판매·보관, 보관 지도로 재출정(`MapSeed` 고정), 최소 거점 화면 | C, X |
