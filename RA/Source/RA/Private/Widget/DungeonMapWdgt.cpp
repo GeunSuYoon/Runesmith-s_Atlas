@@ -70,9 +70,13 @@ UDungeonMapWdgt::UDungeonMapWdgt(const FObjectInitializer& ObjectInitializer)
 	CellColors.Add(EDungeonCellRole::Corridor, FLinearColor(0.5f, 0.47f, 0.43f));
 	CellColors.Add(EDungeonCellRole::Chamber, FLinearColor(0.65f, 0.52f, 0.3f));
 	CellColors.Add(EDungeonCellRole::Required, FLinearColor(0.3f, 0.45f, 0.8f));
+	CellColors.Add(EDungeonCellRole::Exit, FLinearColor(0.55f, 0.3f, 0.75f));
 
 	BackpackPlaceholderText = LOCTEXT("BackpackPlaceholder", "탐사 배낭 · 안전 주머니\n(M2-5에서 추가)");
 	NoDungeonText = LOCTEXT("NoDungeon", "이곳에는 기록할 지도가 없다.");
+	UnvisitedFloorText = LOCTEXT("UnvisitedFloor", "아직 내려가 보지 않은 층이다.");
+	FloorBrowseHintText = LOCTEXT("FloorBrowseHint", "↑ / ↓ · 마우스 휠: 층 넘겨 보기");
+	CurrentFloorMarkText = LOCTEXT("CurrentFloorMark", "· 현재 층");
 }
 
 void UDungeonMapWdgt::NativeConstruct()
@@ -81,6 +85,52 @@ void UDungeonMapWdgt::NativeConstruct()
 
 	// 지도는 보기만 한다. 마우스 클릭은 게임(공격)으로 그대로 넘긴다.
 	SetVisibility(ESlateVisibility::HitTestInvisible);
+
+	// 열 때마다 현재 층부터 본다.
+	ViewedFloor = INDEX_NONE;
+
+	// 떠 있는 동안에만 층 이동을 듣는다. (닫히면 NativeDestruct에서 끊는다)
+	if (UDungeonSubsys* DungeonSubsys = GetWorld() ? GetWorld()->GetSubsystem<UDungeonSubsys>() : nullptr)
+	{
+		DungeonSubsys->OnFloorChanged.AddUniqueDynamic(this, &UDungeonMapWdgt::HandleFloorChanged);
+	}
+}
+
+void UDungeonMapWdgt::NativeDestruct()
+{
+	if (UDungeonSubsys* DungeonSubsys = GetWorld() ? GetWorld()->GetSubsystem<UDungeonSubsys>() : nullptr)
+	{
+		DungeonSubsys->OnFloorChanged.RemoveDynamic(this, &UDungeonMapWdgt::HandleFloorChanged);
+	}
+
+	Super::NativeDestruct();
+}
+
+void UDungeonMapWdgt::HandleFloorChanged(int32 FloorIndex)
+{
+	// 현재 층을 따라가는 상태로 되돌린다.
+	ViewedFloor = INDEX_NONE;
+}
+
+int32 UDungeonMapWdgt::GetViewedFloor() const
+{
+	const UWorld* World = GetWorld();
+	const UDungeonSubsys* DungeonSubsys = World ? World->GetSubsystem<UDungeonSubsys>() : nullptr;
+	if (!DungeonSubsys || !DungeonSubsys->HasDungeon())
+	{
+		return 0;
+	}
+	return ViewedFloor == INDEX_NONE ? DungeonSubsys->GetCurrentFloor() : FMath::Clamp(ViewedFloor, 0, DungeonSubsys->GetNumFloors() - 1);
+}
+
+void UDungeonMapWdgt::ShiftViewedFloor(int32 Delta)
+{
+	const UWorld* World = GetWorld();
+	const UDungeonSubsys* DungeonSubsys = World ? World->GetSubsystem<UDungeonSubsys>() : nullptr;
+	if (DungeonSubsys && DungeonSubsys->HasDungeon())
+	{
+		ViewedFloor = FMath::Clamp(GetViewedFloor() + Delta, 0, DungeonSubsys->GetNumFloors() - 1);
+	}
 }
 
 const FSlateBrush* UDungeonMapWdgt::GetMarkIconBrush(const UDungeonSubsys& DungeonSubsys, FName MarkRowName) const
@@ -149,17 +199,45 @@ int32 UDungeonMapWdgt::NativePaint(const FPaintArgs& Args, const FGeometry& Allo
 		return TopLayer;
 	}
 
-	const FDungeonLayout& Layout = DungeonSubsys->GetLayout();
-	const FDungeonMapRecord& Record = DungeonSubsys->GetMapRecord();
+	const FDungeonMapRecord& MapRecord = DungeonSubsys->GetMapRecord();
 	const UDungeonDefinitionDA* Definition = DungeonSubsys->GetDefinition();
+	const int32 ViewFloor = GetViewedFloor();
+	const bool bViewingCurrentFloor = ViewFloor == DungeonSubsys->GetCurrentFloor();
+	const FDungeonLayout* ViewLayout = DungeonSubsys->FindFloorLayout(ViewFloor);
+	const FDungeonFloorRecord* ViewRecord = DungeonSubsys->FindFloorRecord(ViewFloor);
 
-	// 제목: 던전 이름, MapSeed, 기록 수
+	const FDungeonFloorDef* ViewFloorDef = Definition ? Definition->GetFloor(ViewFloor) : nullptr;
+	const FText FloorName = (ViewFloorDef && !ViewFloorDef->DisplayName.IsEmpty())
+		? ViewFloorDef->DisplayName : FText::Format(LOCTEXT("FloorFallback", "{0}층"), FText::AsNumber(ViewFloor + 1));
+	const FText DungeonName = (Definition && !Definition->DisplayName.IsEmpty()) ? Definition->DisplayName : FText::FromString(GetNameSafe(Definition));
+	const FText Title = FText::Format(LOCTEXT("Title", "{0}  {1} ({2}/{3}) {4}   MapSeed {5}"), DungeonName, FloorName,
+		FText::AsNumber(ViewFloor + 1), FText::AsNumber(DungeonSubsys->GetNumFloors()),
+		bViewingCurrentFloor ? CurrentFloorMarkText : FText::GetEmpty(),
+		FText::AsNumber(MapRecord.MapSeed, &FNumberFormattingOptions::DefaultNoGrouping()));
+	Text(OutDrawElements, TopLayer, AllottedGeometry, Title.ToString(), TitleFont, ContentMin, TextColor);
+
+	if (DungeonSubsys->GetNumFloors() > 1)
 	{
-		const FText DungeonName = (Definition && !Definition->DisplayName.IsEmpty()) ? Definition->DisplayName : FText::FromString(GetNameSafe(Definition));
-		const FText Title = FText::Format(LOCTEXT("Title", "{0}   MapSeed {1}"), DungeonName, FText::AsNumber(Layout.MapSeed, &FNumberFormattingOptions::DefaultNoGrouping()));
-		const FText Summary = FText::Format(LOCTEXT("Summary", "방문한 칸 {0}   조사한 표식 {1} / {2}"),
-			FText::AsNumber(Record.VisitedCells.Num()), FText::AsNumber(Record.SurveyedMarks.Num()), FText::AsNumber(Layout.MarkPlacements.Num()));
-		Text(OutDrawElements, TopLayer, AllottedGeometry, Title.ToString(), TitleFont, ContentMin, TextColor);
+		const FString Hint = FloorBrowseHintText.ToString();
+		const FVector2f HintSize = MeasureText(Hint, LabelFont);
+		Text(OutDrawElements, TopLayer, AllottedGeometry, Hint, LabelFont, FVector2f(MapRight - HintSize.X, ContentMin.Y), TextColor);
+	}
+
+	if (!ViewLayout || !ViewRecord)
+	{
+		TextCentered(OutDrawElements, TopLayer, AllottedGeometry, UnvisitedFloorText.ToString(), TitleFont,
+			FVector2f((ContentMin.X + MapRight) * 0.5f, (ContentMin.Y + ContentMax.Y) * 0.5f), TextColor);
+		return TopLayer;
+	}
+
+	const FDungeonLayout& Layout = *ViewLayout;
+	const FDungeonFloorRecord& Record = *ViewRecord;
+
+	// 기록 수 (이 층 / 전체 층)
+	{
+		const FText Summary = FText::Format(LOCTEXT("Summary", "이 층: 방문한 칸 {0}  조사한 표식 {1} / {2}     전체: 방문한 칸 {3}  조사한 표식 {4}"),
+			FText::AsNumber(Record.VisitedCells.Num()), FText::AsNumber(Record.SurveyedMarks.Num()), FText::AsNumber(Layout.MarkPlacements.Num()),
+			FText::AsNumber(MapRecord.GetTotalVisitedCells()), FText::AsNumber(MapRecord.GetTotalSurveyedMarks()));
 		Text(OutDrawElements, TopLayer, AllottedGeometry, Summary.ToString(), LabelFont, ContentMin + FVector2f(0.f, (float)TitleFontSize * 1.6f), TextColor);
 	}
 
@@ -182,8 +260,9 @@ int32 UDungeonMapWdgt::NativePaint(const FPaintArgs& Args, const FGeometry& Allo
 	const float CellSizePx = Pitch * CellFillRatio;
 	const float PassagePx = Pitch * PassageWidthRatio;
 
+	// 현재 칸 강조와 플레이어 점은 지금 있는 층을 볼 때만
 	FIntPoint PlayerCell;
-	const bool bHasPlayerCell = DungeonSubsys->GetPlayerCell(PlayerCell);
+	const bool bHasPlayerCell = bViewingCurrentFloor && DungeonSubsys->GetPlayerCell(PlayerCell);
 
 	for (const FIntPoint& Coord : Record.VisitedCells)
 	{
@@ -265,7 +344,8 @@ int32 UDungeonMapWdgt::NativePaint(const FPaintArgs& Args, const FGeometry& Allo
 	}
 
 	// 플레이어 위치
-	if (const APawn* Pawn = GetOwningPlayerPawn())
+	const APawn* Pawn = bViewingCurrentFloor ? GetOwningPlayerPawn() : nullptr;
+	if (Pawn)
 	{
 		FVector2D GridPos;
 		if (DungeonSubsys->WorldToGridPosition(Pawn->GetActorLocation(), GridPos))

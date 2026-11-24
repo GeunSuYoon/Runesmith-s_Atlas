@@ -24,7 +24,7 @@ void FDungeonLayout::SetEdgeBoth(const FIntPoint& Coord, EDungeonDir Dir, EDunge
 
 FString FDungeonLayout::ToSignatureString() const
 {
-	FString Result = FString::Printf(TEXT("%s|%dx%d|E%d,%d|"), *PresetRowName.ToString(), GridSize.X, GridSize.Y, EntranceCoord.X, EntranceCoord.Y);
+	FString Result = FString::Printf(TEXT("F%d|%s|%dx%d|E%d,%d|"), FloorIndex, *PresetRowName.ToString(), GridSize.X, GridSize.Y, EntranceCoord.X, EntranceCoord.Y);
 	for (const FDungeonCell& Cell : Cells)
 	{
 		Result += FString::Printf(TEXT("%d:%d%d%d%d:%d:%s;"),
@@ -69,6 +69,7 @@ FString FDungeonLayout::ToAsciiString() const
 		{
 		case EDungeonCellRole::Entrance:	CellChar = TEXT('E'); break;
 		case EDungeonCellRole::Required:	CellChar = TEXT('R'); break;
+		case EDungeonCellRole::Exit:		CellChar = TEXT('X'); break;
 		case EDungeonCellRole::Chamber:		CellChar = TEXT('C'); break;
 		case EDungeonCellRole::Corridor:	CellChar = TEXT('.'); break;
 		default:							CellChar = TEXT(' '); break;
@@ -105,4 +106,24 @@ FIntPoint FDungeonLayout::DirOffset(EDungeonDir Dir)
 EDungeonDir FDungeonLayout::Opposite(EDungeonDir Dir)
 {
 	return (EDungeonDir)(((int32)Dir + 2) % 4);
+}
+
+int32 FDungeonMapRecord::GetTotalVisitedCells() const
+{
+	int32 Total = 0;
+	for (const FDungeonFloorRecord& Floor : Floors)
+	{
+		Total += Floor.VisitedCells.Num();
+	}
+	return Total;
+}
+
+int32 FDungeonMapRecord::GetTotalSurveyedMarks() const
+{
+	int32 Total = 0;
+	for (const FDungeonFloorRecord& Floor : Floors)
+	{
+		Total += Floor.SurveyedMarks.Num();
+	}
+	return Total;
 }

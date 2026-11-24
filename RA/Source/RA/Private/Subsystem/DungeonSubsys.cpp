@@ -9,6 +9,7 @@
 #include "Level/CrackedWallAct.h"
 #include "Level/DungeonMarkAct.h"
 #include "Level/DungeonModuleAct.h"
+#include "Level/DungeonStairsAct.h"
 #include "Misc/Crc.h"
 
 DEFINE_LOG_CATEGORY(LogDungeon);
@@ -18,6 +19,7 @@ namespace DungeonGen
 	// MapSeed에서 갈라 쓰는 보조 난수열. 모듈·표식 데이터를 바꿔도 칸 연결은 바뀌지 않게 따로 쓴다.
 	constexpr int32 ModuleSalt = 0x4D6F64;	// "Mod"
 	constexpr int32 MarkSalt = 0x4D726B;	// "Mrk"
+	constexpr int32 FloorSalt = 0x466C72;	// "Flr"
 
 	const EDungeonDir AllDirs[] = { EDungeonDir::North, EDungeonDir::East, EDungeonDir::South, EDungeonDir::West };
 
@@ -115,9 +117,10 @@ namespace DungeonGen
 		return Distances;
 	}
 
-	const FDungeonGridPresetRow* FindPreset(const UDungeonDefinitionDA& Definition, FName RowName)
+	const FDungeonGridPresetRow* FindPreset(const UDungeonDefinitionDA& Definition, int32 FloorIndex, FName RowName)
 	{
-		return Definition.GridPresetTable ? Definition.GridPresetTable->FindRow<FDungeonGridPresetRow>(RowName, TEXT("DungeonGen"), false) : nullptr;
+		const UDataTable* Table = Definition.GetGridPresetTable(FloorIndex);
+		return Table ? Table->FindRow<FDungeonGridPresetRow>(RowName, TEXT("DungeonGen"), false) : nullptr;
 	}
 }
 
@@ -125,23 +128,37 @@ namespace DungeonGen
 // 생성
 // ============================================================================
 
-bool UDungeonSubsys::GenerateLayout(const UDungeonDefinitionDA& Definition, int32 MapSeed, FDungeonLayout& OutLayout)
+int32 UDungeonSubsys::GetFloorSeed(int32 Seed, int32 FloorIndex)
+{
+	return FloorIndex <= 0 ? Seed : (int32)HashCombine((uint32)Seed, (uint32)(DungeonGen::FloorSalt + FloorIndex));
+}
+
+bool UDungeonSubsys::GenerateLayout(const UDungeonDefinitionDA& Definition, int32 MapSeed, int32 FloorIndex, FDungeonLayout& OutLayout)
 {
 	using namespace DungeonGen;
 
 	OutLayout = FDungeonLayout();
-	FRandomStream Terrain(MapSeed);
+	FloorIndex = FMath::Clamp(FloorIndex, 0, Definition.GetNumFloors() - 1);
+	const int32 FloorSeed = GetFloorSeed(MapSeed, FloorIndex);
+	FRandomStream Terrain(FloorSeed);
+
+	// 층 설정. 층 정의가 없으면(1개 층 던전) 필수·선택 표식을 모두 놓는다.
+	const FDungeonFloorDef* FloorDef = Definition.GetFloor(FloorIndex);
+	const bool bPlaceRequiredMarks = FloorDef ? FloorDef->bPlaceRequiredMarks : true;
+	const bool bPlaceOptionalMarks = FloorDef ? FloorDef->bPlaceOptionalMarks : true;
+	const bool bHasExit = FloorIndex < Definition.GetNumFloors() - 1;
 
 	// 1. 격자 프리셋 고르기
-	const FName PresetName = PickWeightedRow<FDungeonGridPresetRow>(Definition.GridPresetTable, Terrain, [](const FDungeonGridPresetRow&) { return true; });
-	const FDungeonGridPresetRow* Preset = FindPreset(Definition, PresetName);
+	const FName PresetName = PickWeightedRow<FDungeonGridPresetRow>(Definition.GetGridPresetTable(FloorIndex), Terrain, [](const FDungeonGridPresetRow&) { return true; });
+	const FDungeonGridPresetRow* Preset = FindPreset(Definition, FloorIndex, PresetName);
 	if (!Preset)
 	{
-		UE_LOG(LogDungeon, Error, TEXT("%s: GridPresetTable에 쓸 수 있는 행이 없습니다."), *Definition.GetName());
+		UE_LOG(LogDungeon, Error, TEXT("%s: %d층 격자 프리셋 테이블에 쓸 수 있는 행이 없습니다."), *Definition.GetName(), FloorIndex + 1);
 		return false;
 	}
 
 	OutLayout.MapSeed = MapSeed;
+	OutLayout.FloorIndex = FloorIndex;
 	OutLayout.PresetRowName = PresetName;
 	OutLayout.GridSize = FIntPoint(FMath::Max(Preset->GridSize.X, 1), FMath::Max(Preset->GridSize.Y, 1));
 	OutLayout.EntranceCoord = FIntPoint(
@@ -272,7 +289,7 @@ bool UDungeonSubsys::GenerateLayout(const UDungeonDefinitionDA& Definition, int3
 	OutLayout.FindCell(OutLayout.EntranceCoord)->Role = EDungeonCellRole::Entrance;
 
 	TArray<FName> RequiredMarks;
-	if (Definition.MarkTable)
+	if (Definition.MarkTable && bPlaceRequiredMarks)
 	{
 		for (const FName& RowName : Definition.MarkTable->GetRowNames())
 		{
@@ -325,6 +342,42 @@ bool UDungeonSubsys::GenerateLayout(const UDungeonDefinitionDA& Definition, int3
 		}
 	}
 
+	// 6-1. 아래층 계단 칸: 입구·필수 칸을 뺀 칸 중 입구에서 가장 먼 곳 (같으면 무작위)
+	if (bHasExit)
+	{
+		TArray<FIntPoint> Farthest;
+		int32 BestDistance = INDEX_NONE;
+		for (const FIntPoint& Coord : Active)
+		{
+			const FDungeonCell* Cell = OutLayout.FindCell(Coord);
+			if (Cell->Role != EDungeonCellRole::Corridor)
+			{
+				continue;
+			}
+			if (Cell->DistanceFromEntrance > BestDistance)
+			{
+				BestDistance = Cell->DistanceFromEntrance;
+				Farthest.Reset();
+			}
+			if (Cell->DistanceFromEntrance == BestDistance)
+			{
+				Farthest.Add(Coord);
+			}
+		}
+
+		if (Farthest.Num() > 0)
+		{
+			const FIntPoint ExitCoord = Farthest[Terrain.RandRange(0, Farthest.Num() - 1)];
+			OutLayout.FindCell(ExitCoord)->Role = EDungeonCellRole::Exit;
+			OutLayout.ExitCoord = ExitCoord;
+			OutLayout.bHasExit = true;
+		}
+		else
+		{
+			UE_LOG(LogDungeon, Warning, TEXT("%s: %d층에 아래층 계단 칸을 놓을 자리가 없습니다."), *Definition.GetName(), FloorIndex + 1);
+		}
+	}
+
 	for (const FIntPoint& Coord : Active)
 	{
 		FDungeonCell* Cell = OutLayout.FindCell(Coord);
@@ -336,7 +389,7 @@ bool UDungeonSubsys::GenerateLayout(const UDungeonDefinitionDA& Definition, int3
 
 	// 7. 모듈 고르기 (보조 난수열)
 	{
-		FRandomStream ModuleStream((int32)HashCombine((uint32)MapSeed, (uint32)ModuleSalt));
+		FRandomStream ModuleStream((int32)HashCombine((uint32)FloorSeed, (uint32)ModuleSalt));
 		for (const FIntPoint& Coord : Active)
 		{
 			FDungeonCell* Cell = OutLayout.FindCell(Coord);
@@ -367,7 +420,7 @@ bool UDungeonSubsys::GenerateLayout(const UDungeonDefinitionDA& Definition, int3
 
 	// 8. 표식 (보조 난수열). 필수 표식은 필수 칸에, 나머지는 입구·필수 칸이 아닌 빈 칸에.
 	{
-		FRandomStream MarkStream((int32)HashCombine((uint32)MapSeed, (uint32)MarkSalt));
+		FRandomStream MarkStream((int32)HashCombine((uint32)FloorSeed, (uint32)MarkSalt));
 		auto AddMark = [&OutLayout, &Definition](const FIntPoint& Coord, FName RowName)
 		{
 			OutLayout.FindCell(Coord)->MarkRowName = RowName;
@@ -392,7 +445,7 @@ bool UDungeonSubsys::GenerateLayout(const UDungeonDefinitionDA& Definition, int3
 		for (const FIntPoint& Coord : Active)
 		{
 			const FDungeonCell* Cell = OutLayout.FindCell(Coord);
-			if (Cell->Role != EDungeonCellRole::Entrance && Cell->Role != EDungeonCellRole::Required)
+			if (bPlaceOptionalMarks && Cell->Role != EDungeonCellRole::Entrance && Cell->Role != EDungeonCellRole::Required && Cell->Role != EDungeonCellRole::Exit)
 			{
 				FreeCells.Add(Coord);
 			}
@@ -438,13 +491,13 @@ void UDungeonSubsys::GeneratePlacements(const UDungeonDefinitionDA& Definition, 
 	using namespace DungeonGen;
 
 	OutPlacements.Reset();
-	const FDungeonGridPresetRow* Preset = FindPreset(Definition, Layout.PresetRowName);
+	const FDungeonGridPresetRow* Preset = FindPreset(Definition, Layout.FloorIndex, Layout.PresetRowName);
 	if (!Preset || !Layout.IsValid())
 	{
 		return;
 	}
 
-	FRandomStream Run(InRunSeed);
+	FRandomStream Run(GetFloorSeed(InRunSeed, Layout.FloorIndex));
 	const float Radius = Definition.CellSize * 0.5f * FMath::Clamp(Definition.SpawnAreaRatio, 0.f, 1.f);
 	auto RandomOffset = [&Run, Radius]()
 	{
@@ -519,23 +572,58 @@ bool UDungeonSubsys::BuildDungeon(UDungeonDefinitionDA* InDefinition, int32 MapS
 		return false;
 	}
 
-	const int32 ResolvedMapSeed = ResolveSeed(MapSeed != 0 ? MapSeed : InDefinition->MapSeed);
-	FDungeonLayout NewLayout;
-	if (!GenerateLayout(*InDefinition, ResolvedMapSeed, NewLayout))
-	{
-		return false;
-	}
-
 	Definition = InDefinition;
-	Layout = MoveTemp(NewLayout);
+	BaseMapSeed = ResolveSeed(MapSeed != 0 ? MapSeed : InDefinition->MapSeed);
 	RunSeed = ResolveSeed(InRunSeed);
 	GridOrigin = Origin;
 	GridOrigin.SetScale3D(FVector::OneVector);
 
-	SpawnModules();
-
 	MapRecord = FDungeonMapRecord();
-	MapRecord.MapSeed = Layout.MapSeed;
+	MapRecord.MapSeed = BaseMapSeed;
+	MapRecord.Floors.SetNum(Definition->GetNumFloors());
+	FloorLayouts.SetNum(Definition->GetNumFloors());
+
+	if (!BuildFloor(0))
+	{
+		ClearDungeon();
+		return false;
+	}
+
+	OnDungeonBuilt.Broadcast();
+	return true;
+}
+
+bool UDungeonSubsys::BuildFloor(int32 FloorIndex)
+{
+	if (!Definition)
+	{
+		return false;
+	}
+
+	FDungeonLayout NewLayout;
+	if (!GenerateLayout(*Definition, BaseMapSeed, FloorIndex, NewLayout))
+	{
+		return false;
+	}
+
+	DestroySpawnedActors();
+	Layout = MoveTemp(NewLayout);
+	CurrentFloor = Layout.FloorIndex;
+	bHasPlayerCell = false;
+	PlayerCell = FIntPoint(INDEX_NONE, INDEX_NONE);
+
+	// 이번 출정에서 이미 부순 금 간 벽은 통로로 되살린다. (벽 액터가 생기지 않는다)
+	for (const FDungeonEdgeKey& Opened : GetCurrentFloorRecord().OpenedWalls)
+	{
+		Layout.SetEdgeBoth(Opened.Coord, Opened.Dir, EDungeonEdge::Passage);
+	}
+
+	if (FloorLayouts.IsValidIndex(CurrentFloor))
+	{
+		FloorLayouts[CurrentFloor] = Layout;
+	}
+
+	SpawnModules();
 
 	for (const FDungeonPlacement& Placement : Layout.MarkPlacements)
 	{
@@ -552,10 +640,10 @@ bool UDungeonSubsys::BuildDungeon(UDungeonDefinitionDA* InDefinition, int32 MapS
 		SpawnPlacement(Placement);
 	}
 
-	UE_LOG(LogDungeon, Log, TEXT("던전 생성: %s  %s  RunSeed=%d  적·발견물 %d\n%s"),
-		*Definition->GetName(), *DescribeLayout(Layout), RunSeed, RunPlacements.Num(), *Layout.ToAsciiString());
+	UE_LOG(LogDungeon, Log, TEXT("던전 %d/%d층 생성: %s  %s  RunSeed=%d  적·발견물 %d\n%s"),
+		CurrentFloor + 1, GetNumFloors(), *Definition->GetName(), *DescribeLayout(Layout), RunSeed, RunPlacements.Num(), *Layout.ToAsciiString());
 
-	OnDungeonBuilt.Broadcast();
+	OnFloorChanged.Broadcast(CurrentFloor);
 	return true;
 }
 
@@ -574,6 +662,32 @@ void UDungeonSubsys::SpawnLayoutModules(UWorld* World, const UDungeonDefinitionD
 
 	UClass* CrackedWallClass = InDefinition.CrackedWallClass.IsNull() ? nullptr : InDefinition.CrackedWallClass.LoadSynchronous();
 	const float CellSize = InDefinition.CellSize;
+
+	// 계단: 아래층 계단 칸, 2층부터는 입구에 위층 계단
+	{
+		UClass* StairsClass = InDefinition.StairsClass.IsNull() ? nullptr : InDefinition.StairsClass.LoadSynchronous();
+		if (!StairsClass)
+		{
+			StairsClass = ADungeonStairsAct::StaticClass();
+		}
+		auto SpawnStairs = [&](const FIntPoint& Coord, bool bDown)
+		{
+			ADungeonStairsAct* Stairs = World->SpawnActor<ADungeonStairsAct>(StairsClass, GridToWorld(Origin, CellSize, Coord), Origin.Rotator(), SpawnParams);
+			if (Stairs)
+			{
+				Stairs->InitializeStairs(bDown, InLayout.FloorIndex + (bDown ? 1 : -1));
+				OutActors.Add(Stairs);
+			}
+		};
+		if (InLayout.bHasExit)
+		{
+			SpawnStairs(InLayout.ExitCoord, true);
+		}
+		if (InLayout.FloorIndex > 0)
+		{
+			SpawnStairs(InLayout.EntranceCoord, false);
+		}
+	}
 
 	for (const FDungeonCell& Cell : InLayout.Cells)
 	{
@@ -622,8 +736,8 @@ void UDungeonSubsys::SpawnLayoutModules(UWorld* World, const UDungeonDefinitionD
 
 FString UDungeonSubsys::DescribeLayout(const FDungeonLayout& InLayout)
 {
-	return FString::Printf(TEXT("MapSeed=%d  Preset=%s  지형 CRC=%08X  표식 %d"),
-		InLayout.MapSeed, *InLayout.PresetRowName.ToString(), FCrc::StrCrc32(*InLayout.ToSignatureString()), InLayout.MarkPlacements.Num());
+	return FString::Printf(TEXT("MapSeed=%d  %d층  Preset=%s  지형 CRC=%08X  표식 %d"),
+		InLayout.MapSeed, InLayout.FloorIndex + 1, *InLayout.PresetRowName.ToString(), FCrc::StrCrc32(*InLayout.ToSignatureString()), InLayout.MarkPlacements.Num());
 }
 
 void UDungeonSubsys::SpawnModules()
@@ -673,7 +787,7 @@ AActor* UDungeonSubsys::SpawnPlacement(const FDungeonPlacement& Placement)
 	return Spawned;
 }
 
-void UDungeonSubsys::ClearDungeon()
+void UDungeonSubsys::DestroySpawnedActors()
 {
 	for (ADungeonModuleAct* Module : Modules)
 	{
@@ -692,24 +806,75 @@ void UDungeonSubsys::ClearDungeon()
 
 	Modules.Reset();
 	SpawnedActors.Reset();
+}
+
+void UDungeonSubsys::ClearDungeon()
+{
+	DestroySpawnedActors();
+
 	Definition = nullptr;
 	Layout = FDungeonLayout();
 	RunSeed = 0;
+	BaseMapSeed = 0;
+	CurrentFloor = 0;
+	PendingFloor = INDEX_NONE;
 	MapRecord = FDungeonMapRecord();
+	FloorLayouts.Reset();
 	bHasPlayerCell = false;
 	PlayerCell = FIntPoint(INDEX_NONE, INDEX_NONE);
 }
 
 bool UDungeonSubsys::MovePlayerToEntrance()
 {
+	return MovePlayerToCell(Layout.EntranceCoord);
+}
+
+bool UDungeonSubsys::MovePlayerToCell(FIntPoint Coord)
+{
 	APawn* Pawn = UGameplayStatics::GetPlayerPawn(this, 0);
-	if (!Pawn || !HasDungeon())
+	if (!Pawn || !HasDungeon() || !Layout.IsInside(Coord))
 	{
 		return false;
 	}
 
-	const FVector Location = CellToWorld(Layout.EntranceCoord) + FVector(0.f, 0.f, Pawn->GetSimpleCollisionHalfHeight() + 5.f);
+	const FVector Location = CellToWorld(Coord) + FVector(0.f, 0.f, Pawn->GetSimpleCollisionHalfHeight() + 5.f);
 	return Pawn->SetActorLocation(Location, false, nullptr, ETeleportType::TeleportPhysics);
+}
+
+bool UDungeonSubsys::RequestFloorChange(int32 NewFloorIndex)
+{
+	if (!HasDungeon() || NewFloorIndex < 0 || NewFloorIndex >= GetNumFloors() || NewFloorIndex == CurrentFloor)
+	{
+		return false;
+	}
+	PendingFloor = NewFloorIndex;
+	return true;
+}
+
+int32 UDungeonSubsys::GetNumFloors() const
+{
+	return Definition ? Definition->GetNumFloors() : 0;
+}
+
+const FDungeonFloorRecord& UDungeonSubsys::GetCurrentFloorRecord() const
+{
+	static const FDungeonFloorRecord Empty;
+	return MapRecord.Floors.IsValidIndex(CurrentFloor) ? MapRecord.Floors[CurrentFloor] : Empty;
+}
+
+const FDungeonLayout* UDungeonSubsys::FindFloorLayout(int32 FloorIndex) const
+{
+	return (FloorLayouts.IsValidIndex(FloorIndex) && FloorLayouts[FloorIndex].IsValid()) ? &FloorLayouts[FloorIndex] : nullptr;
+}
+
+const FDungeonFloorRecord* UDungeonSubsys::FindFloorRecord(int32 FloorIndex) const
+{
+	return MapRecord.Floors.IsValidIndex(FloorIndex) ? &MapRecord.Floors[FloorIndex] : nullptr;
+}
+
+FDungeonFloorRecord* UDungeonSubsys::GetCurrentFloorRecordMutable()
+{
+	return MapRecord.Floors.IsValidIndex(CurrentFloor) ? &MapRecord.Floors[CurrentFloor] : nullptr;
 }
 
 bool UDungeonSubsys::SetEdge(FIntPoint Coord, EDungeonDir Dir, EDungeonEdge NewEdge)
@@ -721,7 +886,20 @@ bool UDungeonSubsys::SetEdge(FIntPoint Coord, EDungeonDir Dir, EDungeonEdge NewE
 		return false;
 	}
 
+	// 금 간 벽이 열리면 이번 출정 동안 기억한다. (층을 다시 지어도 열린 채로)
+	if (Cell->GetEdge(Dir) == EDungeonEdge::CrackedWall && NewEdge == EDungeonEdge::Passage)
+	{
+		if (FDungeonFloorRecord* FloorRecord = GetCurrentFloorRecordMutable())
+		{
+			FloorRecord->OpenedWalls.Add({ Coord, Dir });
+		}
+	}
+
 	Layout.SetEdgeBoth(Coord, Dir, NewEdge);
+	if (FloorLayouts.IsValidIndex(CurrentFloor))
+	{
+		FloorLayouts[CurrentFloor].SetEdgeBoth(Coord, Dir, NewEdge);
+	}
 	OnEdgeChanged.Broadcast(Coord, Dir, NewEdge);
 	return true;
 }
@@ -729,13 +907,14 @@ bool UDungeonSubsys::SetEdge(FIntPoint Coord, EDungeonDir Dir, EDungeonEdge NewE
 bool UDungeonSubsys::SurveyMark(FIntPoint Coord)
 {
 	const FDungeonCell* Cell = Layout.FindCell(Coord);
-	if (!Cell || Cell->MarkRowName.IsNone() || MapRecord.IsSurveyed(Coord))
+	FDungeonFloorRecord* FloorRecord = GetCurrentFloorRecordMutable();
+	if (!Cell || !FloorRecord || Cell->MarkRowName.IsNone() || FloorRecord->IsSurveyed(Coord))
 	{
 		return false;
 	}
 
-	MapRecord.SurveyedMarks.Add(Coord);
-	UE_LOG(LogDungeon, Log, TEXT("표식 조사: %s 칸 (%d,%d)  조사한 표식 %d개"), *Cell->MarkRowName.ToString(), Coord.X, Coord.Y, MapRecord.SurveyedMarks.Num());
+	FloorRecord->SurveyedMarks.Add(Coord);
+	UE_LOG(LogDungeon, Log, TEXT("표식 조사: %s %d층 칸 (%d,%d)  조사한 표식 %d개"), *Cell->MarkRowName.ToString(), CurrentFloor + 1, Coord.X, Coord.Y, MapRecord.GetTotalSurveyedMarks());
 	OnMarkSurveyed.Broadcast(Coord, Cell->MarkRowName);
 	return true;
 }
@@ -824,6 +1003,21 @@ void UDungeonSubsys::Tick(float DeltaTime)
 		return;
 	}
 
+	// 계단 이동은 상호작용 처리 중에 액터를 지우지 않도록 다음 틱에 한다.
+	if (PendingFloor != INDEX_NONE)
+	{
+		const int32 FromFloor = CurrentFloor;
+		const int32 ToFloor = PendingFloor;
+		PendingFloor = INDEX_NONE;
+		if (BuildFloor(ToFloor))
+		{
+			// 내려가면 그 층 입구, 올라가면 그 층의 아래층 계단 칸
+			MovePlayerToCell(ToFloor > FromFloor || !Layout.bHasExit ? Layout.EntranceCoord : Layout.ExitCoord);
+			UE_LOG(LogDungeon, Log, TEXT("층 이동: %d층 → %d층"), FromFloor + 1, ToFloor + 1);
+		}
+		return;
+	}
+
 	const APawn* Pawn = UGameplayStatics::GetPlayerPawn(this, 0);
 	FIntPoint Coord;
 	if (!Pawn || !WorldToCell(Pawn->GetActorLocation(), Coord))
@@ -840,10 +1034,11 @@ void UDungeonSubsys::Tick(float DeltaTime)
 
 void UDungeonSubsys::HandleCellEntered(const FIntPoint& Coord)
 {
-	const bool bAlreadyVisited = MapRecord.IsVisited(Coord);
-	if (!bAlreadyVisited)
+	FDungeonFloorRecord* FloorRecord = GetCurrentFloorRecordMutable();
+	const bool bAlreadyVisited = FloorRecord && FloorRecord->IsVisited(Coord);
+	if (FloorRecord && !bAlreadyVisited)
 	{
-		MapRecord.VisitedCells.Add(Coord);
+		FloorRecord->VisitedCells.Add(Coord);
 	}
 	PlayerCell = Coord;
 	bHasPlayerCell = true;

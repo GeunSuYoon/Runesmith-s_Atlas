@@ -52,6 +52,10 @@ protected:
 	UPROPERTY(EditAnywhere, Category = "Dungeon|Preview")
 	bool bAutoRefreshPreview = true;
 
+	/** 미리보기할 층 (0 = 1층) */
+	UPROPERTY(EditAnywhere, Category = "Dungeon|Preview", meta = (ClampMin = "0"))
+	int32 PreviewFloor = 0;
+
 	/** 마지막 미리보기의 MapSeed·프리셋·지형 CRC. Play 로그의 값과 같으면 같은 지형이다. */
 	UPROPERTY(VisibleInstanceOnly, Transient, Category = "Dungeon|Preview")
 	FString PreviewInfo;

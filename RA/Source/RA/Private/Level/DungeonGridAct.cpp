@@ -80,7 +80,7 @@ void ADungeonGridAct::PreviewDungeon()
 
 	const int32 MapSeed = UDungeonSubsys::ResolveSeed(MapSeedOverride != 0 ? MapSeedOverride : Dungeon->MapSeed);
 	FDungeonLayout Layout;
-	if (!UDungeonSubsys::GenerateLayout(*Dungeon, MapSeed, Layout))
+	if (!UDungeonSubsys::GenerateLayout(*Dungeon, MapSeed, PreviewFloor, Layout))
 	{
 		PreviewInfo = TEXT("지형 생성 실패 (GridPresetTable 확인)");
 		return;
@@ -160,7 +160,8 @@ void ADungeonGridAct::PostEditChangeProperty(FPropertyChangedEvent& PropertyChan
 
 	const FName PropertyName = PropertyChangedEvent.GetMemberPropertyName();
 	const bool bSeedOrDungeon = PropertyName == GET_MEMBER_NAME_CHECKED(ADungeonGridAct, MapSeedOverride)
-		|| PropertyName == GET_MEMBER_NAME_CHECKED(ADungeonGridAct, Dungeon);
+		|| PropertyName == GET_MEMBER_NAME_CHECKED(ADungeonGridAct, Dungeon)
+		|| PropertyName == GET_MEMBER_NAME_CHECKED(ADungeonGridAct, PreviewFloor);
 	if (bAutoRefreshPreview && bSeedOrDungeon && PreviewActors.Num() > 0)
 	{
 		PreviewDungeon();

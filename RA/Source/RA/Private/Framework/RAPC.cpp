@@ -11,6 +11,7 @@
 #include "GAS/RAGameplayTags.h"
 #include "InputActionValue.h"
 #include "Interface/InteractIntf.h"
+#include "Widget/DungeonMapWdgt.h"
 #include "RA.h"
 
 ARAPC::ARAPC()
@@ -131,6 +132,10 @@ void ARAPC::SetupInputComponent()
 	{
 		Input->BindAction(MapAction, ETriggerEvent::Started, this, &ARAPC::OnToggleMap);
 	}
+	if (MapFloorAction)
+	{
+		Input->BindAction(MapFloorAction, ETriggerEvent::Started, this, &ARAPC::OnMapFloor);
+	}
 }
 
 void ARAPC::OnMove(const FInputActionValue& Value)
@@ -248,4 +253,17 @@ void ARAPC::OnToggleMap()
 	{
 		MapWidget->AddToViewport(MapWidgetZOrder);
 	}
+}
+
+void ARAPC::OnMapFloor(const FInputActionValue& Value)
+{
+	UDungeonMapWdgt* DungeonMap = Cast<UDungeonMapWdgt>(MapWidget);
+	const float Axis = Value.Get<float>();
+	if (!DungeonMap || !DungeonMap->IsInViewport() || FMath::IsNearlyZero(Axis))
+	{
+		return;
+	}
+
+	// + = 위층(층 번호 감소), - = 아래층
+	DungeonMap->ShiftViewedFloor(Axis > 0.f ? -1 : 1);
 }
