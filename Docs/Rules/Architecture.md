@@ -71,7 +71,7 @@ UAttributeSet
 | `/Game/RA/Test/001_PlayerMoveCombo/BP_Test_PlayerMoveCombo_Dummy` | `ACombatChar` | 허수아비. 체력 100, 이동 속도 0 |
 
 - `Content/TopDown/` 블루프린트(`BP_TopDownGameMode`·`BP_TopDownController`·`BP_TopDownCharacter`)는 더 이상 쓰지 않지만 수정하지 않았다. 템플릿 블루프린트는 재부모화하지 않는다.
-- **`/Game/TopDown/Lvl_TopDown`은 World Settings의 GameMode Override가 `BP_TopDownGameMode`라서 이 레벨에서는 여전히 템플릿 캐릭터로 시작한다.** 본편 레벨을 `Content/RA/` 아래에 만들거나 Override를 정리하기 전까지 C++ 전투는 `Lvl_Test_PlayerMoveCombo`에서 확인한다.
+- `/Game/TopDown/Lvl_TopDown`은 쓰지 않으며 건드리지 않는다(사용자 결정). 자체 GameMode Override(`BP_TopDownGameMode`)가 있어 `GlobalDefaultGameMode`가 적용되지 않는다. 플레이어 전투는 `Lvl_Test_PlayerMoveCombo`에서 확인한다.
 - 몽타주 섹션 이름은 `UWeaponDefinitionDA::Steps[].SectionName`과만 맞으면 된다. 섹션 링크가 있어도 `UComboAttackGA`가 다음 입력이 없을 때 `Montage_SetNextSection(현재, None)`으로 끊는다.
 
 ### 클래스별 역할

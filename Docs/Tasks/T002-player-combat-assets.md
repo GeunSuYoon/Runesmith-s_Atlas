@@ -74,7 +74,7 @@ C++로 만든 플레이어 전투 클래스를 실제로 쓰는 에셋을 만들
     - [ ] 좌클릭 1·2·3회로 3연타가 이어지고, 입력을 멈추면 그 타에서 끝남
     - [ ] 허수아비 체력이 10 → 10 → 16씩 줄어듦 (AbilitySystemInspector 또는 `showdebug abilitysystem`)
     - [ ] 콤보 중 회피하면 콤보가 끊기고 회피가 나감
-- [ ] 기본 GameMode가 `GM_Default`이고 `Lvl_TopDown`에서도 `BP_Player`로 시작함 — `GlobalDefaultGameMode`는 바꿨으나 `Lvl_TopDown`의 레벨 Override 때문에 미충족 (완료 보고 참고)
+- [x] 기본 GameMode가 `GM_Default`임 (`Lvl_TopDown` 확인은 사용자 결정으로 제외. 완료 보고 참고)
 
 ## 에디터에서 해야 할 일
 - 위 전부 (에디터 MCP로 수행). MCP로 할 수 없는 항목이 있으면 사람에게 넘길 목록으로 보고한다.
@@ -131,10 +131,9 @@ C++로 만든 플레이어 전투 클래스를 실제로 쓰는 에셋을 만들
     - 콤보 중 회피: 클릭 후 0.25초에 Space → `GA_Player_HammerCombo` 비활성, `GA_Player_Dodge` 활성, `State.Dodging` ✓
     - 출력 로그에 관련 에러·경고 없음
 
-### 완료 기준 중 남은 것
-- **`Lvl_TopDown`에서도 `BP_PlayerChar`로 시작: 미충족.** `GlobalDefaultGameMode`는 `GM_Default`로 바꿨지만, `Content/TopDown/Lvl_TopDown`의 World Settings에 GameMode Override = `BP_TopDownGameMode`가 걸려 있어 이 레벨에서는 템플릿 캐릭터로 시작한다. 템플릿 폴더를 고치지 말라는 규칙 때문에 손대지 않았다. 다음 중 하나를 사용자가 정해야 한다.
-    - `Lvl_TopDown`의 Override를 비우거나 `GM_Default`로 바꾼다(템플릿 레벨 수정)
-    - 본편용 레벨을 `Content/RA/` 아래에 새로 만들고 `GameDefaultMap`·`EditorStartupMap`을 그쪽으로 바꾼다
+### `Lvl_TopDown` 제외 (사용자 결정, 2026-11-24)
+- T002 기능 확인은 테스트 레벨 `Lvl_Test_PlayerMoveCombo` + `GM_Test_PlayerMoveCombo`로 한다. `Content/TopDown/Lvl_TopDown`은 없는 것으로 보고 건드리지 않는다.
+- 참고로 `Lvl_TopDown`은 World Settings에 자체 GameMode Override(`BP_TopDownGameMode`)가 있어 `GlobalDefaultGameMode`가 적용되지 않는다.
 
 ### 테스트 폴더
 - 경로: `Content/RA/Test/001_PlayerMoveCombo/`
@@ -156,4 +155,4 @@ C++로 만든 플레이어 전투 클래스를 실제로 쓰는 에셋을 만들
     5. 콤보 중 좌클릭은 `Event.Input.Attack`으로 다음 타 예약 → `ComboEventAN`(Next)에서 예약이 있으면 `Melee02`/`Melee03`으로 점프, 없으면 다음 섹션을 None으로 두어 그 타에서 끝냄
 - **결과:** 캐릭터가 화면 기준으로 이동·회전하고, 회피는 0.8초에 한 번만 나간다. 허수아비 체력이 10 → 10 → 16씩 준다.
 - **조정 위치:** 회피 수치 `Content/RA/Player/GAS/GA_Player_Dodge`(DodgeDistance, DodgeDuration, CooldownDuration) / 콤보 배율·판정 `Content/RA/Weapon/Hammer/DA_Weapon_Hammer.Steps` / 노티파이 시점 `AM_Player_HammerCombo`의 `Combo` 트랙 / 능력치 `Content/RA/Player/Data/DT_Player_InitStats.BaseValue` / 키 배치 `Content/RA/Player/Input/IMC_Player`
-- **제한:** `Lvl_TopDown`은 레벨 Override 때문에 아직 템플릿 캐릭터로 시작한다(위 "남은 것"). 몽타주는 임시(마네킹 맨손 공격, 루트 모션 포함)이고 섹션 링크가 남아 있다. 망치 메시는 없다. 팀 구분이 없어 적끼리도 맞을 수 있다(M2-4).
+- **제한:** 몽타주는 임시(마네킹 맨손 공격, 루트 모션 포함)이고 섹션 링크가 남아 있다. 망치 메시는 없다. 팀 구분이 없어 적끼리도 맞을 수 있다(M2-4).
