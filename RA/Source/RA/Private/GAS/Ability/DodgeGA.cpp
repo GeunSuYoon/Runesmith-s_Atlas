@@ -36,7 +36,6 @@ void UDodgeGA::ActivateAbility(const FGameplayAbilitySpecHandle Handle, const FG
 	{
 		Direction = Character->GetActorForwardVector().GetSafeNormal2D();
 	}
-	Character->SetActorRotation(Direction.Rotation());
 
 	const float Strength = DodgeDistance / DodgeDuration;
 	const float ClampSpeed = Character->GetCharacterMovement()->GetMaxSpeed();

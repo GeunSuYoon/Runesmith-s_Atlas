@@ -8,6 +8,7 @@ class UAnimMontage;
 
 /**
  * 회피. 입력 방향(없으면 정면)으로 일정 거리를 짧게 이동하고, 이동하는 동안 State.Dodging(무적)을 가진다.
+ * 캐릭터 방향은 바꾸지 않는다(플레이어는 ARAPC가 계속 마우스 쪽으로 돌린다).
  * 진행 중인 콤보(Ability.Combo)는 취소한다.
  * 쿨다운 GE(CooldownGameplayEffectClass)는 지속 시간을 SetByCaller.Duration으로 받는다.
  */

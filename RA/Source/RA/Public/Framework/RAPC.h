@@ -40,7 +40,7 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "Aim", meta = (ClampMin = "0"))
 	float FaceCursorRotationRate = 0.f;
 
-	/** 폰의 ASC에 이 태그 중 하나라도 있으면 커서 방향으로 돌지 않는다 (예: 회피 중) */
+	/** 폰의 ASC에 이 태그 중 하나라도 있으면 커서 방향으로 돌지 않는다 (기본값 없음. 예: 기절 중) */
 	UPROPERTY(EditDefaultsOnly, Category = "Aim")
 	FGameplayTagContainer FaceCursorBlockedTags;
 

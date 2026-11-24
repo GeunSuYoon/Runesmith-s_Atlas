@@ -14,7 +14,6 @@
 ARAPC::ARAPC()
 {
 	bShowMouseCursor = true;
-	FaceCursorBlockedTags.AddTag(RATags::State_Dodging);
 }
 
 void ARAPC::PlayerTick(float DeltaTime)
