@@ -66,7 +66,7 @@ UAttributeSet
 | `/Game/RA/Player/GAS/GA_Player_HammerCombo` | `UComboAttackGA` | 기본값 |
 | `/Game/RA/Player/GAS/GA_Player_Dodge` | `UDodgeGA` | 400 / 0.25초 / 쿨다운 0.8초, 쿨다운 GE `GE_Player_DodgeCooldown`(`Cooldown.Dodge` 부여, 시간은 `SetByCaller.Duration`) |
 | `/Game/RA/Combat/GE_Combat_Damage` | `UGameplayEffect` | Instant, Execution `UStatDamageEC` |
-| `/Game/RA/Weapon/Hammer/DA_Weapon_Hammer` | `UWeaponDefinitionDA` | 몽타주 `AM_Player_HammerCombo`(임시, 섹션 `Melee01~03`, `UComboEventAN` 노티파이), 피해 GE `GE_Combat_Damage` |
+| `/Game/RA/Weapon/Hammer/DA_Weapon_Hammer` | `UWeaponDefinitionDA` | 몽타주 `AM_Player_HammerCombo`(임시, 섹션 `Melee01~03`, `UComboEventAN` 노티파이), 피해 GE `GE_Combat_Damage`, 타별 방향 고정 `AimLockTime` 0.25초 |
 | `/Game/RA/Test/001_PlayerMoveCombo/GM_Test_PlayerMoveCombo` | `ARAGM` | 테스트 레벨 Override. Pawn·PC는 본편 것을 재사용 |
 | `/Game/RA/Test/001_PlayerMoveCombo/BP_Test_PlayerMoveCombo_Dummy` | `ACombatChar` | 허수아비. 체력 100, 이동 속도 0 |
 
@@ -81,9 +81,9 @@ UAttributeSet
 | `ACombatChar` | `Public/Character/CombatChar.h` | ASC(`UAbilitySystemComponent`)와 `UStatAttrSet`을 소유한다. `BeginPlay`에서 ASC 초기화 → `InitStatsTable`로 능력치 초기화 → `StartupAbilities` 부여 → `StartupEffects` 적용 순서로 진행한다. 체력이 0이 되면 `State.Dead` 태그를 붙이고 `HandleDeath()`를 한 번 호출한다. `MoveSpeed` 변경은 `MaxWalkSpeed`에 반영한다. |
 | `UStatAttrSet` | `Public/GAS/StatAttrSet.h` | `Health`, `MaxHealth`, `Shield`, `AttackPower`, `DamageReduction`, `MoveSpeed`와 메타 속성 `Damage`. `Damage`에 들어온 피해를 방어막 → 체력 순서로 깎는다. 피해량 계산(감소율 적용 등)은 EC에서 하고, 이 클래스는 적용만 한다. |
 | `RATags` | `Public/GAS/RAGameplayTags.h` | 네이티브 GameplayTag 모음. 새 태그는 이 파일과 `.cpp`에만 추가한다. |
-| `ARAPC` | `Public/Framework/RAPC.h` | WASD 이동(카메라 Yaw 기준), Space 회피(`Ability.Dodge` 활성화), 좌클릭 공격. `PlayerTick`에서 마우스 커서 광선과 폰 높이 수평면의 교점을 향해 폰을 돌린다(`bFaceCursor`, `FaceCursorRotationRate` 0이면 즉시, `FaceCursorBlockedTags` 기본 비어 있음. 회피 중에도 마우스 쪽을 본다). 공격 판정은 폰 정면을 쓰므로 공격도 마우스 방향으로 나간다. `APlayerChar`는 `bOrientRotationToMovement`를 끄고 커서는 보이게 한다. 공격은 소유자에게 `Ability.Combo` 태그가 없으면 콤보를 시작하고, 있으면 `Event.Input.Attack`을 보내 다음 타를 예약한다. 입력 에셋은 블루프린트 기본값에서 지정한다. |
-| `UWeaponDefinitionDA` | `Public/Data/WeaponDefinitionDA.h` | 무기 하나 = 에셋 하나. 콤보 몽타주, 타별 설정(`FWeaponComboStep`: 섹션 이름, 피해 배율, 판정 오프셋·길이·반지름, 피니시 여부), 피해 GE. `ACombatChar::EquippedWeapon`으로 장착한다. |
-| `UComboAttackGA` | `Public/GAS/Ability/ComboAttackGA.h` | 장착 무기의 몽타주를 첫 타부터 재생. `Event.Input.Attack`으로 다음 타 예약, `Event.Combo.Hit` 시점에 구 스윕 판정 → 대상별 피해 GE 적용(`SetByCaller.DamageMultiplier`) → 자신에게 룬 훅(`Event.Rune.BasicHit` 또는 `ComboFinisherHit`) 전송. `Event.Combo.Next` 시점에 예약이 있으면 다음 섹션, 없으면 현재 섹션에서 끝낸다. 진행 중에는 `Ability.Combo` 태그를 가진다. |
+| `ARAPC` | `Public/Framework/RAPC.h` | WASD 이동(카메라 Yaw 기준), Space 회피(`Ability.Dodge` 활성화), 좌클릭 공격. `PlayerTick`에서 마우스 커서 광선과 폰 높이 수평면의 교점을 향해 폰을 돌린다(`bFaceCursor`, `FaceCursorRotationRate` 0이면 즉시, `FaceCursorBlockedTags` 기본 `State.AimLocked`. 회피 중에도 마우스 쪽을 본다). 공격 판정은 폰 정면을 쓰므로 공격도 마우스 방향으로 나간다. `APlayerChar`는 `bOrientRotationToMovement`를 끄고 커서는 보이게 한다. 공격은 소유자에게 `Ability.Combo` 태그가 없으면 콤보를 시작하고, 있으면 `Event.Input.Attack`을 보내 다음 타를 예약한다. 입력 에셋은 블루프린트 기본값에서 지정한다. |
+| `UWeaponDefinitionDA` | `Public/Data/WeaponDefinitionDA.h` | 무기 하나 = 에셋 하나. 콤보 몽타주, 타별 설정(`FWeaponComboStep`: 섹션 이름, 피해 배율, 판정 오프셋·길이·반지름, 피니시 여부, 방향 고정 시간 `AimLockTime`), 피해 GE. `ACombatChar::EquippedWeapon`으로 장착한다. |
+| `UComboAttackGA` | `Public/GAS/Ability/ComboAttackGA.h` | 장착 무기의 몽타주를 첫 타부터 재생. `Event.Input.Attack`으로 다음 타 예약, `Event.Combo.Hit` 시점에 구 스윕 판정 → 대상별 피해 GE 적용(`SetByCaller.DamageMultiplier`) → 자신에게 룬 훅(`Event.Rune.BasicHit` 또는 `ComboFinisherHit`) 전송. `Event.Combo.Next` 시점에 예약이 있으면 다음 섹션, 없으면 현재 섹션에서 끝낸다. 진행 중에는 `Ability.Combo` 태그를 가진다. 각 타가 시작되고 `AimLockTime`초가 지나면 `State.AimLocked`(루스 태그)를 붙여 마우스 조준을 멈추고, 다음 타가 시작되거나 어빌리티가 끝나면 뗀다. |
 | `UDodgeGA` | `Public/GAS/Ability/DodgeGA.h` | 마지막 입력 방향(없으면 정면)으로 루트 모션 이동. 캐릭터 방향은 바꾸지 않는다. 이동 중 `State.Dodging`, 진행 중인 콤보 취소. 쿨다운 GE에 `SetByCaller.Duration`으로 시간을 넘긴다. 거리·시간·쿨다운은 블루프린트 기본값. |
 | `UStatDamageEC` | `Public/GAS/Effect/StatDamageEC.h` | 최종 피해 = 공격자 `AttackPower` × `SetByCaller.DamageMultiplier` × (1 − 대상 `DamageReduction`). 대상이 `State.Dodging`이면 0. 결과를 대상의 `Damage` 메타 속성에 더한다. |
 | `UComboEventAN` | `Public/Animation/ComboEventAN.h` | 몽타주의 지정 시점에 소유자에게 `EventTag`(Event.Combo.Hit / Event.Combo.Next) GameplayEvent를 보낸다. |
@@ -92,7 +92,7 @@ UAttributeSet
 
 | 분류 | 태그 |
 | :--- | :--- |
-| 상태 | `State.Dead`, `State.Dodging` |
+| 상태 | `State.Dead`, `State.Dodging`, `State.AimLocked` |
 | 상태이상 | `Status.Burn`, `Status.Stun`, `Status.Slow` |
 | 어빌리티 | `Ability.Combo`, `Ability.Dodge` |
 | 쿨다운 | `Cooldown.Dodge` |

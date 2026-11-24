@@ -37,6 +37,11 @@ struct FWeaponComboStep
 	/** 3타 피니시 여부. true면 룬 훅 OnComboFinisherHit, false면 OnBasicHit을 보낸다. */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Combo")
 	bool bIsFinisher = false;
+
+	/** 이 타가 시작된 뒤 방향이 고정되기까지의 시간 (초). 고정되면 다음 타가 시작되거나 콤보가 끝날 때까지 마우스 조준을 무시한다.
+	    0이면 시작부터 고정, 음수면 고정하지 않는다. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Combo|Aim")
+	float AimLockTime = -1.f;
 };
 
 /**

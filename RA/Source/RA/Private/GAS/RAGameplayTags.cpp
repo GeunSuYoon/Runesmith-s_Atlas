@@ -4,6 +4,7 @@ namespace RATags
 {
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(State_Dead, "State.Dead", "체력이 0이 된 상태");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(State_Dodging, "State.Dodging", "회피 중 (무적 판정)");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(State_AimLocked, "State.AimLocked", "공격 중 방향 고정 (마우스 조준 무시)");
 
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Status_Burn, "Status.Burn", "화상 지속 피해");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Status_Stun, "Status.Stun", "기절");
