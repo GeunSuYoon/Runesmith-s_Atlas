@@ -1,4 +1,5 @@
 # T000 (작업 제목)
+- 마일스톤: (Docs/Milestones.md의 작업 ID, 예: M2-1)
 - 담당: (Codex / Gemini)
 - 브랜치: (feat-xxx / fix-xxx / docs-xxx)
 - 먼저 읽을 것: (README.md의 관련 장, Docs/Rules/Architecture.md의 관련 항목)
