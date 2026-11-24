@@ -1,0 +1,76 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Engine/DataAsset.h"
+#include "WeaponDefinitionDA.generated.h"
+
+class UAnimMontage;
+class UGameplayEffect;
+class UStaticMesh;
+
+/** 콤보 한 타의 설정 */
+USTRUCT(BlueprintType)
+struct FWeaponComboStep
+{
+	GENERATED_BODY()
+
+	/** 콤보 몽타주에서 이 타가 시작하는 섹션 이름 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Combo")
+	FName SectionName;
+
+	/** 피해 배율. 최종 피해 = 공격력 × 배율 × (1 - 대상 피해 감소) */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Combo", meta = (ClampMin = "0"))
+	float DamageMultiplier = 1.f;
+
+	/** 판정 시작점: 캐릭터 앞쪽으로 떨어진 거리 (cm) */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Combo|Hit", meta = (ClampMin = "0"))
+	float HitForwardOffset = 0.f;
+
+	/** 판정 길이: 시작점에서 앞쪽으로 쓸어 나가는 거리 (cm) */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Combo|Hit", meta = (ClampMin = "0"))
+	float HitRange = 0.f;
+
+	/** 판정 구의 반지름 (cm). 넓은 휘두르기는 크게, 찌르기는 작게 한다. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Combo|Hit", meta = (ClampMin = "0"))
+	float HitRadius = 0.f;
+
+	/** 3타 피니시 여부. true면 룬 훅 OnComboFinisherHit, false면 OnBasicHit을 보낸다. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Combo")
+	bool bIsFinisher = false;
+};
+
+/**
+ * 무기 정의. 무기마다 에셋 하나를 만든다. (DA_Weapon_Hammer, DA_Weapon_Spear ...)
+ * 콤보 로직은 UComboAttackGA가 공통으로 처리하고, 무기별 차이는 이 데이터로만 둔다.
+ */
+UCLASS(BlueprintType)
+class RA_API UWeaponDefinitionDA : public UPrimaryDataAsset
+{
+	GENERATED_BODY()
+
+public:
+	virtual FPrimaryAssetId GetPrimaryAssetId() const override;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Weapon")
+	FText DisplayName;
+
+	/** 손에 드는 메시 (손 소켓에 부착) */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Weapon")
+	TSoftObjectPtr<UStaticMesh> Mesh;
+
+	/** 메시를 붙일 캐릭터 소켓 이름 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Weapon")
+	FName AttachSocketName;
+
+	/** 콤보 몽타주. 각 타는 Steps의 SectionName 섹션으로 나뉜다. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Combo")
+	TObjectPtr<UAnimMontage> ComboMontage;
+
+	/** 콤보 순서대로의 타 설정 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Combo")
+	TArray<FWeaponComboStep> Steps;
+
+	/** 적중 시 대상에게 적용할 피해 GE (UStatDamageEC를 실행하는 GE) */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Combo")
+	TSubclassOf<UGameplayEffect> DamageEffect;
+};

@@ -1,83 +1,47 @@
-// Copyright Epic Games, Inc. All Rights Reserved.
-
 #pragma once
 
 #include "CoreMinimal.h"
-//#include "Templates/SubclassOf.h"
 #include "GameFramework/PlayerController.h"
 #include "RAPC.generated.h"
 
-class UNiagaraSystem;
 class UInputMappingContext;
 class UInputAction;
-class UPathFollowingComponent;
+struct FInputActionValue;
 
 /**
- *  Player controller for a top-down perspective game.
- *  Implements point and click based controls
+ * 쿼터뷰 플레이어 컨트롤러.
+ * - 이동: WASD. 카메라가 바라보는 방향(Yaw) 기준으로 이동한다.
+ * - 회피: Ability.Dodge 태그 어빌리티를 활성화한다.
+ * - 공격: Ability.Combo가 없으면 활성화하고, 진행 중이면 Event.Input.Attack을 보내 다음 타를 예약한다.
+ * 입력 에셋은 블루프린트 기본값에서 지정한다.
  */
 UCLASS(abstract)
-class ARAPC : public APlayerController
+class RA_API ARAPC : public APlayerController
 {
 	GENERATED_BODY()
 
-protected:
-
-	/** Component used for moving along a NavMesh path. */
-	UPROPERTY(VisibleDefaultsOnly, Category = AI)
-	TObjectPtr<UPathFollowingComponent> PathFollowingComponent;
-
-	/** Time Threshold to know if it was a short press */
-	UPROPERTY(EditAnywhere, Category="Input")
-	float ShortPressThreshold;
-
-	/** FX Class that we will spawn when clicking */
-	UPROPERTY(EditAnywhere, Category="Input")
-	TObjectPtr<UNiagaraSystem> FXCursor;
-
-	/** MappingContext */
-	UPROPERTY(EditAnywhere, Category="Input")
-	TObjectPtr<UInputMappingContext> DefaultMappingContext;
-	
-	/** Jump Input Action */
-	UPROPERTY(EditAnywhere, Category="Input")
-	TObjectPtr<UInputAction> SetDestinationClickAction;
-
-	/** Jump Input Action */
-	UPROPERTY(EditAnywhere, Category="Input")
-	TObjectPtr<UInputAction> SetDestinationTouchAction;
-
-	/** True if the controlled character should navigate to the mouse cursor. */
-	uint32 bMoveToMouseCursor : 1;
-
-	/** Set to true if we're using touch input */
-	uint32 bIsTouch : 1;
-
-	/** Saved location of the character movement destination */
-	FVector CachedDestination;
-
-	/** Time that the click input has been pressed */
-	float FollowTime = 0.0f;
-
 public:
-
-	/** Constructor */
 	ARAPC();
 
 protected:
-
-	/** Initialize input bindings */
+	virtual void BeginPlay() override;
 	virtual void SetupInputComponent() override;
-	
-	/** Input handlers */
-	void OnInputStarted();
-	void OnSetDestinationTriggered();
-	void OnSetDestinationReleased();
-	void OnTouchTriggered();
-	void OnTouchReleased();
 
-	/** Helper function to get the move destination */
-	void UpdateCachedDestination();
+	UPROPERTY(EditDefaultsOnly, Category = "Input")
+	TObjectPtr<UInputMappingContext> DefaultMappingContext;
+
+	/** Vector2D. X = 오른쪽, Y = 앞쪽 */
+	UPROPERTY(EditDefaultsOnly, Category = "Input")
+	TObjectPtr<UInputAction> MoveAction;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Input")
+	TObjectPtr<UInputAction> DodgeAction;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Input")
+	TObjectPtr<UInputAction> AttackAction;
+
+private:
+	void OnMove(const FInputActionValue& Value);
+	void OnDodge();
+	void OnAttack();
 };
-
-

@@ -21,6 +21,14 @@ namespace RATags
 	RA_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ability_Combo);
 	RA_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ability_Dodge);
 
+	// 쿨다운
+	RA_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Cooldown_Dodge);
+
+	// 입력·콤보 진행 이벤트
+	RA_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_Input_Attack);
+	RA_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_Combo_Hit);
+	RA_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_Combo_Next);
+
 	// 룬 최초 발동 훅 (README 8.1)
 	RA_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_Rune_BasicHit);
 	RA_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_Rune_ComboFinisherHit);
@@ -30,4 +38,6 @@ namespace RATags
 	// SetByCaller 수치 전달
 	RA_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(SetByCaller_Damage);
 	RA_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(SetByCaller_Magnitude);
+	RA_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(SetByCaller_DamageMultiplier);
+	RA_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(SetByCaller_Duration);
 }

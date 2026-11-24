@@ -1,0 +1,198 @@
+#include "GAS/Ability/ComboAttackGA.h"
+
+#include "AbilitySystemBlueprintLibrary.h"
+#include "AbilitySystemComponent.h"
+#include "Abilities/Tasks/AbilityTask_PlayMontageAndWait.h"
+#include "Abilities/Tasks/AbilityTask_WaitGameplayEvent.h"
+#include "Animation/AnimInstance.h"
+#include "Animation/AnimMontage.h"
+#include "Character/CombatChar.h"
+#include "Data/WeaponDefinitionDA.h"
+#include "DrawDebugHelpers.h"
+#include "Engine/World.h"
+#include "GAS/RAGameplayTags.h"
+
+UComboAttackGA::UComboAttackGA()
+{
+	InstancingPolicy = EGameplayAbilityInstancingPolicy::InstancedPerActor;
+
+	FGameplayTagContainer AssetTags;
+	AssetTags.AddTag(RATags::Ability_Combo);
+	SetAssetTags(AssetTags);
+
+	// 진행 중에는 소유자에게 Ability.Combo 태그를 붙여, 컨트롤러가 "새로 시작"과 "다음 타 예약"을 구분하게 한다.
+	ActivationOwnedTags.AddTag(RATags::Ability_Combo);
+
+	ActivationBlockedTags.AddTag(RATags::State_Dead);
+	ActivationBlockedTags.AddTag(RATags::State_Dodging);
+	ActivationBlockedTags.AddTag(RATags::Status_Stun);
+}
+
+const UWeaponDefinitionDA* UComboAttackGA::GetWeapon() const
+{
+	const ACombatChar* Char = Cast<ACombatChar>(GetAvatarActorFromActorInfo());
+	return Char ? Char->GetEquippedWeapon() : nullptr;
+}
+
+bool UComboAttackGA::CanActivateAbility(const FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo,
+	const FGameplayTagContainer* SourceTags, const FGameplayTagContainer* TargetTags,
+	FGameplayTagContainer* OptionalRelevantTags) const
+{
+	if (!Super::CanActivateAbility(Handle, ActorInfo, SourceTags, TargetTags, OptionalRelevantTags))
+	{
+		return false;
+	}
+
+	const ACombatChar* Char = ActorInfo ? Cast<ACombatChar>(ActorInfo->AvatarActor.Get()) : nullptr;
+	const UWeaponDefinitionDA* Weapon = Char ? Char->GetEquippedWeapon() : nullptr;
+	return Weapon && Weapon->ComboMontage && Weapon->Steps.Num() > 0;
+}
+
+void UComboAttackGA::ActivateAbility(const FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo,
+	const FGameplayAbilityActivationInfo ActivationInfo, const FGameplayEventData* TriggerEventData)
+{
+	if (!CommitAbility(Handle, ActorInfo, ActivationInfo))
+	{
+		EndAbility(Handle, ActorInfo, ActivationInfo, true, true);
+		return;
+	}
+
+	const UWeaponDefinitionDA* Weapon = GetWeapon();
+	CurrentStepIndex = 0;
+	bNextStepQueued = false;
+
+	UAbilityTask_PlayMontageAndWait* MontageTask = UAbilityTask_PlayMontageAndWait::CreatePlayMontageAndWaitProxy(
+		this, NAME_None, Weapon->ComboMontage, 1.f, Weapon->Steps[0].SectionName);
+	MontageTask->OnCompleted.AddDynamic(this, &UComboAttackGA::OnMontageFinished);
+	MontageTask->OnBlendOut.AddDynamic(this, &UComboAttackGA::OnMontageFinished);
+	MontageTask->OnInterrupted.AddDynamic(this, &UComboAttackGA::OnMontageFinished);
+	MontageTask->OnCancelled.AddDynamic(this, &UComboAttackGA::OnMontageFinished);
+
+	UAbilityTask_WaitGameplayEvent* InputTask = UAbilityTask_WaitGameplayEvent::WaitGameplayEvent(this, RATags::Event_Input_Attack);
+	InputTask->EventReceived.AddDynamic(this, &UComboAttackGA::OnAttackInput);
+
+	UAbilityTask_WaitGameplayEvent* HitTask = UAbilityTask_WaitGameplayEvent::WaitGameplayEvent(this, RATags::Event_Combo_Hit);
+	HitTask->EventReceived.AddDynamic(this, &UComboAttackGA::OnComboHit);
+
+	UAbilityTask_WaitGameplayEvent* NextTask = UAbilityTask_WaitGameplayEvent::WaitGameplayEvent(this, RATags::Event_Combo_Next);
+	NextTask->EventReceived.AddDynamic(this, &UComboAttackGA::OnComboNext);
+
+	InputTask->ReadyForActivation();
+	HitTask->ReadyForActivation();
+	NextTask->ReadyForActivation();
+	MontageTask->ReadyForActivation();
+}
+
+void UComboAttackGA::OnMontageFinished()
+{
+	EndAbility(CurrentSpecHandle, CurrentActorInfo, CurrentActivationInfo, true, false);
+}
+
+void UComboAttackGA::OnAttackInput(FGameplayEventData Payload)
+{
+	const UWeaponDefinitionDA* Weapon = GetWeapon();
+	if (Weapon && Weapon->Steps.IsValidIndex(CurrentStepIndex + 1))
+	{
+		bNextStepQueued = true;
+	}
+}
+
+void UComboAttackGA::OnComboHit(FGameplayEventData Payload)
+{
+	const UWeaponDefinitionDA* Weapon = GetWeapon();
+	if (Weapon && Weapon->Steps.IsValidIndex(CurrentStepIndex))
+	{
+		PerformHit(Weapon->Steps[CurrentStepIndex]);
+	}
+}
+
+void UComboAttackGA::OnComboNext(FGameplayEventData Payload)
+{
+	const UWeaponDefinitionDA* Weapon = GetWeapon();
+	if (!Weapon)
+	{
+		return;
+	}
+
+	if (bNextStepQueued && Weapon->Steps.IsValidIndex(CurrentStepIndex + 1))
+	{
+		bNextStepQueued = false;
+		++CurrentStepIndex;
+		MontageJumpToSection(Weapon->Steps[CurrentStepIndex].SectionName);
+		return;
+	}
+
+	// 예약이 없으면 몽타주 섹션이 다음 섹션으로 이어지지 않게 끊는다. (현재 섹션이 끝나면 몽타주 종료)
+	if (UAnimInstance* AnimInstance = CurrentActorInfo ? CurrentActorInfo->GetAnimInstance() : nullptr)
+	{
+		const FName CurrentSection = Weapon->Steps[CurrentStepIndex].SectionName;
+		AnimInstance->Montage_SetNextSection(CurrentSection, NAME_None, Weapon->ComboMontage);
+	}
+}
+
+void UComboAttackGA::PerformHit(const FWeaponComboStep& Step)
+{
+	AActor* Avatar = GetAvatarActorFromActorInfo();
+	UAbilitySystemComponent* SourceASC = GetAbilitySystemComponentFromActorInfo();
+	const UWeaponDefinitionDA* Weapon = GetWeapon();
+	if (!Avatar || !SourceASC || !Weapon || !Weapon->DamageEffect)
+	{
+		return;
+	}
+
+	const FVector Forward = Avatar->GetActorForwardVector();
+	const FVector Start = Avatar->GetActorLocation() + Forward * Step.HitForwardOffset;
+	const FVector End = Start + Forward * Step.HitRange;
+
+	FCollisionObjectQueryParams ObjectParams;
+	ObjectParams.AddObjectTypesToQuery(ECC_Pawn);
+	FCollisionQueryParams QueryParams(SCENE_QUERY_STAT(ComboAttackHit), false, Avatar);
+
+	TArray<FHitResult> Hits;
+	Avatar->GetWorld()->SweepMultiByObjectType(Hits, Start, End, FQuat::Identity, ObjectParams,
+		FCollisionShape::MakeSphere(Step.HitRadius), QueryParams);
+
+	if (bDrawDebugHit)
+	{
+		DrawDebugCapsule(Avatar->GetWorld(), (Start + End) * 0.5f, Step.HitRange * 0.5f + Step.HitRadius, Step.HitRadius,
+			FRotationMatrix::MakeFromZ(Forward).ToQuat(), Hits.Num() > 0 ? FColor::Red : FColor::Green, false, DebugDrawDuration);
+	}
+
+	const FGameplayTag RuneHookTag = Step.bIsFinisher ? RATags::Event_Rune_ComboFinisherHit : RATags::Event_Rune_BasicHit;
+	TSet<AActor*> AlreadyHit;
+
+	for (const FHitResult& Hit : Hits)
+	{
+		AActor* Target = Hit.GetActor();
+		if (!Target || Target == Avatar || AlreadyHit.Contains(Target))
+		{
+			continue;
+		}
+
+		const ACombatChar* TargetChar = Cast<ACombatChar>(Target);
+		if (TargetChar && TargetChar->IsDead())
+		{
+			continue;
+		}
+
+		UAbilitySystemComponent* TargetASC = UAbilitySystemBlueprintLibrary::GetAbilitySystemComponent(Target);
+		if (!TargetASC)
+		{
+			continue;
+		}
+		AlreadyHit.Add(Target);
+
+		FGameplayEffectSpecHandle Spec = MakeOutgoingGameplayEffectSpec(Weapon->DamageEffect, GetAbilityLevel());
+		if (Spec.IsValid())
+		{
+			Spec.Data->SetSetByCallerMagnitude(RATags::SetByCaller_DamageMultiplier, Step.DamageMultiplier);
+			SourceASC->ApplyGameplayEffectSpecToTarget(*Spec.Data.Get(), TargetASC);
+		}
+
+		FGameplayEventData HookPayload;
+		HookPayload.EventTag = RuneHookTag;
+		HookPayload.Instigator = Avatar;
+		HookPayload.Target = Target;
+		UAbilitySystemBlueprintLibrary::SendGameplayEventToActor(Avatar, RuneHookTag, HookPayload);
+	}
+}
