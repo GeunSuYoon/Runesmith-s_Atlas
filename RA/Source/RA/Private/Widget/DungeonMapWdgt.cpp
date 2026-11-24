@@ -88,6 +88,28 @@ void UDungeonMapWdgt::NativeConstruct()
 
 	// 열 때마다 현재 층부터 본다.
 	ViewedFloor = INDEX_NONE;
+
+	// 떠 있는 동안에만 층 이동을 듣는다. (닫히면 NativeDestruct에서 끊는다)
+	if (UDungeonSubsys* DungeonSubsys = GetWorld() ? GetWorld()->GetSubsystem<UDungeonSubsys>() : nullptr)
+	{
+		DungeonSubsys->OnFloorChanged.AddUniqueDynamic(this, &UDungeonMapWdgt::HandleFloorChanged);
+	}
+}
+
+void UDungeonMapWdgt::NativeDestruct()
+{
+	if (UDungeonSubsys* DungeonSubsys = GetWorld() ? GetWorld()->GetSubsystem<UDungeonSubsys>() : nullptr)
+	{
+		DungeonSubsys->OnFloorChanged.RemoveDynamic(this, &UDungeonMapWdgt::HandleFloorChanged);
+	}
+
+	Super::NativeDestruct();
+}
+
+void UDungeonMapWdgt::HandleFloorChanged(int32 FloorIndex)
+{
+	// 현재 층을 따라가는 상태로 되돌린다.
+	ViewedFloor = INDEX_NONE;
 }
 
 int32 UDungeonMapWdgt::GetViewedFloor() const
