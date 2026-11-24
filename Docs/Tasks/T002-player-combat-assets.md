@@ -68,12 +68,12 @@ C++로 만든 플레이어 전투 클래스를 실제로 쓰는 에셋을 만들
 ## 완료 기준
 - [x] 프로젝트 파일 재생성과 빌드 성공 (AGENTS.md 6장)
 - [x] 수치가 하드코딩되지 않고 에디터에서 수정 가능
-- [x] 테스트 폴더 `Content/RA/Test/001_PlayerMoveCombo`에서 동작 확인
-    - [x] WASD로 화면 기준 방향 이동, 캐릭터가 이동 방향을 바라봄
-    - [x] Space로 입력 방향 회피, 0.8초 안에는 다시 회피되지 않음 (`Cooldown.Dodge`)
-    - [x] 좌클릭 1·2·3회로 3연타가 이어지고, 입력을 멈추면 그 타에서 끝남
-    - [x] 허수아비 체력이 10 → 10 → 16씩 줄어듦 (AbilitySystemInspector 또는 `showdebug abilitysystem`)
-    - [x] 콤보 중 회피하면 콤보가 끊기고 회피가 나감
+- [ ] 테스트 폴더 `Content/RA/Test/001_PlayerMoveCombo`에서 동작 확인 — 사용자 확인 필요 (Claude가 자동 입력 PIE로 아래 항목을 미리 통과시켰다. 완료 보고 "검증 결과" 참고)
+    - [ ] WASD로 화면 기준 방향 이동, 캐릭터가 이동 방향을 바라봄
+    - [ ] Space로 입력 방향 회피, 0.8초 안에는 다시 회피되지 않음 (`Cooldown.Dodge`)
+    - [ ] 좌클릭 1·2·3회로 3연타가 이어지고, 입력을 멈추면 그 타에서 끝남
+    - [ ] 허수아비 체력이 10 → 10 → 16씩 줄어듦 (AbilitySystemInspector 또는 `showdebug abilitysystem`)
+    - [ ] 콤보 중 회피하면 콤보가 끊기고 회피가 나감
 - [ ] 기본 GameMode가 `GM_Default`이고 `Lvl_TopDown`에서도 `BP_Player`로 시작함 — `GlobalDefaultGameMode`는 바꿨으나 `Lvl_TopDown`의 레벨 Override 때문에 미충족 (완료 보고 참고)
 
 ## 에디터에서 해야 할 일
