@@ -1,0 +1,7 @@
+---,DisplayName,MapIcon,ActorClass,bRequired,Weight
+BoundaryStone,"경계석",None,None,True,0.0
+OldMinecart,"버려진 광차",None,None,False,2.0
+CollapsedShaft,"무너진 수갱",None,None,False,2.0
+ExposedOreVein,"드러난 광맥",None,None,False,1.5
+SpiderNestSign,"거미줄 둥지 터",None,None,False,1.5
+PilgrimRelief,"옛 순례자 부조",None,None,False,1.0
