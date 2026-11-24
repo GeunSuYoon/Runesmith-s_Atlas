@@ -29,7 +29,7 @@
 | M0-1 | 언리얼 프로젝트 생성, Git 설정 | 사람 | 완료 |
 | M0-2 | 에이전트 문서(AGENTS·CLAUDE·GEMINI), 작업 요청서 양식 | C | 완료 |
 | M0-3 | 이 일정표 작성 | C | 완료 |
-| M0-4 | `Source/RA/Public`·`Private` 폴더 구조 생성, 템플릿 기본 클래스(`ARAGameMode`, `ARAPlayerController`, `ARACharacter`)를 규칙 이름(`ARAGM`, `ARAPC`, `APlayerChar`)으로 교체 | C | 대기 |
+| M0-4 | `Source/RA/Public`·`Private` 폴더 구조 생성, 템플릿 기본 클래스(`ARAGameMode`, `ARAPlayerController`, `ARACharacter`)를 규칙 이름(`ARAGM`, `ARAPC`, `APlayerChar`)으로 교체 → `Docs/Tasks/T001` | X | 대기 |
 | M0-5 | **결정:** 룬·전투·상태이상·체력은 GAS로 구현한다 (11-24). 구조는 `Docs/Rules/Architecture.md` "기술 결정" 참고 | 사람 | 완료 |
 | M0-6 | GAS 기본 설정: `GameplayAbilities` 플러그인, `RA.Build.cs` 모듈 추가, ASC·`UStatAttrSet`, 네이티브 GameplayTag 정의 | C | 완료 |
 
