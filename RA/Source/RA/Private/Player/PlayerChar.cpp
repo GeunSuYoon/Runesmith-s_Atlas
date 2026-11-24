@@ -1,6 +1,6 @@
 // Copyright Epic Games, Inc. All Rights Reserved.
 
-#include "RACharacter.h"
+#include "Player/PlayerChar.h"
 #include "UObject/ConstructorHelpers.h"
 #include "Camera/CameraComponent.h"
 #include "Components/DecalComponent.h"
@@ -11,7 +11,7 @@
 #include "Materials/Material.h"
 #include "Engine/World.h"
 
-ARACharacter::ARACharacter()
+APlayerChar::APlayerChar()
 {
 	// Set size for player capsule
 	GetCapsuleComponent()->InitCapsuleSize(42.f, 96.0f);
@@ -47,14 +47,14 @@ ARACharacter::ARACharacter()
 	PrimaryActorTick.bStartWithTickEnabled = true;
 }
 
-void ARACharacter::BeginPlay()
+void APlayerChar::BeginPlay()
 {
 	Super::BeginPlay();
 
 	// stub
 }
 
-void ARACharacter::Tick(float DeltaSeconds)
+void APlayerChar::Tick(float DeltaSeconds)
 {
     Super::Tick(DeltaSeconds);
 

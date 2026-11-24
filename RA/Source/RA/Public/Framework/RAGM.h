@@ -4,7 +4,7 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/GameModeBase.h"
-#include "RAGameMode.generated.h"
+#include "RAGM.generated.h"
 
 /**
  *  Simple Game Mode for a top-down perspective game
@@ -12,14 +12,14 @@
  *  Check the Blueprint derived class for the set values
  */
 UCLASS(abstract)
-class ARAGameMode : public AGameModeBase
+class ARAGM : public AGameModeBase
 {
 	GENERATED_BODY()
 
 public:
 
 	/** Constructor */
-	ARAGameMode();
+	ARAGM();
 };
 
 

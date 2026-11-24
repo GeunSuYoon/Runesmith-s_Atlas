@@ -1,11 +1,11 @@
 // Copyright Epic Games, Inc. All Rights Reserved.
 
-#include "RAPlayerController.h"
+#include "Framework/RAPC.h"
 #include "GameFramework/Pawn.h"
 #include "Blueprint/AIBlueprintHelperLibrary.h"
 #include "NiagaraSystem.h"
 #include "NiagaraFunctionLibrary.h"
-#include "RACharacter.h"
+#include "Player/PlayerChar.h"
 #include "Engine/World.h"
 #include "EnhancedInputComponent.h"
 #include "Navigation/PathFollowingComponent.h"
@@ -14,7 +14,7 @@
 #include "Engine/LocalPlayer.h"
 #include "RA.h"
 
-ARAPlayerController::ARAPlayerController()
+ARAPC::ARAPC()
 {
 	bIsTouch = false;
 	bMoveToMouseCursor = false;
@@ -29,7 +29,7 @@ ARAPlayerController::ARAPlayerController()
 	FollowTime = 0.f;
 }
 
-void ARAPlayerController::SetupInputComponent()
+void ARAPC::SetupInputComponent()
 {
 	// set up gameplay key bindings
 	Super::SetupInputComponent();
@@ -47,16 +47,16 @@ void ARAPlayerController::SetupInputComponent()
 		if (UEnhancedInputComponent* EnhancedInputComponent = Cast<UEnhancedInputComponent>(InputComponent))
 		{
 			// Setup mouse input events
-			EnhancedInputComponent->BindAction(SetDestinationClickAction, ETriggerEvent::Started, this, &ARAPlayerController::OnInputStarted);
-			EnhancedInputComponent->BindAction(SetDestinationClickAction, ETriggerEvent::Triggered, this, &ARAPlayerController::OnSetDestinationTriggered);
-			EnhancedInputComponent->BindAction(SetDestinationClickAction, ETriggerEvent::Completed, this, &ARAPlayerController::OnSetDestinationReleased);
-			EnhancedInputComponent->BindAction(SetDestinationClickAction, ETriggerEvent::Canceled, this, &ARAPlayerController::OnSetDestinationReleased);
+			EnhancedInputComponent->BindAction(SetDestinationClickAction, ETriggerEvent::Started, this, &ARAPC::OnInputStarted);
+			EnhancedInputComponent->BindAction(SetDestinationClickAction, ETriggerEvent::Triggered, this, &ARAPC::OnSetDestinationTriggered);
+			EnhancedInputComponent->BindAction(SetDestinationClickAction, ETriggerEvent::Completed, this, &ARAPC::OnSetDestinationReleased);
+			EnhancedInputComponent->BindAction(SetDestinationClickAction, ETriggerEvent::Canceled, this, &ARAPC::OnSetDestinationReleased);
 
 			// Setup touch input events
-			EnhancedInputComponent->BindAction(SetDestinationTouchAction, ETriggerEvent::Started, this, &ARAPlayerController::OnInputStarted);
-			EnhancedInputComponent->BindAction(SetDestinationTouchAction, ETriggerEvent::Triggered, this, &ARAPlayerController::OnTouchTriggered);
-			EnhancedInputComponent->BindAction(SetDestinationTouchAction, ETriggerEvent::Completed, this, &ARAPlayerController::OnTouchReleased);
-			EnhancedInputComponent->BindAction(SetDestinationTouchAction, ETriggerEvent::Canceled, this, &ARAPlayerController::OnTouchReleased);
+			EnhancedInputComponent->BindAction(SetDestinationTouchAction, ETriggerEvent::Started, this, &ARAPC::OnInputStarted);
+			EnhancedInputComponent->BindAction(SetDestinationTouchAction, ETriggerEvent::Triggered, this, &ARAPC::OnTouchTriggered);
+			EnhancedInputComponent->BindAction(SetDestinationTouchAction, ETriggerEvent::Completed, this, &ARAPC::OnTouchReleased);
+			EnhancedInputComponent->BindAction(SetDestinationTouchAction, ETriggerEvent::Canceled, this, &ARAPC::OnTouchReleased);
 		}
 		else
 		{
@@ -65,7 +65,7 @@ void ARAPlayerController::SetupInputComponent()
 	}
 }
 
-void ARAPlayerController::OnInputStarted()
+void ARAPC::OnInputStarted()
 {
 	StopMovement();
 
@@ -73,7 +73,7 @@ void ARAPlayerController::OnInputStarted()
 	UpdateCachedDestination();
 }
 
-void ARAPlayerController::OnSetDestinationTriggered()
+void ARAPC::OnSetDestinationTriggered()
 {
 	// We flag that the input is being pressed
 	FollowTime += GetWorld()->GetDeltaSeconds();
@@ -90,7 +90,7 @@ void ARAPlayerController::OnSetDestinationTriggered()
 	}
 }
 
-void ARAPlayerController::OnSetDestinationReleased()
+void ARAPC::OnSetDestinationReleased()
 {
 	// If it was a short press
 	if (FollowTime <= ShortPressThreshold)
@@ -104,19 +104,19 @@ void ARAPlayerController::OnSetDestinationReleased()
 }
 
 // Triggered every frame when the input is held down
-void ARAPlayerController::OnTouchTriggered()
+void ARAPC::OnTouchTriggered()
 {
 	bIsTouch = true;
 	OnSetDestinationTriggered();
 }
 
-void ARAPlayerController::OnTouchReleased()
+void ARAPC::OnTouchReleased()
 {
 	bIsTouch = false;
 	OnSetDestinationReleased();
 }
 
-void ARAPlayerController::UpdateCachedDestination()
+void ARAPC::UpdateCachedDestination()
 {
 	// We look for the location in the world where the player has pressed the input
 	FHitResult Hit;

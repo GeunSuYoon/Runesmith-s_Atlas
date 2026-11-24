@@ -30,12 +30,28 @@
 ```
 ACharacter
 └ ACombatChar (abstract, IAbilitySystemInterface)   Character/CombatChar
-  ├ ARACharacter (abstract, 템플릿 플레이어)          RACharacter  ※ M0-4에서 APlayerChar로 교체 예정
+  ├ APlayerChar (abstract, 쿼터뷰 카메라)             Player/PlayerChar
   └ AEnemyChar (예정, M2-4)
+
+AGameModeBase
+└ ARAGM                                              Framework/RAGM
+
+APlayerController
+└ ARAPC (abstract, 템플릿 클릭 이동)                 Framework/RAPC   ※ M1-1에서 WASD 입력으로 교체
 
 UAttributeSet
 └ UStatAttrSet                                       GAS/StatAttrSet
 ```
+
+### 블루프린트 연결 현황 (2026-11-24, 에디터 MCP로 확인)
+
+| 블루프린트 | 부모 클래스 | 상태 |
+| :--- | :--- | :--- |
+| `/Game/TopDown/Blueprints/BP_TopDownGameMode` | `ARAGM` | 연결됨. `DefaultPawnClass` = `BP_TopDownCharacter`, `PlayerControllerClass` = `BP_TopDownController` |
+| `/Game/TopDown/Blueprints/BP_TopDownController` | 엔진 `APlayerController` | **`ARAPC`와 연결 안 됨.** 템플릿 블루프린트가 자체 입력 로직을 가진다 |
+| `/Game/TopDown/Blueprints/BP_TopDownCharacter` | 엔진 `ACharacter` | **`APlayerChar`와 연결 안 됨.** 따라서 지금 PIE의 플레이어에는 ASC·`UStatAttrSet`이 없다 |
+
+`APlayerChar`와 `ARAPC`를 상속한 블루프린트는 아직 없다. 템플릿 블루프린트는 재부모화하지 않는다(입력·카메라 로직이 C++와 중복된다). M1-1에서 `Content/RA/Player/` 아래에 `APlayerChar`·`ARAPC`·`ARAGM`을 부모로 하는 블루프린트를 새로 만들고, 프로젝트 기본 GameMode를 그쪽으로 바꾼다. 이후 `Content/TopDown/` 블루프린트는 쓰지 않는다.
 
 ### 클래스별 역할
 
