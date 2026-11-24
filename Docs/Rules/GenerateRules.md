@@ -61,6 +61,8 @@ Content/RA/
 │ └ Break/
 ├ Dungeon/
 │ └ OldMine/
+├ Data/                ← DataTable 원본 CSV (1.3 참고)
+│ └ 01_OldMine/
 └ Test/                ← 기능 테스트 전용 (AGENTS.md 7장)
 ```
 
@@ -69,6 +71,23 @@ Content/RA/
 - 필요에 따라 하위 폴더를 추가로 만들 수 있다. 하위 폴더 이름도 PascalCase 영문이다. (예: `Rune/Fire/`, `Enemy/MineWorm/`, `Player/Animation/`)
 - 예외: 외부 에셋 원본은 `Content/_ExternalAssets/`, 개인 테스트는 `Content/Developers/<이름>/`에 둔다. (4.3 참고)
 - 템플릿 폴더(`Content/TopDown/`, `Content/Variant_Strategy/`, `Content/Variant_TwinStick/` 등)에는 새 에셋을 만들지 않는다.
+
+### 1.3. 데이터 원본 폴더 (`Content/RA/Data/`)
+
+DataTable의 원본 CSV는 `Content/RA/Data/` 아래에 둔다. DataTable 에셋(`DT_`)은 1.2대로 로직 폴더에 두고, CSV만 이 폴더에 모은다. (원본 관리 방법은 `Architecture.md` "DataTable 원본은 CSV")
+
+```
+Content/RA/Data/
+├ 01_OldMine/          ← [맵 번호]_[던전 이름]
+│ ├ GridPreset.csv
+│ └ Mark.csv
+└ 02_PilgrimCorridor/  ← (예시) 다음 던전
+```
+
+- **던전 전용 데이터**는 `[맵 번호]_[던전 이름]/` 폴더에 둔다. 맵 번호는 두 자리이고 던전을 추가하는 순서대로 매긴다(옛 광산 = `01`). 던전 이름은 `DA_Dungeon_<이름>`의 `<이름>`과 같게 쓴다.
+- **던전에 묶이지 않는 데이터**(룬, 무기, 제작식 등)는 번호 없이 `[LogicName]/` 폴더에 둔다. (예: `Data/Rune/`)
+- CSV 파일 이름은 대응하는 DataTable 이름에서 `DT_`와 대상·던전 이름을 뺀 PascalCase로 쓴다. (예: `DT_Dungeon_OldMine_GridPreset` ← `01_OldMine/GridPreset.csv`)
+- `Content/` 안에 두는 이유: 에디터가 원본 경로를 에셋 기준 상대 경로로 저장해서, 다른 PC나 체크아웃 위치에서도 Reimport가 같은 파일을 찾는다.
 
 ---
 

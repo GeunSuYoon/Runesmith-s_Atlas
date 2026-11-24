@@ -33,6 +33,17 @@
 | 시드 분리 | 지형(프리셋 선택·칸 연결·통로·금 간 벽·칸 역할)은 `MapSeed` 난수열, 모듈 선택과 표식 배치는 `MapSeed`에서 갈라 낸 보조 난수열, 적·발견물은 `RunSeed` 난수열만 쓴다. 모듈·표식 데이터를 고쳐도 칸 연결은 바뀌지 않는다. |
 | 표식 | 표식(경계석 등)은 지도에 기록되어 판매가에 들어가므로 **`MapSeed`로 고정**한다. `RunSeed`는 적과 발견물(부산물 더미·룬 성소 등)만 정한다. (README 1장 "이중 시드") |
 
+### DataTable 원본은 CSV (2026-11-24, T003)
+
+수치를 CSV로 내는 DataTable은 **`Content/RA/Data/` 아래 CSV를 원본**으로 삼는다. 폴더와 파일 이름은 `GenerateRules.md` 1.3을 따른다.
+
+| 항목 | 결정 |
+| :--- | :--- |
+| 수정 | 수치는 CSV에서 고치고, 에디터에서 테이블 우클릭 → **Reimport**로 반영한 뒤 `.uasset`을 저장·커밋한다. 에디터에서 행을 직접 고치면 다음 Reimport 때 덮어써지므로 하지 않는다. |
+| 연결 | 테이블은 CSV를 가져와 만들어 `AssetImportData`에 원본 경로를 둔다. 기존 테이블에 원본을 붙일 때는 임시 이름으로 가져오기 → 참조 옮기기 → 기존 테이블 삭제 → 원래 이름으로 변경 순서로 한다(MCP `import_file`은 기존 에셋을 덮어쓰지 않는다). |
+| 경로 | CSV를 `Content/` 안에 두면 원본 경로가 에셋 기준 상대 경로로 저장되어 다른 PC·체크아웃 위치에서도 Reimport가 같은 파일을 찾는다. 처음 `Docs/Data/`에 두었을 때는 엔진 실행 폴더 기준 경로가 저장되어 PC마다 깨질 수 있었다. |
+| 적용 | `DT_Dungeon_OldMine_GridPreset` ← `Data/01_OldMine/GridPreset.csv`, `DT_Dungeon_OldMine_Mark` ← `Data/01_OldMine/Mark.csv` |
+
 ---
 
 ## 클래스 구조
@@ -97,7 +108,7 @@ UAttributeSet
 | `/Game/RA/Weapon/Hammer/DA_Weapon_Hammer` | `UWeaponDefinitionDA` | 몽타주 `AM_Player_HammerCombo`(임시, 섹션 `Melee01~03`, `UComboEventAN` 노티파이), 피해 GE `GE_Combat_Damage` |
 | `/Game/RA/Test/001_PlayerMoveCombo/GM_Test_PlayerMoveCombo` | `ARAGM` | 테스트 레벨 Override. Pawn·PC는 본편 것을 재사용 |
 | `/Game/RA/Test/001_PlayerMoveCombo/BP_Test_PlayerMoveCombo_Dummy` | `ACombatChar` | 허수아비. 체력 100, 이동 속도 0 |
-| `/Game/RA/Dungeon/OldMine/DA_Dungeon_OldMine` | `UDungeonDefinitionDA` | (M1-2, 임시값) `MapSeed` 0, `CellSize` 1600, `GridPresetTable` = `DT_Dungeon_OldMine_GridPreset`(행 `Default`: 6×6, 입구 (0,0), 칸 20~28), `MarkTable` = `DT_Dungeon_OldMine_Mark`(필수 `BoundaryStone`, 선택 `OldMinecart`·`CollapsedShaft`), `EnemyTable`·`DiscoveryTable` = 빈 테이블, `Modules` = 역할 4종 모두 `ADungeonModuleAct`(방: Chamber·Required), 판매가 5 / 20. T003(Gemini)에서 값 교체 |
+| `/Game/RA/Dungeon/OldMine/DA_Dungeon_OldMine` | `UDungeonDefinitionDA` | `MapSeed` 0, `CellSize` 1600, `GridPresetTable` = `DT_Dungeon_OldMine_GridPreset`(T003: `WindingShaft` 5·`BranchingTunnels` 3·`LoopedChambers` 2, 모두 6×6, 칸 18~26), `MarkTable` = `DT_Dungeon_OldMine_Mark`(필수 `BoundaryStone`, 선택 `OldMinecart`·`CollapsedShaft`·`ExposedOreVein`·`SpiderNestSign`·`PilgrimRelief`), `EnemyTable`·`DiscoveryTable` = 빈 테이블, `Modules` = 역할 4종 모두 `ADungeonModuleAct`(방: Chamber·Required), 판매가 5 / 25. 원본 CSV는 `Content/RA/Data/01_OldMine/` |
 | `/Game/RA/Test/002_DungeonGrid/GM_Test_DungeonGrid` | `ARAGM` | `Lvl_Test_DungeonGrid` Override. Pawn·PC는 본편 것을 재사용 |
 | `/Game/RA/Test/002_DungeonGrid/Lvl_Test_DungeonGrid` | (레벨) | `Template_Default` 복제, 바닥 제거. `ADungeonGridAct` 하나(원점, `Dungeon` = `DA_Dungeon_OldMine`, `MapSeedOverride` 12345, `RunSeed` 0) |
 
