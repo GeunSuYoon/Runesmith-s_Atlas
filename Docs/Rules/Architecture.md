@@ -56,15 +56,23 @@ UAttributeSet
 └ UStatAttrSet                                       GAS/StatAttrSet
 ```
 
-### 블루프린트 연결 현황 (2026-11-24, 에디터 MCP로 확인)
+### 블루프린트 연결 현황 (2026-11-24, T002 완료 후 에디터 MCP로 확인)
 
-| 블루프린트 | 부모 클래스 | 상태 |
+| 블루프린트 | 부모 클래스 | 설정 |
 | :--- | :--- | :--- |
-| `/Game/TopDown/Blueprints/BP_TopDownGameMode` | `ARAGM` | 연결됨. `DefaultPawnClass` = `BP_TopDownCharacter`, `PlayerControllerClass` = `BP_TopDownController` |
-| `/Game/TopDown/Blueprints/BP_TopDownController` | 엔진 `APlayerController` | **`ARAPC`와 연결 안 됨.** 템플릿 블루프린트가 자체 입력 로직을 가진다 |
-| `/Game/TopDown/Blueprints/BP_TopDownCharacter` | 엔진 `ACharacter` | **`APlayerChar`와 연결 안 됨.** 따라서 지금 PIE의 플레이어에는 ASC·`UStatAttrSet`이 없다 |
+| `/Game/RA/Framework/GM_Default` | `ARAGM` | `DefaultPawnClass` = `BP_PlayerChar`, `PlayerControllerClass` = `PC_Player`. `DefaultEngine.ini`의 `GlobalDefaultGameMode` |
+| `/Game/RA/Player/BP_PlayerChar` | `APlayerChar` | 메시 `SKM_Manny_Simple` + `ABP_Unarmed`, `InitStatsTable` = `DT_Player_InitStats`, `StartupAbilities` = `GA_Player_HammerCombo`·`GA_Player_Dodge`, `EquippedWeapon` = `DA_Weapon_Hammer` |
+| `/Game/RA/Player/PC_Player` | `ARAPC` | `IMC_Player`, `IA_Move`·`IA_Dodge`·`IA_Attack` |
+| `/Game/RA/Player/GAS/GA_Player_HammerCombo` | `UComboAttackGA` | 기본값 |
+| `/Game/RA/Player/GAS/GA_Player_Dodge` | `UDodgeGA` | 400 / 0.25초 / 쿨다운 0.8초, 쿨다운 GE `GE_Player_DodgeCooldown`(`Cooldown.Dodge` 부여, 시간은 `SetByCaller.Duration`) |
+| `/Game/RA/Combat/GE_Combat_Damage` | `UGameplayEffect` | Instant, Execution `UStatDamageEC` |
+| `/Game/RA/Weapon/Hammer/DA_Weapon_Hammer` | `UWeaponDefinitionDA` | 몽타주 `AM_Player_HammerCombo`(임시, 섹션 `Melee01~03`, `UComboEventAN` 노티파이), 피해 GE `GE_Combat_Damage` |
+| `/Game/RA/Test/001_PlayerMoveCombo/GM_Test_PlayerMoveCombo` | `ARAGM` | 테스트 레벨 Override. Pawn·PC는 본편 것을 재사용 |
+| `/Game/RA/Test/001_PlayerMoveCombo/BP_Test_PlayerMoveCombo_Dummy` | `ACombatChar` | 허수아비. 체력 100, 이동 속도 0 |
 
-`APlayerChar`와 `ARAPC`를 상속한 블루프린트는 아직 없다. (M1-1 C++ 완료 후 `Docs/Tasks/T002`로 생성 예정) 템플릿 블루프린트는 재부모화하지 않는다(입력·카메라 로직이 C++와 중복된다). M1-1에서 `Content/RA/Player/` 아래에 `APlayerChar`·`ARAPC`·`ARAGM`을 부모로 하는 블루프린트를 새로 만들고, 프로젝트 기본 GameMode를 그쪽으로 바꾼다. 이후 `Content/TopDown/` 블루프린트는 쓰지 않는다.
+- `Content/TopDown/` 블루프린트(`BP_TopDownGameMode`·`BP_TopDownController`·`BP_TopDownCharacter`)는 더 이상 쓰지 않지만 수정하지 않았다. 템플릿 블루프린트는 재부모화하지 않는다.
+- `/Game/TopDown/Lvl_TopDown`은 쓰지 않으며 건드리지 않는다(사용자 결정). 자체 GameMode Override(`BP_TopDownGameMode`)가 있어 `GlobalDefaultGameMode`가 적용되지 않는다. 플레이어 전투는 `Lvl_Test_PlayerMoveCombo`에서 확인한다.
+- 몽타주 섹션 이름은 `UWeaponDefinitionDA::Steps[].SectionName`과만 맞으면 된다. 섹션 링크가 있어도 `UComboAttackGA`가 다음 입력이 없을 때 `Montage_SetNextSection(현재, None)`으로 끊는다.
 
 ### 클래스별 역할
 
