@@ -33,6 +33,17 @@
 | 시드 분리 | 지형(프리셋 선택·칸 연결·통로·금 간 벽·칸 역할)은 `MapSeed` 난수열, 모듈 선택과 표식 배치는 `MapSeed`에서 갈라 낸 보조 난수열, 적·발견물은 `RunSeed` 난수열만 쓴다. 모듈·표식 데이터를 고쳐도 칸 연결은 바뀌지 않는다. |
 | 표식 | 표식(경계석 등)은 지도에 기록되어 판매가에 들어가므로 **`MapSeed`로 고정**한다. `RunSeed`는 적과 발견물(부산물 더미·룬 성소 등)만 정한다. (README 1장 "이중 시드") |
 
+### DataTable 원본은 CSV (2026-11-24, T003)
+
+수치를 CSV로 내는 DataTable은 **`Docs/Data/<대상>/*.csv`를 원본**으로 삼는다.
+
+| 항목 | 결정 |
+| :--- | :--- |
+| 수정 | 수치는 CSV에서 고치고, 에디터에서 테이블 우클릭 → **Reimport**로 반영한 뒤 `.uasset`을 저장·커밋한다. 에디터에서 행을 직접 고치면 다음 Reimport 때 덮어써지므로 하지 않는다. |
+| 연결 | 테이블은 CSV를 가져와 만들어 `AssetImportData`에 원본 경로를 둔다. 기존 테이블에 원본을 붙일 때는 임시 이름으로 가져오기 → 참조 옮기기 → 기존 테이블 삭제 → 원래 이름으로 변경 순서로 한다(MCP `import_file`은 기존 에셋을 덮어쓰지 않는다). |
+| 경로 | 원본 경로는 엔진 실행 폴더 기준 상대 경로로 저장된다(`Content/` 밖이라서). 엔진이나 저장소 위치가 다른 PC에서는 Reimport가 파일을 못 찾을 수 있다. 그때는 **Reimport With New File**로 같은 CSV를 한 번 다시 지정한다. |
+| 적용 | `DT_Dungeon_OldMine_GridPreset` ← `Docs/Data/OldMine/GridPreset.csv`, `DT_Dungeon_OldMine_Mark` ← `Docs/Data/OldMine/Mark.csv` |
+
 ---
 
 ## 클래스 구조
