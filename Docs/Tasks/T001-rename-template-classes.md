@@ -60,6 +60,7 @@ TopDown 템플릿에서 생성된 기본 클래스 3개를 명명 규칙에 맞�
   - RA/Source/RA/RACharacter.h/.cpp → Public/Player/PlayerChar.h, Private/Player/PlayerChar.cpp
   - RA/Config/DefaultEngine.ini: ActiveClassRedirects 3개를 CoreRedirects 6개로 교체. ActiveGameNameRedirects 2개 유지.
   - 이 작업 요청서: 완료 기준과 검증 결과 기록.
+  - AGENTS.md: 사용자 추가 요청에 따라 프로젝트 파일 재생성 → 빌드 → 각 결과 보고를 공통 필수 절차로 명시.
   - .agents/ue-project-context.md: AGENTS.md의 UE 프로젝트 컨텍스트 지침에 따라 실제 파일과 설치 엔진으로 최초 생성.
 - 로그: LogRA 선언(RA.h), 정의(RA.cpp), 사용처는 이미 존재했다. 중복 추가 없이 RAPC.h의 사용되지 않는 LogTemplateCharacter 선언만 제거했다.
 - 검증:
@@ -73,7 +74,7 @@ TopDown 템플릿에서 생성된 기본 클래스 3개를 명명 규칙에 맞�
 - Architecture.md에 반영할 내용 (Claude 다음 작업 전 검토):
   - ACombatChar 하위 ARACharacter를 APlayerChar (abstract, Public/Player/PlayerChar.h)로 교체하고 M0-4 교체 예정 표시 제거.
   - ARAGM (Public/Framework/RAGM.h), ARAPC (Public/Framework/RAPC.h)의 현재 이름/위치 반영.
-- 예외 수정 근거: 사용자가 T001 기본 클래스 이름 변경을 명시적으로 요청했다. 동작·기반 인터페이스는 유지하며, 추가 파일은 AGENTS.md에서 요구한 프로젝트 컨텍스트와 요청서 완료 보고뿐이다.
+- 예외 수정 근거: 사용자가 T001 기본 클래스 이름 변경을 명시적으로 요청했다. 동작·기반 인터페이스는 유지하며, 프로젝트 컨텍스트와 요청서 완료 보고를 추가했으며, 사용자 추가 요청으로 AGENTS.md의 빌드 검증 규칙도 수정했다.
 - 남은 문제:
   - 후속 MCP 조회에서 BP_TopDownGameMode → /Script/Engine.GameModeBase, BP_TopDownController → /Script/Engine.PlayerController, BP_TopDownCharacter → /Script/Engine.Character임을 확인했다. 에디터 화면에서도 Character 부모를 확인했다. 요청서의 기존 C++ 클래스 상속 전제와 실제 에셋이 다르다. 리다이렉트가 적용될 기존 RA 부모 참조가 없으므로 새 C++ 클래스 연결 검증은 보류한다. 동작 유지 범위를 넘는 재부모화 및 기존 BP 입력/카메라 로직 정리는 수행하지 않았다.
   - 범위 밖 발견 사항: RA/Config/DefaultGame.ini의 [/Script/RA.RACharacter]에 FixedCameraPitch/FixedCameraDistance가 남아 있으나 현재 캐릭터에 해당 프로퍼티가 없다. 이번에는 수정하지 않았으며 후속 정리 검토가 필요하다.
@@ -91,3 +92,24 @@ TopDown 템플릿에서 생성된 기본 클래스 3개를 명명 규칙에 맞�
 - 생성 후 RAEditor Win64 Development 빌드: Result: Succeeded (Target is up to date).
 - 생성 시 VS 2022가 .NET 10 C# 프로젝트를 지원하지 않는다는 안내가 있었다. 게임 솔루션 생성은 성공했고 Automation_RA 솔루션은 VS 2026 대상으로 생성되었다.
 - 생성된 솔루션과 자동 생성물은 기존 .gitignore에 의해 제외되며 커밋하지 않았다.
+
+### 동작 설명 (T001 구현 범위)
+
+아래는 T001의 이름 변경 작업에 대한 설명이다. 이후 M1-1에서 추가된 WASD·회피·공격 구현은 이 작업의 변경 사항이 아니며, 현재 동작은 Architecture.md와 해당 후속 작업을 기준으로 한다.
+
+- **시작 조건:** 에디터나 게임이 기존 RA 또는 TP_TopDown 클래스 이름을 참조하는 에셋을 로드할 때 적용된다. 별도 플레이어 입력으로 발동하는 기능은 추가하지 않았다.
+- **처리 흐름:**
+  1. 엔진이 DefaultEngine.ini의 [CoreRedirects]에 등록된 클래스 이름 대응을 읽는다.
+  2. 로드하는 참조가 RAGameMode / RAPlayerController / RACharacter 또는 대응하는 TP_TopDown 이름이면 각각 /Script/RA.RAGM / RAPC / PlayerChar로 해석한다.
+  3. 새 이름의 C++ 클래스는 옮겨진 Public/Private 경로에서 빌드된다. APlayerChar의 ACombatChar 상속과 abstract 지정, 기존 함수 본문은 T001에서 유지했다.
+  4. 해당 클래스를 사용하는 인스턴스는 기존 동작을 계속 수행한다. 리다이렉트는 엔진 기본 클래스를 상속하는 블루프린트를 자동으로 재부모화하지 않는다.
+- **결과:** 소스의 클래스명과 include 경로가 규칙에 맞게 바뀐다. 기존 클래스 참조를 새 이름으로 연결할 수 있으며, 플레이어에게 보이는 신규 기능이나 게임 수치 변경은 없다. T001 시점의 Lvl_TopDown 클릭 이동 검증은 통과했다.
+- **조정 위치:** T001에서 새로 노출한 게임플레이 수치는 없다. 이름 대응은 RA/Config/DefaultEngine.ini의 [CoreRedirects]에서 관리하며 에디터 밸런스 조정 항목이 아니다. 기존 수치·입력 설정은 변경하지 않았다.
+- **제한:** T001 검증 당시 TopDown 블루프린트 3개가 엔진 기본 클래스를 직접 상속했으므로, 해당 PIE 결과만으로 새 C++ 클래스 사용 경로나 기존 RA 부모 참조의 리다이렉트 로드를 검증한 것은 아니다. 앞의 부모 조회 결과는 당시 기록이다. T001 이후 Claude가 후속 조치로 BP_TopDownGameMode의 부모를 ARAGM으로 교체했고, 그 결과가 Architecture.md "블루프린트 연결 현황"에 기록되어 있다. 캐릭터·컨트롤러는 템플릿 블루프린트를 재부모화하지 않고 T002에서 별도 블루프린트를 만든다. 이번 보고 보완에서는 코드·에셋·아키텍처를 변경하지 않았다.
+
+### 함께 수정한 공통 규칙의 적용
+
+- **언제:** 코드 또는 빌드 설정을 변경한 작업의 완료 검증 시 적용한다. 문서만 수정한 이번 보완은 문서 정합성을 확인한다.
+- **누구에게:** 이 프로젝트의 모든 에이전트에 적용하며, 기존 대화를 재개하거나 새 대화에서 작업할 때도 따른다.
+- **어떻게:** RA.uproject의 Generate Visual Studio project files 또는 동일한 공식 생성 명령을 먼저 실행하고, 성공 후 RAEditor / Win64 / Development를 빌드한다. 완료 보고에 생성과 빌드 결과를 각각 적으며, 자동 생성물은 직접 편집하거나 커밋하지 않는다.
+- **이번 보완 검증:** 기존 T001 구현·검증 기록 및 현재 Architecture.md와 대조했다. 테스트 없음: 완료 보고 문서만 보완했으며 게임 동작이나 빌드 설정은 바꾸지 않았다.
