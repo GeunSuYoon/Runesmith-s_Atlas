@@ -8,6 +8,7 @@
 
 class UCameraComponent;
 class USpringArmComponent;
+class URuneCombatComp;
 
 /**
  *  A controllable top-down perspective character
@@ -27,6 +28,10 @@ private:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Components", meta = (AllowPrivateAccess = "true"))
 	TObjectPtr<USpringArmComponent> CameraBoom;
 
+	/** 룬 스택과 최초 발동 처리. 시작 룬(파쇄 등)은 블루프린트 기본값의 BaseRunes에 넣는다. */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Components", meta = (AllowPrivateAccess = "true"))
+	TObjectPtr<URuneCombatComp> RuneCombatComp;
+
 public:
 
 	/** Constructor */
@@ -43,6 +48,8 @@ public:
 
 	/** Returns the Camera Boom component **/
 	USpringArmComponent* GetCameraBoom() const { return CameraBoom.Get(); }
+
+	URuneCombatComp* GetRuneCombatComp() const { return RuneCombatComp.Get(); }
 
 };
 

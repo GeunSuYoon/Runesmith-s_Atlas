@@ -6,6 +6,7 @@
 #include "GAS/RAGameplayTags.h"
 #include "GameFramework/Pawn.h"
 #include "Kismet/GameplayStatics.h"
+#include "Level/CrackedWallAct.h"
 #include "Level/DungeonMarkAct.h"
 #include "Level/DungeonModuleAct.h"
 #include "Misc/Crc.h"
@@ -608,6 +609,10 @@ void UDungeonSubsys::SpawnLayoutModules(UWorld* World, const UDungeonDefinitionD
 				const FRotator Rotation = Origin.Rotator() + FRotator(0.f, Dir == EDungeonDir::North ? 0.f : 90.f, 0.f);
 				if (AActor* Wall = World->SpawnActor<AActor>(CrackedWallClass, Location, Rotation, SpawnParams))
 				{
+					if (ACrackedWallAct* CrackedWall = Cast<ACrackedWallAct>(Wall))
+					{
+						CrackedWall->InitializeEdge(Cell.Coord, Dir);
+					}
 					OutActors.Add(Wall);
 				}
 			}

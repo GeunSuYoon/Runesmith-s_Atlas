@@ -15,6 +15,7 @@ struct FWeaponComboStep;
  * 2. 재생 중 공격 입력(Event.Input.Attack)이 오면 다음 타를 예약한다.
  * 3. 몽타주의 UComboHitAN(Event.Combo.Hit) 시점에 현재 타의 범위로 판정하고 피해 GE를 적용한다.
  *    적중한 대상마다 룬 훅 이벤트(BasicHit 또는 ComboFinisherHit)를 자신에게 보낸다.
+ *    훅 Payload: Instigator = 자신, Target = 맞은 액터, EventMagnitude = 그 타의 피해 배율(룬 추가 피해 계산용)
  * 방향 고정 (모든 공격 공통): 활성화되는 순간 소유자에게 State.AimLocked를 붙여 클릭한 방향으로 고정한다.
  *    다음 타 예약 입력의 EventMagnitude(클릭 순간의 조준 Yaw)를 기억했다가 다음 타가 시작될 때 그 방향으로 돌린다.
  *    어빌리티가 끝나면(완료·취소) 뗀다.
@@ -40,6 +41,13 @@ public:
 		const FGameplayAbilityActivationInfo ActivationInfo, bool bReplicateEndAbility, bool bWasCancelled) override;
 
 protected:
+	/**
+	 * 판정에 걸리는 오브젝트 타입. 맞은 액터 중 ASC가 있는 것만 피해·룬 훅 대상이 된다.
+	 * 기본값: Pawn(캐릭터), WorldDynamic(금 간 벽 등 부서지는 물체)
+	 */
+	UPROPERTY(EditDefaultsOnly, Category = "Hit")
+	TArray<TEnumAsByte<ECollisionChannel>> HitObjectTypes;
+
 	/** 판정 범위를 디버그 선으로 그린다 */
 	UPROPERTY(EditDefaultsOnly, Category = "Debug")
 	bool bDrawDebugHit = false;

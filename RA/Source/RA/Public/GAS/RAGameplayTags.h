@@ -36,6 +36,13 @@ namespace RATags
 	RA_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_Rune_RoomEnter);
 	RA_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_Rune_EnemyKill);
 
+	// 룬 식별 태그 (URuneDefinitionDA::RuneTag). 로직에서 특정 룬을 고르는 데 쓰지 않는다.
+	RA_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Rune);
+	RA_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Rune_Break);
+
+	// 효과 표지 (GE 스펙의 동적 에셋 태그). 받는 쪽이 자신의 이벤트로 후속 처리한다.
+	RA_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Effect_CrackedWall_Break);
+
 	// SetByCaller 수치 전달
 	RA_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(SetByCaller_Damage);
 	RA_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(SetByCaller_Magnitude);
