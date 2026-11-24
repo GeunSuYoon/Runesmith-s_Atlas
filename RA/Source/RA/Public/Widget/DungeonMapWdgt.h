@@ -10,7 +10,8 @@ class UDungeonSubsys;
 class UTexture2D;
 
 /**
- * Tab 지도 화면 (README 2장·6.1). UDungeonSubsys의 지형과 지도 기록을 매 프레임 직접 그린다(NativePaint).
+ * Tab 지도 화면 (README 2장·6.1). UDungeonSubsys의 현재 층 지형과 그 층 기록을 매 프레임 직접 그린다(NativePaint).
+ * 제목 줄에 층 이름·층 번호와 이 층/전체 층 기록 수를 보인다. 아래층 계단 칸(Exit)은 보라색 칸이다.
  * - 왼쪽: 방문한 칸, 방문 칸에서 이어진 통로(가 보지 않은 쪽은 짧은 출구 표시), 방문 칸에 붙은 금 간 벽,
  *         조사한 표식(기호·이름), 현재 칸 강조와 플레이어 위치 점. 북(+X)이 위, 동(+Y)이 오른쪽이다.
  * - 오른쪽: 탐사 배낭·안전 주머니 자리(M2-5). 지금은 빈 패널과 안내 문구만 그린다.
@@ -24,6 +25,17 @@ class RA_API UDungeonMapWdgt : public UUserWidget
 
 public:
 	UDungeonMapWdgt(const FObjectInitializer& ObjectInitializer);
+
+	/**
+	 * 보고 있는 층을 Delta만큼 옮긴다 (+1 = 아래층). 처음 열면 현재 층을 본다.
+	 * ARAPC가 지도가 떠 있을 때 층 넘기기 입력(IA_MapFloor: 마우스 휠, ↑/↓)으로 부른다.
+	 */
+	UFUNCTION(BlueprintCallable, Category = "Map")
+	void ShiftViewedFloor(int32 Delta);
+
+	/** 지금 보고 있는 층 (0 = 1층) */
+	UFUNCTION(BlueprintPure, Category = "Map")
+	int32 GetViewedFloor() const;
 
 protected:
 	virtual void NativeConstruct() override;
@@ -118,6 +130,18 @@ protected:
 	UPROPERTY(EditAnywhere, Category = "Map|Text")
 	FText BackpackPlaceholderText;
 
+	/** 이번 출정에서 아직 가 보지 않은 층을 볼 때 문구 */
+	UPROPERTY(EditAnywhere, Category = "Map|Text")
+	FText UnvisitedFloorText;
+
+	/** 층 넘기기 안내 (제목 아래 오른쪽) */
+	UPROPERTY(EditAnywhere, Category = "Map|Text")
+	FText FloorBrowseHintText;
+
+	/** 지금 있는 층을 보고 있을 때 층 이름 뒤에 붙는 표시 */
+	UPROPERTY(EditAnywhere, Category = "Map|Text")
+	FText CurrentFloorMarkText;
+
 	/** 던전이 없을 때 문구 */
 	UPROPERTY(EditAnywhere, Category = "Map|Text")
 	FText NoDungeonText;
@@ -125,6 +149,9 @@ protected:
 private:
 	/** 표식 행의 MapIcon 브러시. 처음 그릴 때 불러 두고 다시 쓴다. 아이콘이 없으면 nullptr */
 	const FSlateBrush* GetMarkIconBrush(const UDungeonSubsys& DungeonSubsys, FName MarkRowName) const;
+
+	/** INDEX_NONE이면 현재 층을 따라간다 */
+	int32 ViewedFloor = INDEX_NONE;
 
 	/** 단색 사각형용 */
 	FSlateBrush WhiteBrush;

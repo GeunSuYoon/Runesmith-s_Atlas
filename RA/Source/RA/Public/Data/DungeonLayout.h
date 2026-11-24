@@ -16,7 +16,9 @@ enum class EDungeonCellRole : uint8
 	/** 채굴실 같은 방 칸 */
 	Chamber,
 	/** 필수 표식(경계석 등)이 놓이는 칸. 입구에서 일반 통로로 항상 이어진다. */
-	Required
+	Required,
+	/** 아래층 계단 칸. 마지막 층이 아니면 층마다 하나, 입구에서 먼 곳에 놓인다. */
+	Exit
 };
 
 /** 이웃 칸과의 경계 종류 */
@@ -114,19 +116,24 @@ struct RA_API FDungeonPlacement
 	TSoftClassPtr<AActor> ActorClass;
 };
 
-/**
- * 이번 출정의 지도 기록. 지도 판매가(README 7.3)와 지도 화면이 읽는다.
- * 칸과 표식은 서로 다른 것만 한 번씩 들어간다. (왕복해도 한 번만 계산)
- * 판매가 = VisitedCells.Num() × 던전 정의 GoldPerVisitedCell + SurveyedMarks.Num() × GoldPerSurveyedMark (+ 의뢰 완료금, M1-4)
- */
+/** 두 칸 사이 경계 하나 (Coord 칸의 Dir 쪽 변) */
 USTRUCT(BlueprintType)
-struct RA_API FDungeonMapRecord
+struct RA_API FDungeonEdgeKey
 {
 	GENERATED_BODY()
 
-	/** 이 기록을 만든 지형의 MapSeed. 지도를 보관해 재출정할 때 이 값을 넘긴다. */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Dungeon")
-	int32 MapSeed = 0;
+	FIntPoint Coord = FIntPoint::ZeroValue;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Dungeon")
+	EDungeonDir Dir = EDungeonDir::North;
+};
+
+/** 한 층의 지도 기록. 칸과 표식은 서로 다른 것만 한 번씩 들어간다. (왕복해도 한 번만 계산) */
+USTRUCT(BlueprintType)
+struct RA_API FDungeonFloorRecord
+{
+	GENERATED_BODY()
 
 	/** 들른 서로 다른 칸 (처음 들른 순서) */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Dungeon")
@@ -136,8 +143,33 @@ struct RA_API FDungeonMapRecord
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Dungeon")
 	TArray<FIntPoint> SurveyedMarks;
 
+	/** 이번 출정에서 부순 금 간 벽. 층을 다시 지을 때 통로로 되살린다. */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Dungeon")
+	TArray<FDungeonEdgeKey> OpenedWalls;
+
 	bool IsVisited(const FIntPoint& Coord) const { return VisitedCells.Contains(Coord); }
 	bool IsSurveyed(const FIntPoint& Coord) const { return SurveyedMarks.Contains(Coord); }
+};
+
+/**
+ * 이번 출정의 지도 기록 (층별). 지도 판매가(README 7.3)와 지도 화면이 읽는다.
+ * 판매가 = GetTotalVisitedCells() × 던전 정의 GoldPerVisitedCell + GetTotalSurveyedMarks() × GoldPerSurveyedMark (+ 의뢰 완료금, M1-4)
+ */
+USTRUCT(BlueprintType)
+struct RA_API FDungeonMapRecord
+{
+	GENERATED_BODY()
+
+	/** 이 기록을 만든 지형의 MapSeed. 지도를 보관해 재출정할 때 이 값을 넘긴다. 층마다 이 값에서 층 시드를 갈라 쓴다. */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Dungeon")
+	int32 MapSeed = 0;
+
+	/** 층별 기록 (인덱스 = 층 번호, 0 = 1층) */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Dungeon")
+	TArray<FDungeonFloorRecord> Floors;
+
+	int32 GetTotalVisitedCells() const;
+	int32 GetTotalSurveyedMarks() const;
 };
 
 /**
@@ -152,6 +184,10 @@ struct RA_API FDungeonLayout
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Dungeon")
 	int32 MapSeed = 0;
 
+	/** 층 번호 (0 = 1층) */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Dungeon")
+	int32 FloorIndex = 0;
+
 	/** 고른 격자 프리셋 행 이름 */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Dungeon")
 	FName PresetRowName;
@@ -164,6 +200,13 @@ struct RA_API FDungeonLayout
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Dungeon")
 	TArray<FIntPoint> RequiredCoords;
+
+	/** 아래층 계단 칸이 있는지 (마지막 층이면 false) */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Dungeon")
+	bool bHasExit = false;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Dungeon")
+	FIntPoint ExitCoord = FIntPoint::ZeroValue;
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Dungeon")
 	TArray<FDungeonCell> Cells;

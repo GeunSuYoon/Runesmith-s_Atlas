@@ -21,6 +21,7 @@ struct FInputActionValue;
  *   (폰 높이의 수평면)을 향해 폰을 돌린다. 회피 중에도 돈다.
  * - 조사: E. 폰과 겹친 액터 중 IInteractIntf를 구현하고 CanInteract가 true인 가장 가까운 것에 Interact를 부른다.
  * - 지도: Tab. MapWidgetClass 위젯(WBP_Dungeon_Map)을 화면에 띄우거나 내린다. 게임은 멈추지 않는다.
+ *   지도가 떠 있으면 MapFloorAction(휠 위/↑ = 위층, 휠 아래/↓ = 아래층)으로 볼 층을 넘긴다.
  * 입력 에셋과 조준 설정은 블루프린트 기본값에서 지정한다.
  */
 UCLASS(abstract)
@@ -70,6 +71,10 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "Input")
 	TObjectPtr<UInputAction> MapAction;
 
+	/** 지도가 떠 있을 때 볼 층 넘기기 (Axis1D: + = 위층, - = 아래층. 마우스 휠, ↑/↓) */
+	UPROPERTY(EditDefaultsOnly, Category = "Input")
+	TObjectPtr<UInputAction> MapFloorAction;
+
 	/** Tab으로 띄우는 지도 화면 위젯 (WBP_Dungeon_Map, 부모 UDungeonMapWdgt) */
 	UPROPERTY(EditDefaultsOnly, Category = "UI")
 	TSubclassOf<UUserWidget> MapWidgetClass;
@@ -84,6 +89,7 @@ private:
 	void OnAttack();
 	void OnInteract();
 	void OnToggleMap();
+	void OnMapFloor(const FInputActionValue& Value);
 
 	/** 커서가 가리키는 지면 지점으로 폰을 돌린다. */
 	void UpdateFaceCursor(float DeltaTime);

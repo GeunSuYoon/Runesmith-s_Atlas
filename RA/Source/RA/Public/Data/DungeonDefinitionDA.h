@@ -7,6 +7,7 @@
 #include "DungeonDefinitionDA.generated.h"
 
 class ADungeonModuleAct;
+class ADungeonStairsAct;
 class UTexture2D;
 
 /**
@@ -145,6 +146,33 @@ struct RA_API FDungeonModuleEntry
 	bool bIsRoom = false;
 };
 
+/** 층 하나. 던전 정의의 Floors에 위에서부터(1층 = 인덱스 0) 넣는다. */
+USTRUCT(BlueprintType)
+struct RA_API FDungeonFloorDef
+{
+	GENERATED_BODY()
+
+	/** 지도 화면에 보이는 층 이름 (예: 1층, 보스층) */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Floor")
+	FText DisplayName;
+
+	/** 이 층의 격자 프리셋 테이블 (행 구조 FDungeonGridPresetRow). 비우면 던전 정의의 GridPresetTable */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Floor", meta = (RequiredAssetDataTags = "RowStructure=/Script/RA.DungeonGridPresetRow"))
+	TObjectPtr<UDataTable> GridPresetTable;
+
+	/** 필수 표식(경계석 등)을 이 층에 놓는다 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Floor")
+	bool bPlaceRequiredMarks = false;
+
+	/** 선택 표식을 이 층에 놓는다 (개수는 프리셋의 OptionalMarkCount) */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Floor")
+	bool bPlaceOptionalMarks = true;
+
+	/** 보스층 표시. 보스 배치·의뢰 조건(M3-1)이 읽는다. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Floor")
+	bool bIsBossFloor = false;
+};
+
 /**
  * 던전 정의. 던전마다 에셋 하나를 만든다. (DA_Dungeon_OldMine ...) README 8.1
  * 생성 로직(UDungeonSubsys)은 공통이고, 던전별 차이는 이 데이터로만 둔다.
@@ -167,7 +195,27 @@ public:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Dungeon")
 	int32 MapSeed = 0;
 
-	/** 격자 프리셋 테이블 (행 구조 FDungeonGridPresetRow) */
+	/**
+	 * 층 구성 (위에서부터, 1층 = 인덱스 0). 비어 있으면 GridPresetTable 하나로 된 1개 층 던전이다.
+	 * 마지막 층이 아니면 층마다 아래층 계단 칸(Exit)이 생기고, 2층부터는 입구에 위층 계단이 놓인다.
+	 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Floors")
+	TArray<FDungeonFloorDef> Floors;
+
+	/** 계단 액터. 비우면 ADungeonStairsAct 기본 모습 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Floors")
+	TSoftClassPtr<ADungeonStairsAct> StairsClass;
+
+	/** 층 수 (Floors가 비면 1) */
+	int32 GetNumFloors() const { return FMath::Max(Floors.Num(), 1); }
+
+	/** 층 정의. Floors가 비었거나 범위 밖이면 nullptr */
+	const FDungeonFloorDef* GetFloor(int32 FloorIndex) const { return Floors.IsValidIndex(FloorIndex) ? &Floors[FloorIndex] : nullptr; }
+
+	/** 그 층이 쓰는 격자 프리셋 테이블 */
+	UDataTable* GetGridPresetTable(int32 FloorIndex) const;
+
+	/** 기본 격자 프리셋 테이블 (행 구조 FDungeonGridPresetRow). 층 정의가 따로 지정하지 않은 층이 쓴다. */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Grid", meta = (RequiredAssetDataTags = "RowStructure=/Script/RA.DungeonGridPresetRow"))
 	TObjectPtr<UDataTable> GridPresetTable;
 

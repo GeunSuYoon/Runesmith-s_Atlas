@@ -36,6 +36,7 @@ ADungeonModuleAct::ADungeonModuleAct()
 	FloorColors.Add(EDungeonCellRole::Corridor, FLinearColor(0.35f, 0.32f, 0.3f));
 	FloorColors.Add(EDungeonCellRole::Chamber, FLinearColor(0.45f, 0.38f, 0.25f));
 	FloorColors.Add(EDungeonCellRole::Required, FLinearColor(0.2f, 0.3f, 0.6f));
+	FloorColors.Add(EDungeonCellRole::Exit, FLinearColor(0.35f, 0.2f, 0.45f));
 }
 
 void ADungeonModuleAct::BuildModule(const FDungeonCell& InCell, float InCellSize, bool bFillCrackedWalls)

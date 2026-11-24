@@ -13,6 +13,8 @@ struct FDungeonMarkRow;
 DECLARE_LOG_CATEGORY_EXTERN(LogDungeon, Log, All);
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE(FDungeonBuiltSignature);
+/** 층을 (다시) 지었을 때. 출정 시작(1층)과 계단 이동 모두 */
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FDungeonFloorChangedSignature, int32, FloorIndex);
 /** 플레이어가 다른 칸으로 들어갔을 때. bFirstVisit은 이번 출정에서 처음 들른 칸인지 */
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FDungeonCellEnteredSignature, FIntPoint, Coord, bool, bFirstVisit);
 /** 두 칸 사이 경계가 바뀌었을 때 (금 간 벽 파괴 등) */
@@ -22,7 +24,8 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FDungeonMarkSurveyedSignature, FInt
 
 /**
  * 현재 월드의 격자 던전을 만들고 추적한다.
- * - 지형(칸 역할·통로·금 간 벽·모듈·표식)은 MapSeed만으로, 적·발견물 배치는 RunSeed만으로 정한다.
+ * - 던전은 층(UDungeonDefinitionDA::Floors)으로 나뉜다. 한 번에 현재 층 하나만 월드에 지어 두고, 계단(ADungeonStairsAct)으로 옮겨 가면 그 층을 다시 짓는다.
+ * - 지형(칸 역할·통로·금 간 벽·모듈·표식·계단 칸)은 MapSeed에서 가른 층 시드만으로, 적·발견물 배치는 RunSeed에서 가른 층 시드만으로 정한다.
  * - 플레이어 폰이 있는 칸을 매 틱 확인해 칸 진입 이벤트와 룬 훅(Event.Rune.RoomEnter)을 보낸다.
  * - 이번 출정의 지도 기록(FDungeonMapRecord: 방문 칸, 조사한 표식)을 가진다. 지도 화면과 귀환·판매(M1-4)가 읽는다.
  */
@@ -34,10 +37,13 @@ class RA_API UDungeonSubsys : public UTickableWorldSubsystem
 public:
 	// ---- 생성 (순수 함수. 같은 입력이면 항상 같은 결과) ----
 
-	/** MapSeed로 지형을 만든다. 실패하면 false (프리셋 테이블이 비었을 때 등) */
-	static bool GenerateLayout(const UDungeonDefinitionDA& Definition, int32 MapSeed, FDungeonLayout& OutLayout);
+	/** MapSeed로 FloorIndex 층의 지형을 만든다. 실패하면 false (프리셋 테이블이 비었을 때 등) */
+	static bool GenerateLayout(const UDungeonDefinitionDA& Definition, int32 MapSeed, int32 FloorIndex, FDungeonLayout& OutLayout);
 
-	/** RunSeed로 적·발견물 배치를 만든다. 지형은 바꾸지 않는다. */
+	/** 층 시드. 1층(0)은 Seed 그대로, 그 아래 층은 Seed와 층 번호로 가른 값 */
+	static int32 GetFloorSeed(int32 Seed, int32 FloorIndex);
+
+	/** RunSeed로 그 지형(층)의 적·발견물 배치를 만든다. 층 시드는 안에서 가른다. 지형은 바꾸지 않는다. */
 	static void GeneratePlacements(const UDungeonDefinitionDA& Definition, const FDungeonLayout& Layout, int32 RunSeed, TArray<FDungeonPlacement>& OutPlacements);
 
 	/** 0이면 새 무작위 시드(0이 아닌 값)를 돌려준다. */
@@ -70,9 +76,20 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Dungeon")
 	void ClearDungeon();
 
-	/** 첫 번째 로컬 플레이어 폰을 입구 칸 중심으로 옮긴다. */
+	/** 첫 번째 로컬 플레이어 폰을 현재 층 입구 칸 중심으로 옮긴다. */
 	UFUNCTION(BlueprintCallable, Category = "Dungeon")
 	bool MovePlayerToEntrance();
+
+	/** 첫 번째 로컬 플레이어 폰을 현재 층의 그 칸 중심으로 옮긴다. */
+	UFUNCTION(BlueprintCallable, Category = "Dungeon")
+	bool MovePlayerToCell(FIntPoint Coord);
+
+	/**
+	 * 다른 층으로 옮긴다. 다음 틱에 현재 층을 지우고 새 층을 지은 뒤, 내려가면 그 층 입구에, 올라가면 그 층 아래층 계단 칸에 플레이어를 둔다.
+	 * 계단 액터가 E 입력으로 부른다. 범위 밖이면 false
+	 */
+	UFUNCTION(BlueprintCallable, Category = "Dungeon")
+	bool RequestFloorChange(int32 NewFloorIndex);
 
 	/**
 	 * 두 칸 사이 경계를 바꾸고 OnEdgeChanged를 보낸다. 금 간 벽 파괴(M1-3)가 Passage로 바꿀 때 쓴다.
@@ -105,6 +122,13 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Dungeon")
 	int32 GetRunSeed() const { return RunSeed; }
 
+	/** 현재 층 (0 = 1층) */
+	UFUNCTION(BlueprintPure, Category = "Dungeon")
+	int32 GetCurrentFloor() const { return CurrentFloor; }
+
+	UFUNCTION(BlueprintPure, Category = "Dungeon")
+	int32 GetNumFloors() const;
+
 	/** 격자 밖이면 false */
 	UFUNCTION(BlueprintPure, Category = "Dungeon")
 	bool GetCell(FIntPoint Coord, FDungeonCell& OutCell) const;
@@ -121,16 +145,27 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Dungeon")
 	bool GetPlayerCell(FIntPoint& OutCoord) const;
 
-	/** 이번 출정에서 들른 서로 다른 칸 (처음 들른 순서) */
+	/** 현재 층에서 이번 출정에 들른 서로 다른 칸 (처음 들른 순서) */
 	UFUNCTION(BlueprintPure, Category = "Dungeon")
-	const TArray<FIntPoint>& GetVisitedCells() const { return MapRecord.VisitedCells; }
+	const TArray<FIntPoint>& GetVisitedCells() const { return GetCurrentFloorRecord().VisitedCells; }
 
-	/** 이번 출정의 지도 기록 (방문 칸·조사한 표식). 판매가 계산(M1-4)은 이 값만 읽으면 된다. */
+	/** 이번 출정의 지도 기록 (층별 방문 칸·조사한 표식). 판매가 계산(M1-4)은 이 값만 읽으면 된다. */
 	UFUNCTION(BlueprintPure, Category = "Dungeon")
 	const FDungeonMapRecord& GetMapRecord() const { return MapRecord; }
 
+	/** 현재 층의 기록 */
 	UFUNCTION(BlueprintPure, Category = "Dungeon")
-	bool IsMarkSurveyed(FIntPoint Coord) const { return MapRecord.IsSurveyed(Coord); }
+	const FDungeonFloorRecord& GetCurrentFloorRecord() const;
+
+	/** 이번 출정에서 지은 적이 있는 층의 지형 (부순 금 간 벽 반영). 아직 안 간 층이면 nullptr. 지도 화면의 층 넘겨 보기용 */
+	const FDungeonLayout* FindFloorLayout(int32 FloorIndex) const;
+
+	/** 그 층의 기록. 범위 밖이면 nullptr */
+	const FDungeonFloorRecord* FindFloorRecord(int32 FloorIndex) const;
+
+	/** 현재 층의 그 칸 표식을 조사했는지 */
+	UFUNCTION(BlueprintPure, Category = "Dungeon")
+	bool IsMarkSurveyed(FIntPoint Coord) const { return GetCurrentFloorRecord().IsSurveyed(Coord); }
 
 	/**
 	 * 월드 위치를 격자 좌표(실수)로 바꾼다. 칸 중심이 정수 좌표다. (X = 북, Y = 동)
@@ -147,6 +182,9 @@ public:
 
 	UPROPERTY(BlueprintAssignable, Category = "Dungeon")
 	FDungeonBuiltSignature OnDungeonBuilt;
+
+	UPROPERTY(BlueprintAssignable, Category = "Dungeon")
+	FDungeonFloorChangedSignature OnFloorChanged;
 
 	UPROPERTY(BlueprintAssignable, Category = "Dungeon")
 	FDungeonCellEnteredSignature OnCellEntered;
@@ -166,6 +204,10 @@ protected:
 	virtual bool DoesSupportWorldType(const EWorldType::Type WorldType) const override;
 
 private:
+	/** 현재 층 액터를 지우고 FloorIndex 층을 짓는다. 기록은 지우지 않는다. */
+	bool BuildFloor(int32 FloorIndex);
+	void DestroySpawnedActors();
+	FDungeonFloorRecord* GetCurrentFloorRecordMutable();
 	void SpawnModules();
 	AActor* SpawnPlacement(const FDungeonPlacement& Placement);
 	void HandleCellEntered(const FIntPoint& Coord);
@@ -184,6 +226,13 @@ private:
 	TArray<TObjectPtr<AActor>> SpawnedActors;
 
 	FDungeonMapRecord MapRecord;
+
+	/** 층별 지형 사본 (이번 출정에서 지은 층만 유효). 현재 층은 Layout과 같게 유지한다. */
+	TArray<FDungeonLayout> FloorLayouts;
+
+	int32 CurrentFloor = 0;
+	int32 BaseMapSeed = 0;
+	int32 PendingFloor = INDEX_NONE;
 	FIntPoint PlayerCell = FIntPoint(INDEX_NONE, INDEX_NONE);
 	bool bHasPlayerCell = false;
 };
