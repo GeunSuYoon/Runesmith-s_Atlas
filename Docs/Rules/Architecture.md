@@ -25,4 +25,36 @@
 
 ## 클래스 구조
 
-(M0-6 이후 구현에 맞춰 작성한다.)
+### 상속 구조
+
+```
+ACharacter
+└ ACombatChar (abstract, IAbilitySystemInterface)   Character/CombatChar
+  ├ ARACharacter (abstract, 템플릿 플레이어)          RACharacter  ※ M0-4에서 APlayerChar로 교체 예정
+  └ AEnemyChar (예정, M2-4)
+
+UAttributeSet
+└ UStatAttrSet                                       GAS/StatAttrSet
+```
+
+### 클래스별 역할
+
+| 클래스 | 위치 | 역할 |
+| :--- | :--- | :--- |
+| `ACombatChar` | `Public/Character/CombatChar.h` | ASC(`UAbilitySystemComponent`)와 `UStatAttrSet`을 소유한다. `BeginPlay`에서 ASC 초기화 → `InitStatsTable`로 능력치 초기화 → `StartupAbilities` 부여 → `StartupEffects` 적용 순서로 진행한다. 체력이 0이 되면 `State.Dead` 태그를 붙이고 `HandleDeath()`를 한 번 호출한다. `MoveSpeed` 변경은 `MaxWalkSpeed`에 반영한다. |
+| `UStatAttrSet` | `Public/GAS/StatAttrSet.h` | `Health`, `MaxHealth`, `Shield`, `AttackPower`, `DamageReduction`, `MoveSpeed`와 메타 속성 `Damage`. `Damage`에 들어온 피해를 방어막 → 체력 순서로 깎는다. 피해량 계산(감소율 적용 등)은 EC에서 하고, 이 클래스는 적용만 한다. |
+| `RATags` | `Public/GAS/RAGameplayTags.h` | 네이티브 GameplayTag 모음. 새 태그는 이 파일과 `.cpp`에만 추가한다. |
+
+### GameplayTag
+
+| 분류 | 태그 |
+| :--- | :--- |
+| 상태 | `State.Dead`, `State.Dodging` |
+| 상태이상 | `Status.Burn`, `Status.Stun`, `Status.Slow` |
+| 어빌리티 | `Ability.Combo`, `Ability.Dodge` |
+| 룬 최초 발동 훅 | `Event.Rune.BasicHit`, `Event.Rune.ComboFinisherHit`, `Event.Rune.RoomEnter`, `Event.Rune.EnemyKill` |
+| SetByCaller | `SetByCaller.Damage`, `SetByCaller.Magnitude` |
+
+### 능력치 초기화 테이블
+
+`ACombatChar::InitStatsTable`에는 행 구조가 `AttributeMetaData`인 DataTable을 넣는다. 행 이름은 `StatAttrSet.<속성 이름>`이고, `BaseValue` 열에 초깃값을 적는다. (예: `StatAttrSet.MaxHealth`, `StatAttrSet.Health`) 테이블이 없거나 `MoveSpeed` 행이 없으면 이동 속도는 이동 컴포넌트 기본값을 쓴다.

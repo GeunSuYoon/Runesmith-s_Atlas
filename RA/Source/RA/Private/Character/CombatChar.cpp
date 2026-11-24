@@ -1,0 +1,96 @@
+#include "Character/CombatChar.h"
+
+#include "AbilitySystemComponent.h"
+#include "Abilities/GameplayAbility.h"
+#include "GameplayEffect.h"
+#include "GameFramework/CharacterMovementComponent.h"
+#include "GAS/RAGameplayTags.h"
+#include "GAS/StatAttrSet.h"
+
+ACombatChar::ACombatChar()
+{
+	AbilitySystemComp = CreateDefaultSubobject<UAbilitySystemComponent>(TEXT("AbilitySystemComp"));
+
+	// 기본 서브오브젝트로 만든 AttributeSet은 같은 액터의 ASC에 자동 등록된다.
+	StatAttrSet = CreateDefaultSubobject<UStatAttrSet>(TEXT("StatAttrSet"));
+}
+
+UAbilitySystemComponent* ACombatChar::GetAbilitySystemComponent() const
+{
+	return AbilitySystemComp;
+}
+
+bool ACombatChar::IsDead() const
+{
+	return AbilitySystemComp && AbilitySystemComp->HasMatchingGameplayTag(RATags::State_Dead);
+}
+
+void ACombatChar::BeginPlay()
+{
+	Super::BeginPlay();
+
+	InitializeAbilitySystem();
+}
+
+void ACombatChar::InitializeAbilitySystem()
+{
+	check(AbilitySystemComp);
+
+	AbilitySystemComp->InitAbilityActorInfo(this, this);
+
+	if (InitStatsTable)
+	{
+		AbilitySystemComp->InitStats(UStatAttrSet::StaticClass(), InitStatsTable);
+	}
+
+	for (const TSubclassOf<UGameplayAbility>& AbilityClass : StartupAbilities)
+	{
+		if (AbilityClass)
+		{
+			AbilitySystemComp->GiveAbility(FGameplayAbilitySpec(AbilityClass));
+		}
+	}
+
+	FGameplayEffectContextHandle Context = AbilitySystemComp->MakeEffectContext();
+	Context.AddSourceObject(this);
+	for (const TSubclassOf<UGameplayEffect>& EffectClass : StartupEffects)
+	{
+		if (EffectClass)
+		{
+			const FGameplayEffectSpecHandle Spec = AbilitySystemComp->MakeOutgoingSpec(EffectClass, 1.f, Context);
+			if (Spec.IsValid())
+			{
+				AbilitySystemComp->ApplyGameplayEffectSpecToSelf(*Spec.Data.Get());
+			}
+		}
+	}
+
+	AbilitySystemComp->GetGameplayAttributeValueChangeDelegate(UStatAttrSet::GetHealthAttribute())
+		.AddUObject(this, &ACombatChar::OnHealthChanged);
+	AbilitySystemComp->GetGameplayAttributeValueChangeDelegate(UStatAttrSet::GetMoveSpeedAttribute())
+		.AddUObject(this, &ACombatChar::OnMoveSpeedChanged);
+
+	// 초기 이동 속도를 이동 컴포넌트에 반영한다. 테이블에 값이 없으면(0) 컴포넌트 기본값을 유지한다.
+	if (StatAttrSet->GetMoveSpeed() > 0.f)
+	{
+		GetCharacterMovement()->MaxWalkSpeed = StatAttrSet->GetMoveSpeed();
+	}
+}
+
+void ACombatChar::OnHealthChanged(const FOnAttributeChangeData& Data)
+{
+	if (Data.NewValue <= 0.f && !IsDead())
+	{
+		AbilitySystemComp->AddLooseGameplayTag(RATags::State_Dead);
+		HandleDeath();
+	}
+}
+
+void ACombatChar::OnMoveSpeedChanged(const FOnAttributeChangeData& Data)
+{
+	GetCharacterMovement()->MaxWalkSpeed = Data.NewValue;
+}
+
+void ACombatChar::HandleDeath()
+{
+}
