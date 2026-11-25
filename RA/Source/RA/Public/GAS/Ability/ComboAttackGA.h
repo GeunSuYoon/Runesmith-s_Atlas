@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "Abilities/GameplayAbility.h"
+#include "Animation/AnimEnums.h"
 #include "ComboAttackGA.generated.h"
 
 class UWeaponDefinitionDA;
@@ -76,6 +77,12 @@ private:
 
 	void LockAim();
 	void UnlockAim();
+
+	/** 무기의 bApplyRootMotion이 false면 콤보 동안 루트 모션을 무시하고, 끝나면 이전 모드로 되돌린다. */
+	void SuppressRootMotion();
+	void RestoreRootMotion();
+	bool bRootMotionSuppressed = false;
+	TEnumAsByte<ERootMotionMode::Type> PreviousRootMotionMode = ERootMotionMode::RootMotionFromMontagesOnly;
 
 	/** 지금 섹션(Step)에 맞는 몽타주 재생 속도를 정한다. 피니시면 FinisherAttackSpeed, 아니면 1 */
 	void ApplyStepPlayRate(const FWeaponComboStep& Step);

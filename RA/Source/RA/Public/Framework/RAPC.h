@@ -42,6 +42,26 @@ public:
 
 	virtual void PlayerTick(float DeltaTime) override;
 
+	// ---- 테스트용 콘솔 명령 (Shipping 빌드에서는 아무 일도 하지 않는다) ----
+	// 룬 이름은 룬 정의 에셋 이름(DA_Rune_Fire) 또는 마지막 '_' 뒤 이름(Fire)으로 찾는다(대소문자 무시, 에셋 타입 Rune).
+	// 결과는 화면 메시지와 LogRA에 남긴다.
+
+	/** 장착 룬(BaseRunes)을 공백으로 구분한 이름들로 바꾼다. 예: RuneSet Fire Fire Fire */
+	UFUNCTION(Exec)
+	void RuneSet(const FString& RuneNames);
+
+	/** 임시 룬(RunTempRunes)을 하나 더한다. 예: RuneAddTemp Gust */
+	UFUNCTION(Exec)
+	void RuneAddTemp(const FString& RuneName);
+
+	/** 장착 룬과 임시 룬을 모두 비운다. */
+	UFUNCTION(Exec)
+	void RuneClear();
+
+	/** 장착 룬·임시 룬과 룬별 중첩 수를 보여 준다. */
+	UFUNCTION(Exec)
+	void RuneList();
+
 protected:
 	virtual void BeginPlay() override;
 	virtual void SetupInputComponent() override;

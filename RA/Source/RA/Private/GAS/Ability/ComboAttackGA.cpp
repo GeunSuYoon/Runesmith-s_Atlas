@@ -89,6 +89,10 @@ void UComboAttackGA::ActivateAbility(const FGameplayAbilitySpecHandle Handle, co
 	{
 		ApplyStepPlayRate(Weapon->Steps[CurrentStepIndex]);
 		LockAim();
+		if (!Weapon->bApplyRootMotion)
+		{
+			SuppressRootMotion();
+		}
 	}
 }
 
@@ -96,8 +100,34 @@ void UComboAttackGA::EndAbility(const FGameplayAbilitySpecHandle Handle, const F
 	const FGameplayAbilityActivationInfo ActivationInfo, bool bReplicateEndAbility, bool bWasCancelled)
 {
 	UnlockAim();
+	RestoreRootMotion();
 
 	Super::EndAbility(Handle, ActorInfo, ActivationInfo, bReplicateEndAbility, bWasCancelled);
+}
+
+void UComboAttackGA::SuppressRootMotion()
+{
+	UAnimInstance* AnimInstance = CurrentActorInfo ? CurrentActorInfo->GetAnimInstance() : nullptr;
+	if (!AnimInstance || bRootMotionSuppressed)
+	{
+		return;
+	}
+	PreviousRootMotionMode = AnimInstance->RootMotionMode;
+	AnimInstance->SetRootMotionMode(ERootMotionMode::IgnoreRootMotion);
+	bRootMotionSuppressed = true;
+}
+
+void UComboAttackGA::RestoreRootMotion()
+{
+	if (!bRootMotionSuppressed)
+	{
+		return;
+	}
+	if (UAnimInstance* AnimInstance = CurrentActorInfo ? CurrentActorInfo->GetAnimInstance() : nullptr)
+	{
+		AnimInstance->SetRootMotionMode(PreviousRootMotionMode);
+	}
+	bRootMotionSuppressed = false;
 }
 
 void UComboAttackGA::LockAim()
