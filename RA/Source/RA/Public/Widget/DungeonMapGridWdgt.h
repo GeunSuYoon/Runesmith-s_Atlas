@@ -18,7 +18,7 @@ class UTexture2D;
  * - 조사한 표식의 기호(FDungeonMarkRow::MapIcon, 없으면 사각 기호)와 이름
  * - 지금 있는 층을 볼 때만: 현재 칸 강조 테두리, 플레이어 위치 점
  * - 북(+X)이 위, 동(+Y)이 오른쪽. 격자는 이 위젯 크기(GridPadding 뺀 영역)에 맞춰 가운데 둔다.
- * 던전이 없거나 그 층 기록·지형이 없으면 아무것도 그리지 않는다(안내 문구는 UDungeonMapWdgt::NoticeText).
+ * 던전이 없거나 그 층 기록·지형이 없으면 아무것도 그리지 않는다(안내 문구는 UDungeonMapWdgt::NoDungeonNotice·UnvisitedFloorNotice).
  *
  * 위젯은 상태를 갖지 않는다(볼 층과 표식 아이콘 브러시 캐시만). 색·크기는 WBP_Dungeon_MapGrid 클래스 기본값에서 바꾼다.
  */

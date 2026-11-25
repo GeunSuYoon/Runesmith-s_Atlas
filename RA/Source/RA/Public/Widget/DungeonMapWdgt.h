@@ -7,23 +7,23 @@
 
 class UBackpackWdgt;
 class UDungeonMapGridWdgt;
+class UDungeonMapInfoWdgt;
 class UDungeonSubsys;
-class UTextBlock;
 
 /**
  * Tab 지도 화면 (README 2장·6.1). WBP_Dungeon_Map이 이 클래스를 부모로 위젯 트리를 미리 만들어 둔다.
  * - 지형: MapGrid(UDungeonMapGridWdgt)가 NativePaint로 매 프레임 그린다.
- * - 바깥 정보: 제목·요약·지도 값어치·층 넘기기 안내·알림 문구는 UMG 텍스트(BindWidget)이고,
- *   값이 바뀔 때만 RefreshInfo로 고친다. 매 프레임 갱신하지 않는다.
+ * - 지도 정보: MapInfo(UDungeonMapInfoWdgt) 패널. 라벨은 WBP에 미리 적혀 있고 값만 MapInfo->Refresh가 바꾼다.
+ * - 층 넘기기 안내·알림: 문구는 WBP에 미리 적은 위젯이고, C++는 보이기/숨기기만 한다.
  * - 오른쪽: 탐사 배낭(Backpack, UBackpackWdgt). 내용은 M2-5.
  *
- * 갱신 시점 (떠 있는 동안만 구독, NativeConstruct에서 구독하고 NativeDestruct에서 해제)
+ * 갱신 시점 (떠 있는 동안만 구독, NativeConstruct에서 구독하고 NativeDestruct에서 해제). 매 프레임 갱신하지 않는다.
  * - NativeConstruct: ViewedFloor = INDEX_NONE(현재 층) → MapGrid->SetViewedFloor → RefreshInfo
  * - UDungeonSubsys::OnDungeonBuilt·OnFloorChanged: 현재 층을 따라가게 되돌리고 RefreshInfo
  * - UDungeonSubsys::OnCellEntered·OnMarkSurveyed·OnEdgeChanged: RefreshInfo
  * - ShiftViewedFloor(ARAPC의 IA_MapFloor): 볼 층을 바꾸고 MapGrid->SetViewedFloor → RefreshInfo
  *
- * 클릭을 막지 않는다(NativeConstruct에서 HitTestInvisible). 문구는 이 클래스 기본값(WBP)에서, 글꼴·배치는 WBP 위젯 트리에서 바꾼다.
+ * 클릭을 막지 않는다(NativeConstruct에서 HitTestInvisible). 문구·글꼴·배치는 모두 WBP 위젯 트리에서 바꾼다.
  */
 UCLASS(Abstract)
 class RA_API UDungeonMapWdgt : public UUserWidget
@@ -44,14 +44,11 @@ public:
 	int32 GetViewedFloor() const;
 
 	/**
-	 * 바깥 정보를 지금 상태로 다시 채운다. 위의 이벤트에서만 부른다.
-	 * - 던전 없음: NoticeText = NoDungeonText(보임), 제목·요약·값어치·안내는 빈 문구
-	 * - TitleText = TitleFormat {Dungeon} {Floor} {FloorNumber} {NumFloors} {CurrentMark} {MapSeed}
-	 *   ({Floor}는 FDungeonFloorDef::DisplayName, 비면 FloorFallbackFormat {FloorNumber}. {CurrentMark}는 지금 있는 층이면 CurrentFloorMarkText)
-	 * - FloorHintText: 층이 2개 이상이면 FloorBrowseHintText(보임), 아니면 Collapsed
-	 * - 보는 층의 지형·기록이 없으면(안 가 본 층) NoticeText = UnvisitedFloorText(보임), 요약은 빈 문구. 있으면 NoticeText Collapsed
-	 * - SummaryText = SummaryFormat {FloorCells} {FloorMarks} {FloorMarkTotal} {TotalCells} {TotalMarks}
-	 * - ValueText = ValueFormat {Total} {CellGold} {MarkGold} (UExpeditionSubsys::EvaluateMap(정의, 기록, 0). 의뢰 완료금은 귀환 때 정해지므로 0)
+	 * 바깥 정보를 지금 상태로 맞춘다. 위의 이벤트에서만 부른다.
+	 * - MapInfo->Refresh(GetViewedFloor()) (던전이 없으면 MapInfo가 스스로 숨는다)
+	 * - FloorHintText: 던전이 있고 층이 2개 이상이면 보임, 아니면 Collapsed
+	 * - NoDungeonNotice: 던전이 없으면 보임
+	 * - UnvisitedFloorNotice: 던전이 있고 보는 층의 지형·기록이 없으면(안 가 본 층) 보임
 	 * 선택 위젯(BindWidgetOptional)이 없으면 그 항목은 건너뛴다.
 	 */
 	UFUNCTION(BlueprintCallable, Category = "Map")
@@ -67,59 +64,31 @@ protected:
 	UPROPERTY(meta = (BindWidget))
 	TObjectPtr<UDungeonMapGridWdgt> MapGrid;
 
-	/** 던전 이름·층·MapSeed */
+	/** 지도 정보 패널 (WBP_Dungeon_MapInfo). 라벨은 WBP, 값은 MapInfo->Refresh */
 	UPROPERTY(meta = (BindWidget))
-	TObjectPtr<UTextBlock> TitleText;
+	TObjectPtr<UDungeonMapInfoWdgt> MapInfo;
 
-	/** 이 층/전체 방문 칸·조사 표식 수 */
-	UPROPERTY(meta = (BindWidget))
-	TObjectPtr<UTextBlock> SummaryText;
-
-	/** 지도 값어치 */
-	UPROPERTY(meta = (BindWidget))
-	TObjectPtr<UTextBlock> ValueText;
-
-	/** 층 넘기기 안내. 층이 하나면 숨긴다 */
+	/** 층 넘기기 안내 (문구는 WBP). 층이 하나면 숨긴다 */
 	UPROPERTY(meta = (BindWidgetOptional))
-	TObjectPtr<UTextBlock> FloorHintText;
+	TObjectPtr<UWidget> FloorHintText;
 
-	/** 지형 자리 가운데의 알림(던전 없음·안 가 본 층). 평소에는 숨긴다 */
+	/** 지형 자리 가운데의 "기록할 지도가 없다" 알림 (문구는 WBP). 던전이 없을 때만 보인다 */
 	UPROPERTY(meta = (BindWidgetOptional))
-	TObjectPtr<UTextBlock> NoticeText;
+	TObjectPtr<UWidget> NoDungeonNotice;
+
+	/** 지형 자리 가운데의 "아직 내려가 보지 않은 층" 알림 (문구는 WBP). 안 가 본 층을 볼 때만 보인다 */
+	UPROPERTY(meta = (BindWidgetOptional))
+	TObjectPtr<UWidget> UnvisitedFloorNotice;
 
 	/** 탐사 배낭 (WBP_Backpack). 스스로 갱신한다 */
 	UPROPERTY(meta = (BindWidgetOptional))
 	TObjectPtr<UBackpackWdgt> Backpack;
 
-	// ---- 문구 (FText::Format 인자 이름은 RefreshInfo 주석대로) ----
-
-	UPROPERTY(EditDefaultsOnly, Category = "Map|Text")
-	FText TitleFormat = NSLOCTEXT("DungeonMap", "Title", "{Dungeon}  {Floor} ({FloorNumber}/{NumFloors}) {CurrentMark}   MapSeed {MapSeed}");
-
-	/** 층 이름이 없을 때 {FloorNumber} */
-	UPROPERTY(EditDefaultsOnly, Category = "Map|Text")
-	FText FloorFallbackFormat = NSLOCTEXT("DungeonMap", "FloorFallback", "{FloorNumber}층");
-
-	UPROPERTY(EditDefaultsOnly, Category = "Map|Text")
-	FText CurrentFloorMarkText = NSLOCTEXT("DungeonMap", "CurrentFloorMark", "· 현재 층");
-
-	UPROPERTY(EditDefaultsOnly, Category = "Map|Text")
-	FText SummaryFormat = NSLOCTEXT("DungeonMap", "Summary", "이 층: 방문한 칸 {FloorCells}  조사한 표식 {FloorMarks} / {FloorMarkTotal}     전체: 방문한 칸 {TotalCells}  조사한 표식 {TotalMarks}");
-
-	UPROPERTY(EditDefaultsOnly, Category = "Map|Text")
-	FText ValueFormat = NSLOCTEXT("DungeonMap", "Value", "지도 값어치 {Total}G (칸 {CellGold} + 표식 {MarkGold})");
-
-	UPROPERTY(EditDefaultsOnly, Category = "Map|Text")
-	FText FloorBrowseHintText = NSLOCTEXT("DungeonMap", "FloorBrowseHint", "↑ / ↓ · 마우스 휠: 층 넘겨 보기");
-
-	UPROPERTY(EditDefaultsOnly, Category = "Map|Text")
-	FText UnvisitedFloorText = NSLOCTEXT("DungeonMap", "UnvisitedFloor", "아직 내려가 보지 않은 층이다.");
-
-	UPROPERTY(EditDefaultsOnly, Category = "Map|Text")
-	FText NoDungeonText = NSLOCTEXT("DungeonMap", "NoDungeon", "이곳에는 기록할 지도가 없다.");
-
 private:
 	UDungeonSubsys* GetDungeonSubsys() const;
+
+	/** Target이 있으면 보이기(HitTestInvisible)/숨기기(Collapsed) */
+	static void SetShown(UWidget* Target, bool bShown);
 
 	/** 볼 층을 바꾸고 MapGrid에 넘긴다 (INDEX_NONE = 현재 층) */
 	void SetViewedFloorInternal(int32 FloorIndex);
