@@ -143,7 +143,11 @@ struct RA_API FDungeonFloorRecord
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Dungeon")
 	TArray<FIntPoint> SurveyedMarks;
 
-	/** 이번 출정에서 부순 금 간 벽. 층을 다시 지을 때 통로로 되살린다. */
+	/**
+	 * 부순 금 간 벽. 층을 다시 지을 때 통로로 되살린다.
+	 * 보관 지도로 재출정하면 던전 정의의 bKeepOpenedWallsInMap이 켜져 있을 때 이어받아 처음부터 통로로 짓는다.
+	 * 같은 벽이 양쪽 칸 기준으로 두 번 들어갈 수 있으므로 셀 때는 FDungeonMapRecord::GetTotalOpenedWalls를 쓴다.
+	 */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Dungeon")
 	TArray<FDungeonEdgeKey> OpenedWalls;
 
@@ -153,7 +157,8 @@ struct RA_API FDungeonFloorRecord
 
 /**
  * 이번 출정의 지도 기록 (층별). 지도 판매가(README 7.3)와 지도 화면이 읽는다.
- * 판매가 = GetTotalVisitedCells() × 던전 정의 GoldPerVisitedCell + GetTotalSurveyedMarks() × GoldPerSurveyedMark (+ 의뢰 완료금, M1-4)
+ * 판매가 = GetTotalVisitedCells() × 던전 정의 GoldPerVisitedCell + GetTotalSurveyedMarks() × GoldPerSurveyedMark
+ *        + GetTotalOpenedWalls() × GoldPerOpenedWall (+ 의뢰 완료금)
  */
 USTRUCT(BlueprintType)
 struct RA_API FDungeonMapRecord
@@ -170,6 +175,9 @@ struct RA_API FDungeonMapRecord
 
 	int32 GetTotalVisitedCells() const;
 	int32 GetTotalSurveyedMarks() const;
+
+	/** 모든 층에서 부순 서로 다른 금 간 벽 수. 같은 벽을 양쪽 칸 기준으로 적은 기록은 하나로 센다. */
+	int32 GetTotalOpenedWalls() const;
 };
 
 /**

@@ -39,13 +39,15 @@ FMapValuation UExpeditionSubsys::EvaluateMap(const UDungeonDefinitionDA* Dungeon
 	FMapValuation Value;
 	Value.VisitedCells = Record.GetTotalVisitedCells();
 	Value.SurveyedMarks = Record.GetTotalSurveyedMarks();
+	Value.OpenedWalls = Record.GetTotalOpenedWalls();
 	if (Dungeon)
 	{
 		Value.CellGold = Value.VisitedCells * Dungeon->GoldPerVisitedCell;
 		Value.MarkGold = Value.SurveyedMarks * Dungeon->GoldPerSurveyedMark;
+		Value.WallGold = Value.OpenedWalls * Dungeon->GoldPerOpenedWall;
 	}
 	Value.QuestReward = QuestReward;
-	Value.Total = Value.CellGold + Value.MarkGold + Value.QuestReward;
+	Value.Total = Value.CellGold + Value.MarkGold + Value.WallGold + Value.QuestReward;
 	return Value;
 }
 

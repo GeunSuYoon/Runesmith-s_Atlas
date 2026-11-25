@@ -35,8 +35,9 @@ public:
 	// ---- 판매가 (README 7.3) ----
 
 	/**
-	 * 지도 판매가. VisitedCells·SurveyedMarks는 Record의 모든 층 합산(GetTotalVisitedCells·GetTotalSurveyedMarks),
-	 * 계수는 Dungeon의 GoldPerVisitedCell·GoldPerSurveyedMark. Dungeon이 없으면 칸·표식 골드는 0.
+	 * 지도 판매가. VisitedCells·SurveyedMarks·OpenedWalls는 Record의 모든 층 합산
+	 * (GetTotalVisitedCells·GetTotalSurveyedMarks·GetTotalOpenedWalls), 계수는 Dungeon의
+	 * GoldPerVisitedCell·GoldPerSurveyedMark·GoldPerOpenedWall. Dungeon이 없으면 칸·표식·벽 골드는 0.
 	 */
 	UFUNCTION(BlueprintPure, Category = "Expedition")
 	static FMapValuation EvaluateMap(const UDungeonDefinitionDA* Dungeon, const FDungeonMapRecord& Record, int32 QuestReward);
