@@ -79,6 +79,21 @@ Tab 지도 화면(`UDungeonMapWdgt`)은 UMG 격자 위젯을 쌓지 않고 **`Na
 
 조사 키 대상은 `IInteractIntf`로 통일한다. `ARAPC`는 폰과 **겹친** 액터 중 `CanInteract`가 true인 가장 가까운 것 하나에 `Interact`를 부른다. 범위는 각 액터의 겹침 영역(표식은 `InteractSphere`)이 정한다. 룬 성소·발견물(M2)도 이 인터페이스를 구현하면 입력 코드를 고치지 않고 붙는다.
 
+### 출정·귀환·지도 보관: 게임 인스턴스 서브시스템 (2026-11-25, M1-4)
+
+출정 → 귀환 → 정산 → 재출정과 거점 자산은 **`UExpeditionSubsys`(게임 인스턴스 서브시스템)** 하나가 가진다. 레벨을 옮겨도 남고, 저장(M2-6) 전까지는 메모리 상태다.
+
+| 항목 | 결정 |
+| :--- | :--- |
+| 상태 | 거점 자산은 `FTownState`(골드, 보관 지도 `FStoredMap[]`) 하나로 모은다. M2-6에서 `URASG`가 이 구조체를 그대로 저장한다. 지도는 `FStoredMap`(ID, 던전 소프트 참조, `FDungeonMapRecord`)이고 판매가는 저장하지 않고 볼 때마다 다시 계산한다. |
+| 판매가 | `UExpeditionSubsys::EvaluateMap` = 전체 층 방문 칸 × `GoldPerVisitedCell` + 조사 표식 × `GoldPerSurveyedMark` + 의뢰 완료금(`FMapValuation`). 의뢰 완료금은 `GetQuestReward`가 정하며 M3-1 전까지 0이다. |
+| 레벨 | 거점 레벨·출정 가능 던전·시작 골드·보관함 크기는 `UExpeditionDS`(프로젝트 설정 > Game > Expedition). 던전 레벨은 던전 정의의 `DungeonLevel`. 레벨 이름을 코드에 적지 않는다. |
+| 출정 | 거점에서 출정하면 `FExpeditionLaunch`를 남기고 던전 레벨을 연다. 던전의 `ADungeonGridAct`가 이를 읽는다(`bUseExpeditionLaunch`). 진행 중인 출정이 없으면(테스트 레벨 바로 Play) 액터 설정 그대로다. |
+| 재출정 | 보관 지도를 들고 가면 보관함에서 빠진다. `UDungeonSubsys::BuildDungeonWithMap`이 `MapSeed`를 지도 값으로 고정하고 `RunSeed`는 새로 정하며, 지도의 방문 칸·조사 표식을 기록에 미리 넣는다(부순 벽은 넣지 않는다). 사망하면 들고 간 지도도 잃는다(README 6.3). |
+| 귀환 | 1층 입구 칸에 `ADungeonReturnAct`(`IInteractIntf`, 클래스는 던전 정의 `ReturnClass`). E → `FinishExpedition` → 임시 룬 비우기(`ClearRunTempRunes`) → 정산 대기(`FExpeditionResult`) → 거점 레벨. 정산 대기 중에는 판매나 보관을 골라야 다시 출정할 수 있다. |
+| RoomEnter | 미리 넣은 지도 기록 때문에 방 진입 훅이 막히지 않도록, 출정마다 방당 1회 판단은 `UDungeonSubsys::RunEnteredRooms`(이번 출정)로 한다. |
+| 거점 화면 | `UTownScreenWdgt`는 `RebuildWidget`에서 Slate로 직접 만든다. 지도 화면처럼 에디터에서 위젯 트리를 짜지 않으며, 문구·색·크기만 WBP 클래스 기본값으로 바꾼다. 거점은 폰 없이 `ATownPC`가 화면을 띄운다. |
+
 ---
 
 ## 클래스 구조
@@ -99,7 +114,8 @@ AActor
 ├ ADungeonModuleAct (격자 한 칸, 기본은 큐브 바닥·벽)  Level/DungeonModuleAct
 ├ ADungeonMarkAct (표식, IInteractIntf)               Level/DungeonMarkAct
 ├ ACrackedWallAct (금 간 벽, IAbilitySystemInterface) Level/CrackedWallAct
-└ ADungeonStairsAct (층 계단, IInteractIntf)          Level/DungeonStairsAct
+├ ADungeonStairsAct (층 계단, IInteractIntf)          Level/DungeonStairsAct
+└ ADungeonReturnAct (1층 입구 귀환 지점, IInteractIntf) Level/DungeonReturnAct
 
 UActorComponent
 └ URuneCombatComp (룬 스택·최초 발동)                 Component/RuneCombatComp
@@ -108,10 +124,12 @@ UInterface
 └ UInteractIntf / IInteractIntf (조사 키 E 대상)       Interface/InteractIntf
 
 UUserWidget
-└ UDungeonMapWdgt (Tab 지도 화면, NativePaint)       Widget/DungeonMapWdgt
+├ UDungeonMapWdgt (Tab 지도 화면, NativePaint)       Widget/DungeonMapWdgt
+└ UTownScreenWdgt (abstract, 거점 화면, Slate)       Widget/TownScreenWdgt
 
 APlayerController
-└ ARAPC (abstract, WASD·회피·공격 입력, 마우스 조준)  Framework/RAPC
+├ ARAPC (abstract, WASD·회피·공격 입력, 마우스 조준)  Framework/RAPC
+└ ATownPC (abstract, 거점 화면 표시·UI 입력)          Framework/TownPC
 
 UGameplayAbility
 ├ UComboAttackGA (무기 3연타)                        GAS/Ability/ComboAttackGA
@@ -128,6 +146,12 @@ UPrimaryDataAsset
 UTickableWorldSubsystem
 └ UDungeonSubsys (격자 생성·배치·칸 진입)            Subsystem/DungeonSubsys
 
+UGameInstanceSubsystem
+└ UExpeditionSubsys (출정·귀환·지도 판매/보관·골드)   Subsystem/ExpeditionSubsys
+
+UDeveloperSettings
+└ UExpeditionDS (거점 레벨·출정 던전·시작 골드·보관함 크기)  Data/ExpeditionDS
+
 FTableRowBase
 ├ FDungeonGridPresetRow (격자 프리셋)               Data/DungeonDefinitionDA
 ├ FDungeonMarkRow (표식)                            Data/DungeonDefinitionDA
@@ -137,6 +161,7 @@ FTableRowBase
 FDungeonLayout · FDungeonCell · FDungeonPlacement · FDungeonMapRecord · FDungeonFloorRecord · FDungeonEdgeKey   Data/DungeonLayout
 FDungeonFloorDef                                      Data/DungeonDefinitionDA
 FRuneHookEffect · FRuneSetByCaller · FRuneStackLevel (ERuneEffectTarget)  Data/RuneDefinitionDA
+FMapValuation · FStoredMap · FTownState · FExpeditionLaunch · FExpeditionResult   Data/ExpeditionData
 
 UAnimNotify
 └ UComboEventAN (몽타주 → GameplayEvent)            Animation/ComboEventAN

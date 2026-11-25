@@ -13,6 +13,7 @@ public class RA : ModuleRules
 			"CoreUObject",
 			"Engine",
 			"InputCore",
+			"DeveloperSettings",
 			"EnhancedInput",
 			"GameplayAbilities",
 			"GameplayTags",

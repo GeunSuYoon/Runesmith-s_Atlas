@@ -73,6 +73,16 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Dungeon")
 	bool BuildDungeon(UDungeonDefinitionDA* Definition, int32 MapSeed, int32 RunSeed, const FTransform& Origin);
 
+	/**
+	 * 보관 지도를 들고 재출정할 때 쓴다 (M1-4). MapSeed = CarriedRecord.MapSeed로 고정하고, RunSeed는 새로(0이면 무작위) 정한다.
+	 * BuildDungeon과 같지만, 지도 기록을 비운 직후(1층을 짓기 전에) CarriedRecord의 층별 VisitedCells·SurveyedMarks를 넣는다.
+	 * OpenedWalls는 넣지 않는다(금 간 벽은 출정마다 다시 막혀 있다). 그래서 지도 화면은 처음부터 그려진 상태이고,
+	 * 조사한 표식은 스폰될 때 조사 완료 모습이며, 판매가는 들고 간 기록 + 이번 기록이다.
+	 * 룬 훅 RoomEnter는 지도 기록이 아니라 이번 출정에 들어간 방(RunEnteredRooms)으로 판단한다.
+	 */
+	UFUNCTION(BlueprintCallable, Category = "Dungeon")
+	bool BuildDungeonWithMap(UDungeonDefinitionDA* Definition, const FDungeonMapRecord& CarriedRecord, int32 RunSeed, const FTransform& Origin);
+
 	UFUNCTION(BlueprintCallable, Category = "Dungeon")
 	void ClearDungeon();
 
@@ -226,6 +236,12 @@ private:
 	TArray<TObjectPtr<AActor>> SpawnedActors;
 
 	FDungeonMapRecord MapRecord;
+
+	/**
+	 * 이번 출정에서 들어간 방 (X, Y, 층). RoomEnter 훅을 출정마다 방당 1회로 제한할 때 쓴다(bRoomEnterOnRevisit가 false일 때).
+	 * 들고 간 지도의 방문 기록과 섞이지 않게 MapRecord와 따로 둔다. BuildDungeon·BuildDungeonWithMap·ClearDungeon 때 비운다.
+	 */
+	TSet<FIntVector> RunEnteredRooms;
 
 	/** 층별 지형 사본 (이번 출정에서 지은 층만 유효). 현재 층은 Layout과 같게 유지한다. */
 	TArray<FDungeonLayout> FloorLayouts;

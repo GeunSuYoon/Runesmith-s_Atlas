@@ -10,7 +10,7 @@ class UBillboardComponent;
 /**
  * 던전 레벨에 하나 놓는 생성 지점. BeginPlay에서 UDungeonSubsys::BuildDungeon을 부른다.
  * 액터 위치가 (0,0) 칸 중심(바닥 윗면)이고, 북(+X)·동(+Y) 방향으로 칸이 놓인다.
- * 지도를 들고 재출정할 때(M1-4)는 거점에서 정한 시드를 넘겨 BuildDungeon을 직접 부르거나 MapSeed를 바꾼다.
+ * bUseExpeditionLaunch가 켜져 있고 UExpeditionSubsys에 진행 중인 출정이 있으면 레벨 설정 대신 출정 정보로 짓는다(M1-4).
  */
 UCLASS()
 class RA_API ADungeonGridAct : public AActor
@@ -77,6 +77,16 @@ protected:
 	/** 만든 뒤 플레이어 폰을 입구 칸으로 옮긴다. */
 	UPROPERTY(EditAnywhere, Category = "Dungeon")
 	bool bMovePlayerToEntrance = true;
+
+	/**
+	 * 켜져 있고 UExpeditionSubsys::IsExpeditionActive()면 Dungeon·MapSeedOverride·RunSeed 대신 출정 정보로 짓는다.
+	 * - 출정의 Dungeon이 있으면 그 던전 (없으면 이 액터의 Dungeon)
+	 * - 들고 간 지도가 있으면 UDungeonSubsys::BuildDungeonWithMap(던전, 지도 기록, 0, 위치)
+	 * - 없으면 BuildDungeon(던전, 0, 0, 위치) — 던전 정의 MapSeed, 0이면 무작위
+	 * 진행 중인 출정이 없으면(테스트 레벨에서 바로 Play) 지금처럼 이 액터의 설정으로 짓는다.
+	 */
+	UPROPERTY(EditAnywhere, Category = "Dungeon")
+	bool bUseExpeditionLaunch = true;
 
 private:
 	/** 월드에 남은 미리보기 액터(태그로 찾는다)를 모두 지운다. */
