@@ -106,7 +106,7 @@ M1-3에서는 Tab 지도 화면 전체(지형·글자·배낭 자리)를 `Native
 ACharacter
 └ ACombatChar (abstract, IAbilitySystemInterface)   Character/CombatChar
   ├ APlayerChar (abstract, 쿼터뷰 카메라)             Player/PlayerChar
-  └ AEnemyChar (예정, M2-4)
+  └ AEnemyChar (abstract, 적 공용 기반, 본문은 M2-4)   Enemy/EnemyChar
 
 AGameModeBase
 └ ARAGM                                              Framework/RAGM
@@ -228,6 +228,7 @@ UAttributeSet
 | 클래스 | 위치 | 역할 |
 | :--- | :--- | :--- |
 | `ACombatChar` | `Public/Character/CombatChar.h` | ASC(`UAbilitySystemComponent`)와 `UStatAttrSet`을 소유한다. `BeginPlay`에서 ASC 초기화 → `InitStatsTable`로 능력치 초기화 → `StartupAbilities` 부여 → `StartupEffects` 적용 순서로 진행한다. 체력이 0이 되면 `State.Dead` 태그를 붙이고 `HandleDeath()`를 한 번 호출한다. `MoveSpeed` 변경은 `MaxWalkSpeed`에 반영한다. |
+| `AEnemyChar` | `Public/Enemy/EnemyChar.h` | 적 공용 기반(M1-5에 구조만 선행). 적 한 종 = 이 클래스를 상속한 블루프린트 하나이고, 능력치·어빌리티·무기는 `ACombatChar` 데이터로 정한다. `HandleDeath` 계약(M2-4 구현): 이동·충돌 끄기 → `OnEnemyDied`(BP) → `Event.Rune.EnemyKill`을 마지막으로 피해를 준 룬 주인에게 전송(Instigator = 룬 주인, Target = 이 적) → `DeathLifeSpan`(기본 3초) 후 제거. 지금은 `Super::HandleDeath`만 부른다. |
 | `UStatAttrSet` | `Public/GAS/StatAttrSet.h` | `Health`, `MaxHealth`, `Shield`, `AttackPower`, `DamageReduction`, `MoveSpeed`와 메타 속성 `Damage`. `Damage`에 들어온 피해를 방어막 → 체력 순서로 깎는다. 피해량 계산(감소율 적용 등)은 EC에서 하고, 이 클래스는 적용만 한다. |
 | `RATags` | `Public/GAS/RAGameplayTags.h` | 네이티브 GameplayTag 모음. 새 태그는 이 파일과 `.cpp`에만 추가한다. |
 | `ARAPC` | `Public/Framework/RAPC.h` | WASD 이동(카메라 Yaw 기준), Space 회피(`Ability.Dodge` 활성화), 좌클릭 공격. `PlayerTick`에서 마우스 커서 광선과 폰 높이 수평면의 교점을 향해 폰을 돌린다(`bFaceCursor`, `FaceCursorRotationRate` 0이면 즉시, `FaceCursorBlockedTags` 기본 `State.AimLocked`. 회피 중에도 마우스 쪽을 본다). 공격은 클릭한 순간의 커서 방향으로 나간다: 콤보 시작 시 폰을 그 방향으로 돌린 뒤 활성화하고, 다음 타 예약 시 `Event.Input.Attack`의 `EventMagnitude`에 조준 Yaw를 담는다. `APlayerChar`는 `bOrientRotationToMovement`를 끄고 커서는 보이게 한다. 공격은 소유자에게 `Ability.Combo` 태그가 없으면 콤보를 시작하고, 있으면 `Event.Input.Attack`을 보내 다음 타를 예약한다. 입력 에셋은 블루프린트 기본값에서 지정한다. |
