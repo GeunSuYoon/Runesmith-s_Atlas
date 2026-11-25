@@ -64,16 +64,18 @@
 | 벽 파괴 | 금 간 벽(`ACrackedWallAct`)은 ASC를 가진 대상이다. 파쇄 룬 데이터가 3타 훅에서 벽에 GE를 적용하며 동적 에셋 태그 `Effect.CrackedWall.Break`를 붙이고, 벽은 받은 GE의 태그를 보고 스스로 부서진다(효과 자신의 이벤트, AGENTS.md 3장). 벽·룬 코드에 서로의 이름이 없다. 다른 룬·무기가 벽을 부수게 하려면 데이터에 같은 태그를 붙이면 된다. |
 | 시작 룬 | README 5장 "파쇄 해금 상태로 출발"은 `BP_PlayerChar`의 `RuneCombatComp.BaseRunes = DA_Rune_Break`로 둔다. 무기 소켓(M2-2)이 생기면 무기 인스턴스가 `SetBaseRunes`를 부른다. |
 
-### 지도 화면: NativePaint로 직접 그리기 (2026-11-24, M1-3)
+### UI: 지형만 NativePaint, 나머지는 미리 만든 위젯 + 이벤트 갱신 (2026-11-25, 사용자 결정, M1-3 결정 대체)
 
-Tab 지도 화면(`UDungeonMapWdgt`)은 UMG 격자 위젯을 쌓지 않고 **`NativePaint`에서 Slate 그리기 요소(사각형·글자)로 직접 그린다.**
+M1-3에서는 Tab 지도 화면 전체(지형·글자·배낭 자리)를 `NativePaint`로 매 프레임 그렸다. 이제 **매 프레임 바뀌는 지형만 직접 그리고**, 지도 바깥 정보·탐사 배낭·거점 화면은 **WBP 위젯 트리로 미리 만들어 두고 값이 바뀌는 이벤트에서만 갱신**한다(T006·T007).
 
 | 항목 | 결정 |
 | :--- | :--- |
-| 이유 | 칸·통로·금 간 벽·표식이 매 프레임 바뀌고(벽 파괴, 조사) 격자 크기도 프리셋마다 다르다. 위젯 트리를 만들고 지우는 것보다 그때그때 `UDungeonSubsys`를 읽어 그리는 쪽이 코드가 짧고 상태 동기화가 없다. 에디터 MCP로 위젯 트리를 짜지 않아도 된다. |
-| 데이터 | 그리는 동안 `UDungeonSubsys::GetLayout`·`GetMapRecord`·`GetPlayerCell`·`WorldToGridPosition`만 읽는다. 위젯은 상태를 갖지 않는다(아이콘 브러시 캐시만). |
-| 조정 | 색·크기·여백·문구는 `WBP_Dungeon_Map`(부모 `UDungeonMapWdgt`)의 클래스 기본값에서 바꾼다. 표식 기호는 `FDungeonMarkRow::MapIcon`, 없으면 사각 기호. |
-| 배낭 | README 6.1의 탐사 배낭·안전 주머니는 오른쪽 `BackpackPanelWidth` 영역에 자리만 그린다. M2-5에서 이 영역에 배낭 UI를 얹는다(WBP 위젯 트리 또는 별도 `*Wdgt`). |
+| 지형 | `UDungeonMapGridWdgt`(`WBP_Dungeon_MapGrid`)가 `NativePaint`로 매 프레임 그린다: 방문 칸·통로·금 간 벽·조사한 표식 기호와 이름·현재 칸·플레이어 점. 플레이어 점이 매 프레임 움직이고 격자 크기가 프리셋마다 달라서 위젯을 쌓지 않는다. 상태는 볼 층과 아이콘 브러시 캐시뿐이다. |
+| 지도 바깥 정보 | `UDungeonMapWdgt`(`WBP_Dungeon_Map`)가 위젯 트리를 가진다(`BindWidget`: `MapGrid`·`MapInfo`, 선택: `FloorHintText`·`NoDungeonNotice`·`UnvisitedFloorNotice`·`Backpack`). 지도 정보는 배낭처럼 분리된 패널 `UDungeonMapInfoWdgt`(`WBP_Dungeon_MapInfo`)가 맡는다(2026-11-25, 사용자 결정). **라벨("방문한 칸", "MapSeed", "G" 등 고정 문구)은 WBP에 미리 적은 TextBlock**이고, C++는 값 TextBlock(`*Value`, 모두 `BindWidgetOptional`)에 숫자·이름만 넣는다. 안내·알림 문구도 WBP에 적고 C++는 보이기/숨기기만 한다. `RefreshInfo` → `MapInfo->Refresh(볼 층)` + 안내·알림 표시 여부. 갱신 시점은 `UDungeonSubsys`의 `OnDungeonBuilt`·`OnFloorChanged`·`OnCellEntered`·`OnMarkSurveyed`·`OnEdgeChanged`와 `ShiftViewedFloor`. 지도가 떠 있는 동안만 구독한다. |
+| 탐사 배낭 | `UBackpackWdgt`(`WBP_Backpack`)가 지도 오른쪽에 놓인다. 칸 컨테이너(`SlotContainer`, 선택 `SafePouchContainer`)에 `SlotWidgetClass` 칸을 `RefreshBackpack`이 개수만큼 맞춘다(배낭 6 + 안전 주머니 1, README 6.1). M1에서는 빈 칸만. M2-5에서 인벤토리 변경 델리게이트가 `RefreshBackpack`을 부르고 칸 내용을 채운다. |
+| 거점 화면 | `UTownScreenWdgt`(`WBP_Town_Screen`)가 위젯 트리를 가진다(골드·정산 대기 구역·보관 지도 목록·출정 목록). `UExpeditionSubsys::OnTownStateChanged`에서만 `Refresh`한다. 보관 지도 한 장 = `UTownStoredMapEntryWdgt`, 출정 던전 하나 = `UTownDepartEntryWdgt` 항목 위젯이고, 항목은 다시 쓴다(수가 바뀔 때만 만들거나 지운다). 출정 항목은 설정(`UExpeditionDS`)이 실행 중에 바뀌지 않으므로 한 번만 만든다. |
+| 조정 | 지도 화면의 라벨·안내 문구는 WBP 위젯 트리에 적는다(층 이름이 빌 때의 `UDungeonMapInfoWdgt::FloorFallbackFormat`만 C++ 기본값). 거점 화면 문구(`FText::Format` 인자)는 각 C++ 클래스의 `EditDefaultsOnly` 기본값, 글꼴·배치·색은 WBP 위젯 트리, 지형 색·비율은 `WBP_Dungeon_MapGrid` 기본값에서 바꾼다. 던전 표시 이름은 `UDungeonDefinitionDA::GetDisplayNameSafe` 하나로 정한다. |
+| 위젯 트리 생성 | 에디터 MCP `UMGToolSet`(`CreateWidgetBlueprint`·`AddWidget`·`RenameWidget`·`CompileWidgetBlueprint` 등)으로 만든다. `BindWidget` 이름이 트리에 없으면 WBP 컴파일이 실패하므로 이름을 그대로 맞춘다. |
 
 ### 상호작용(E): 겹침 + 인터페이스 (2026-11-24, M1-3)
 
@@ -92,7 +94,7 @@ Tab 지도 화면(`UDungeonMapWdgt`)은 UMG 격자 위젯을 쌓지 않고 **`Na
 | 재출정 | 보관 지도를 들고 가면 보관함에서 빠진다. `UDungeonSubsys::BuildDungeonWithMap`이 `MapSeed`를 지도 값으로 고정하고 `RunSeed`는 새로 정하며, 지도의 방문 칸·조사 표식을 기록에 미리 넣는다(부순 벽은 넣지 않는다). 사망하면 들고 간 지도도 잃는다(README 6.3). |
 | 귀환 | 1층 입구 칸에 `ADungeonReturnAct`(`IInteractIntf`, 클래스는 던전 정의 `ReturnClass`). E → `FinishExpedition` → 임시 룬 비우기(`ClearRunTempRunes`) → 정산 대기(`FExpeditionResult`) → 거점 레벨. 정산 대기 중에는 판매나 보관을 골라야 다시 출정할 수 있다. |
 | RoomEnter | 미리 넣은 지도 기록 때문에 방 진입 훅이 막히지 않도록, 출정마다 방당 1회 판단은 `UDungeonSubsys::RunEnteredRooms`(이번 출정)로 한다. |
-| 거점 화면 | `UTownScreenWdgt`는 `RebuildWidget`에서 Slate로 직접 만든다. 지도 화면처럼 에디터에서 위젯 트리를 짜지 않으며, 문구·색·크기만 WBP 클래스 기본값으로 바꾼다. 거점은 폰 없이 `ATownPC`가 화면을 띄운다. |
+| 거점 화면 | 거점은 폰 없이 `ATownPC`가 `UTownScreenWdgt`를 띄운다. 화면 구조는 위 "UI: 지형만 NativePaint, 나머지는 미리 만든 위젯 + 이벤트 갱신" 결정을 따른다(2026-11-25부터 Slate 직접 구성 대신 WBP 위젯 트리). |
 
 ---
 
@@ -124,8 +126,13 @@ UInterface
 └ UInteractIntf / IInteractIntf (조사 키 E 대상)       Interface/InteractIntf
 
 UUserWidget
-├ UDungeonMapWdgt (Tab 지도 화면, NativePaint)       Widget/DungeonMapWdgt
-└ UTownScreenWdgt (abstract, 거점 화면, Slate)       Widget/TownScreenWdgt
+├ UDungeonMapWdgt (abstract, Tab 지도 화면, 바깥 정보 이벤트 갱신)   Widget/DungeonMapWdgt
+├ UDungeonMapInfoWdgt (abstract, 지도 정보 패널, 라벨은 WBP·값만 갱신) Widget/DungeonMapInfoWdgt
+├ UDungeonMapGridWdgt (지도 지형, NativePaint)                     Widget/DungeonMapGridWdgt
+├ UBackpackWdgt (abstract, 탐사 배낭 칸 컨테이너)                   Widget/BackpackWdgt
+├ UTownScreenWdgt (abstract, 거점 화면, 이벤트 갱신)                Widget/TownScreenWdgt
+├ UTownStoredMapEntryWdgt (abstract, 보관 지도 한 장)               Widget/TownStoredMapEntryWdgt
+└ UTownDepartEntryWdgt (abstract, 새 지도로 출정 항목)              Widget/TownDepartEntryWdgt
 
 APlayerController
 ├ ARAPC (abstract, WASD·회피·공격 입력, 마우스 조준)  Framework/RAPC
@@ -177,7 +184,11 @@ UAttributeSet
 | `/Game/RA/Framework/GM_Default` | `ARAGM` | `DefaultPawnClass` = `BP_PlayerChar`, `PlayerControllerClass` = `PC_Player`. `DefaultEngine.ini`의 `GlobalDefaultGameMode` |
 | `/Game/RA/Player/BP_PlayerChar` | `APlayerChar` | 메시 `SKM_Manny_Simple` + `ABP_Unarmed`, `InitStatsTable` = `DT_Player_InitStats`, `StartupAbilities` = `GA_Player_HammerCombo`·`GA_Player_Dodge`, `EquippedWeapon` = `DA_Weapon_Hammer`, `RuneCombatComp.BaseRunes` = `DA_Rune_Break` |
 | `/Game/RA/Player/PC_Player` | `ARAPC` | `IMC_Player`, `IA_Move`·`IA_Dodge`·`IA_Attack`·`IA_Interact`(E)·`IA_Map`(Tab)·`IA_MapFloor`(Axis1D: 마우스 휠, ↑, ↓(Negate)), `MapWidgetClass` = `WBP_Dungeon_Map` |
-| `/Game/RA/UI/Map/WBP_Dungeon_Map` | `UDungeonMapWdgt` | 기본값(위젯 트리 없음) |
+| `/Game/RA/UI/Map/WBP_Dungeon_MapGrid` | `UDungeonMapGridWdgt` | 기본값(위젯 트리 없음, 지형은 C++ `NativePaint`가 그린다) |
+| `/Game/RA/UI/Map/WBP_Dungeon_MapInfo` | `UDungeonMapInfoWdgt` | `VerticalBox`(줄 간격 6): 제목 `HorizontalBox`(18 굵게, `DungeonNameValue` · `FloorNameValue` (`FloorNumberValue`/`NumFloorsValue`) `CurrentFloorMark`["· 현재 층", 11], `MapSeedSpacer`(Fill) 뒤 오른쪽 위 구석에 "MapSeed" `MapSeedValue`(8, 회색)), 요약 `HorizontalBox`(11, `FloorStatsPanel`["이 층" 방문한 칸 `FloorCellsValue` 조사한 표식 `FloorMarksValue`/`FloorMarkTotalValue`] "전체" 방문한 칸 `TotalCellsValue` 조사한 표식 `TotalMarksValue`), 값어치 `HorizontalBox`(11, "지도 값어치" `TotalGoldValue`G (칸 `CellGoldValue` + 표식 `MarkGoldValue`)). 라벨은 `Label_*` 고정 TextBlock(회색), 값 TextBlock 기본 문구는 `{던전 이름}` 같은 자리 표시(런타임에 C++가 덮어쓴다). `FloorFallbackFormat` 기본값 |
+| `/Game/RA/UI/Backpack/WBP_Backpack_Slot` | `UUserWidget` | `SizeBox(64×64)` → `Border`(어두운 슬롯 배경) |
+| `/Game/RA/UI/Backpack/WBP_Backpack` | `UBackpackWdgt` | `Border` → `VerticalBox`(제목·`SlotContainer`·안전 주머니 제목·`SafePouchContainer`·`PlaceholderText`), `SlotWidgetClass` = `WBP_Backpack_Slot` |
+| `/Game/RA/UI/Map/WBP_Dungeon_Map` | `UDungeonMapWdgt` | `Border` → `HorizontalBox`(왼쪽 `VerticalBox`: `MapInfo`(`WBP_Dungeon_MapInfo`)·`FloorHintText`(11, "↑ / ↓ · 마우스 휠: 층 넘겨 보기")·`Overlay`[`MapGrid`(`WBP_Dungeon_MapGrid`)·`NoDungeonNotice`(18, 기본 Collapsed)·`UnvisitedFloorNotice`(18, 기본 Collapsed)], 가운데 `Spacer(24)`, 오른쪽 `SizeBox(320)` → `Backpack`(`WBP_Backpack`)) |
 | `/Game/RA/Dungeon/Mark/BP_DungeonMarkAct` | `ADungeonMarkAct` | 기본값(엔진 원기둥, 조사 반경 250). `DT_Dungeon_OldMine_Mark` 모든 행의 `ActorClass` |
 | `/Game/RA/Rune/Break/DA_Rune_Break` | `URuneDefinitionDA` | `Rune.Break`, 최대 3중첩, 중첩별 설명. 훅 `ComboFinisherHit`(1중첩~): ① `GE_Rune_Break_FinisherDamage`(`GE_Combat_Damage` 복제, `UStatDamageEC`) `SetByCaller.DamageMultiplier` 0.6 × 3타 배율 ② `GE_Rune_Break_WallBreak`(빈 Instant GE) + 동적 태그 `Effect.CrackedWall.Break`. 2·3중첩 효과는 M2-1 |
 | `/Game/RA/Dungeon/CrackedWall/BP_CrackedWallAct` | `ACrackedWallAct` | 기본값(큐브 50×500×250, 주황). `DA_Dungeon_OldMine.CrackedWallClass` |
@@ -195,12 +206,16 @@ UAttributeSet
 | `/Game/RA/Test/001_PlayerMoveCombo/BP_Test_PlayerMoveCombo_Dummy` | `ACombatChar` | 허수아비. 체력 100, 이동 속도 0 |
 | `/Game/RA/Dungeon/OldMine/DA_Dungeon_OldMine` | `UDungeonDefinitionDA` | `MapSeed` 0, `CellSize` 1600, `DungeonLevel` = `Lvl_OldMine`, `ReturnClass` 비움(기본 귀환 지점), `GridPresetTable` = `DT_Dungeon_OldMine_GridPreset`(T003: `WindingShaft` 5·`BranchingTunnels` 3·`LoopedChambers` 2, 층 구조 이후 모두 4×4, 칸 10~14), `MarkTable` = `DT_Dungeon_OldMine_Mark`(필수 `BoundaryStone`, 선택 `OldMinecart`·`CollapsedShaft`·`ExposedOreVein`·`SpiderNestSign`·`PilgrimRelief`), `Floors` = 1층·2층(기본 테이블, 경계석은 2층)·보스층(`DT_Dungeon_OldMine_BossGridPreset` `BossArena` 2×1), `StairsClass` 비움(기본 계단), `EnemyTable`·`DiscoveryTable` = 빈 테이블, `Modules` = 역할 4종 모두 `ADungeonModuleAct`(방: Chamber·Required), 판매가 5 / 25. 원본 CSV는 `Content/RA/Data/01_OldMine/` |
 | `/Game/RA/Dungeon/OldMine/Lvl_OldMine` | (레벨) | `Lvl_Test_DungeonFloors` 복제. GameMode Override 비움(전역 `GM_Default` 사용), 그리드 액터 `MapSeedOverride` = 0, `bUseExpeditionLaunch` = true |
-| `/Game/RA/UI/Town/WBP_Town_Screen` | `UTownScreenWdgt` | 기본값(위젯 트리 없음, Slate 직접 구성) |
+| `/Game/RA/UI/Town/WBP_Town_StoredMapEntry` | `UTownStoredMapEntryWdgt` | `HorizontalBox`(`InfoText`·`DepartButton`["이 지도로 출정"]·`SellButton`["판매"]) |
+| `/Game/RA/UI/Town/WBP_Town_DepartEntry` | `UTownDepartEntryWdgt` | `DepartButton` → `LabelText` |
+| `/Game/RA/UI/Town/WBP_Town_Screen` | `UTownScreenWdgt` | `Border` → `ScrollBox` → `VerticalBox`(제목·`GoldText`·`PendingSection`[`PendingText`·`SellPendingButton`·`StorePendingButton`·`StorageFullNotice`]·`EmptyStorageNotice`·`StoredMapList`·`DepartList`), `StoredMapEntryClass` = `WBP_Town_StoredMapEntry`, `DepartEntryClass` = `WBP_Town_DepartEntry` |
 | `/Game/RA/Town/PC_Town` | `ATownPC` | `TownScreenClass` = `WBP_Town_Screen` |
 | `/Game/RA/Town/GM_Town` | `ARAGM` | `DefaultPawnClass` = None, `PlayerControllerClass` = `PC_Town` |
 | `/Game/RA/Town/Lvl_Town` | (레벨) | `Lvl_Test_DungeonGrid` 복제 후 `ADungeonGridAct` 삭제. GameMode Override = `GM_Town` |
 | `/Game/RA/Test/006_ExpeditionLoop/GM_Test_ExpeditionLoop` | `ARAGM` | `Lvl_Test_ExpeditionLoop` Override. `DefaultPawnClass` = None, `PlayerControllerClass` = `PC_Town`(재사용) |
 | `/Game/RA/Test/006_ExpeditionLoop/Lvl_Test_ExpeditionLoop` | (레벨) | `Lvl_Town` 복제. GameMode Override = `GM_Test_ExpeditionLoop` |
+| `/Game/RA/Test/007_UIWidgetRefresh/GM_Test_UIWidgetRefresh` | `ARAGM` | `Lvl_Test_UIWidgetRefresh` Override. `DefaultPawnClass` = None, `PlayerControllerClass` = `PC_Town`(재사용) |
+| `/Game/RA/Test/007_UIWidgetRefresh/Lvl_Test_UIWidgetRefresh` | (레벨) | `Lvl_Test_ExpeditionLoop` 복제. GameMode Override = `GM_Test_UIWidgetRefresh` |
 | `/Game/RA/Test/002_DungeonGrid/GM_Test_DungeonGrid` | `ARAGM` | `Lvl_Test_DungeonGrid` Override. Pawn·PC는 본편 것을 재사용 |
 | `/Game/RA/Test/002_DungeonGrid/Lvl_Test_DungeonGrid` | (레벨) | `Template_Default` 복제, 바닥 제거. `ADungeonGridAct` 하나(원점, `Dungeon` = `DA_Dungeon_OldMine`, `MapSeedOverride` 12345, `RunSeed` 0) |
 
@@ -221,7 +236,7 @@ UAttributeSet
 | `UDodgeGA` | `Public/GAS/Ability/DodgeGA.h` | 마지막 입력 방향(없으면 정면)으로 루트 모션 이동. 캐릭터 방향은 바꾸지 않는다. 이동 중 `State.Dodging`, 진행 중인 콤보 취소. 쿨다운 GE에 `SetByCaller.Duration`으로 시간을 넘긴다. 거리·시간·쿨다운은 블루프린트 기본값. |
 | `UStatDamageEC` | `Public/GAS/Effect/StatDamageEC.h` | 최종 피해 = 공격자 `AttackPower` × `SetByCaller.DamageMultiplier` × (1 − 대상 `DamageReduction`). 대상이 `State.Dodging`이면 0. 결과를 대상의 `Damage` 메타 속성에 더한다. |
 | `UComboEventAN` | `Public/Animation/ComboEventAN.h` | 몽타주의 지정 시점에 소유자에게 `EventTag`(Event.Combo.Hit / Event.Combo.Next) GameplayEvent를 보낸다. |
-| `UDungeonDefinitionDA` | `Public/Data/DungeonDefinitionDA.h` | 던전 하나 = 에셋 하나(README 8.1). 층 구성 `Floors`(`FDungeonFloorDef`), 계단 클래스 `StairsClass`(비우면 `ADungeonStairsAct`), 귀환 지점 클래스 `ReturnClass`(비우면 `ADungeonReturnAct`), 출정 레벨 `DungeonLevel`. `GridPresetTable`(`FDungeonGridPresetRow`: 비중·격자 크기·입구·칸 수·굽음·고리·금 간 벽 수와 최소 우회 거리·필수 칸 거리·방 확률·선택 표식 수·적/발견물 확률), `MapSeed`(0이면 출정마다 무작위), `CellSize`, `Modules`(칸 역할별 모듈 클래스·비중·`bIsRoom`), `CrackedWallClass`, `MarkTable`(`FDungeonMarkRow`), `EnemyTable`·`DiscoveryTable`(`FDungeonSpawnRow`), `SpawnAreaRatio`·`SpawnHeight`, 지도 판매가 계수 `GoldPerVisitedCell`·`GoldPerSurveyedMark`, `bRoomEnterOnRevisit`. 던전 이름을 코드에서 참조하지 않는다. |
+| `UDungeonDefinitionDA` | `Public/Data/DungeonDefinitionDA.h` | 던전 하나 = 에셋 하나(README 8.1). 층 구성 `Floors`(`FDungeonFloorDef`), 계단 클래스 `StairsClass`(비우면 `ADungeonStairsAct`), 귀환 지점 클래스 `ReturnClass`(비우면 `ADungeonReturnAct`), 출정 레벨 `DungeonLevel`. `GridPresetTable`(`FDungeonGridPresetRow`: 비중·격자 크기·입구·칸 수·굽음·고리·금 간 벽 수와 최소 우회 거리·필수 칸 거리·방 확률·선택 표식 수·적/발견물 확률), `MapSeed`(0이면 출정마다 무작위), `CellSize`, `Modules`(칸 역할별 모듈 클래스·비중·`bIsRoom`), `CrackedWallClass`, `MarkTable`(`FDungeonMarkRow`), `EnemyTable`·`DiscoveryTable`(`FDungeonSpawnRow`), `SpawnAreaRatio`·`SpawnHeight`, 지도 판매가 계수 `GoldPerVisitedCell`·`GoldPerSurveyedMark`, `bRoomEnterOnRevisit`. `GetDisplayNameSafe`로 소프트 참조의 표시 이름(비면 에셋 이름)을 반환하며, 던전 이름을 코드에서 참조하지 않는다. |
 | `FDungeonLayout` | `Public/Data/DungeonLayout.h` | 생성된 지형. `GridSize` 크기의 `Cells`(인덱스 = Y × 너비 + X), 입구·필수 칸 좌표, 표식 배치. 칸(`FDungeonCell`)은 역할(`Entrance`·`Corridor`·`Chamber`·`Required`, 안 쓰면 `None`), 네 변의 경계(`Wall`·`Passage`·`CrackedWall`, 북 = +X, 동 = +Y), 모듈 인덱스, `bIsRoom`, 입구 거리, 표식 행 이름을 가진다. `ToAsciiString`·`ToSignatureString`으로 지형을 비교한다. |
 | `FDungeonMapRecord` | `Public/Data/DungeonLayout.h` | 이번 출정의 지도 기록. `MapSeed`, 층별 `Floors`(`FDungeonFloorRecord`: 들른 서로 다른 칸 `VisitedCells`, 조사한 표식 칸 `SurveyedMarks`, 부순 금 간 벽 `OpenedWalls`). 같은 칸·표식은 한 번만 들어간다. M1-4 판매가 = `GetTotalVisitedCells() × GoldPerVisitedCell + GetTotalSurveyedMarks() × GoldPerSurveyedMark (+ 의뢰 완료금)`. |
 | `URuneDefinitionDA` | `Public/Data/RuneDefinitionDA.h` | 룬 하나 = 에셋 하나. `DisplayName`·`Icon`·`RuneTag`(Rune.*)·`MaxStack`·`StackLevels`(중첩별 설명·부여 태그)·`HookEffects`(`FRuneHookEffect`: 훅 태그, 최소/최대 중첩, GE, 대상 Self/HookTarget, 대상 태그 조건, SetByCaller 수치(ScalableFloat, 레벨 = 중첩), `bScaleByEventMagnitude`, 동적 에셋 태그). 룬 ID = 에셋 이름. |
@@ -230,7 +245,10 @@ UAttributeSet
 | `IInteractIntf` | `Public/Interface/InteractIntf.h` | 조사 키(E) 대상. `CanInteract(Pawn)`, `Interact(Pawn)` (BlueprintNativeEvent). |
 | `ADungeonStairsAct` | `Public/Level/DungeonStairsAct.h` | 층 계단. `UDungeonSubsys::SpawnLayoutModules`가 아래층 계단 칸에 내려가는 계단, 2층부터 입구에 올라가는 계단을 칸 중심에 두고 `InitializeStairs(내려감, 목적 층)`. `InteractSphere` 안에서 E → `RequestFloorChange`. 기본 모습은 충돌 없는 색 판(내려감 보라, 올라감 청록). |
 | `ADungeonMarkAct` | `Public/Level/DungeonMarkAct.h` | 표식 기반(`FDungeonMarkRow::ActorClass`). `UDungeonSubsys`가 스폰 뒤 `InitializeMark(칸, 행 이름)`을 부른다. `InteractSphere`와 겹친 채 E → `UDungeonSubsys::SurveyMark` → 색을 `SurveyedColor`로 바꾸고 `OnSurveyed`(BP 이벤트). 이미 조사했으면 상호작용 후보에서 빠진다. |
-| `UDungeonMapWdgt` | `Public/Widget/DungeonMapWdgt.h` | Tab 지도 화면. 열면 현재 층을 보고, `ShiftViewedFloor`(ARAPC의 `IA_MapFloor`: 휠 위/↑ = 위층, 휠 아래/↓ = 아래층)로 이번 출정에서 가 본 층을 넘겨 본다(안 간 층은 안내 문구). 현재 칸 강조·플레이어 점은 지금 있는 층에서만. 제목에 층 이름·번호, 요약에 이 층/전체 기록 수. 방문 칸(역할별 색), 방문 칸에서 이어진 통로(안 가 본 쪽은 짧은 출구), 방문 칸에 붙은 금 간 벽, 조사한 표식의 기호·이름, 현재 칸 테두리와 플레이어 위치 점, 제목(던전 이름·MapSeed·방문 칸 수·조사 표식 수), 오른쪽 배낭 자리(M2-5). 북(+X)이 위. 클릭을 막지 않는다(HitTestInvisible). |
+| `UDungeonMapWdgt` | `Public/Widget/DungeonMapWdgt.h` | Tab 지도 화면(`WBP_Dungeon_Map`). `BindWidget`(`MapGrid`·`MapInfo`)과 선택 위젯(`FloorHintText`·`NoDungeonNotice`·`UnvisitedFloorNotice`·`Backpack`). `NativeConstruct`에서 `HitTestInvisible` 설정 후 `UDungeonSubsys`의 5개 이벤트(`OnDungeonBuilt`·`OnFloorChanged`·`OnCellEntered`·`OnEdgeChanged`·`OnMarkSurveyed`)를 구독하고 `NativeDestruct`에서 해제한다. 이벤트와 `ShiftViewedFloor`(ARAPC `IA_MapFloor`, 볼 층 이동 → `MapGrid->SetViewedFloor`) 때 `RefreshInfo`가 `MapInfo->Refresh(볼 층)`을 부르고 안내(층 2개 이상)·알림(던전 없음 / 안 가 본 층)의 보이기만 정한다. 문구는 모두 WBP에 있다. |
+| `UDungeonMapInfoWdgt` | `Public/Widget/DungeonMapInfoWdgt.h` | 지도 정보 패널(`WBP_Dungeon_MapInfo`, `UDungeonMapWdgt::MapInfo`). 라벨은 WBP에 미리 적은 TextBlock이고, `Refresh(층)`이 값 TextBlock(모두 `BindWidgetOptional`)만 채운다: `DungeonNameValue`·`FloorNameValue`(비면 `FloorFallbackFormat`)·`FloorNumberValue`·`NumFloorsValue`·`MapSeedValue`, 이 층 `FloorCellsValue`·`FloorMarksValue`·`FloorMarkTotalValue`(안 가 본 층이면 `FloorStatsPanel` 숨김), 전체 `TotalCellsValue`·`TotalMarksValue`, 값어치 `TotalGoldValue`·`CellGoldValue`·`MarkGoldValue`(`UExpeditionSubsys::EvaluateMap`, 의뢰금 0). `CurrentFloorMark`는 보는 층이 현재 층일 때만 보인다. 던전이 없으면 패널 전체를 숨긴다. |
+| `UDungeonMapGridWdgt` | `Public/Widget/DungeonMapGridWdgt.h` | Tab 지도의 지형 그림(`WBP_Dungeon_MapGrid`). `ForceVolatile(true)`로 `NativePaint`에서 매 프레임 지형만 그린다(방문 칸·통로·금 간 벽·조사한 표식 기호와 이름·현재 칸 강조·플레이어 위치 점, 북 +X 위). `SetViewedFloor`로 지정된 층의 `FindFloorLayout`·`FindFloorRecord`를 읽으며, 표식 아이콘 브러시만 캐시한다. 색·여백·비율은 WBP 클래스 기본값에서 조정한다. |
+| `UBackpackWdgt` | `Public/Widget/BackpackWdgt.h` | 탐사 배낭 칸 컨테이너(`WBP_Backpack`). `NativeConstruct`에서 `RefreshBackpack`을 호출해 `SlotContainer`·`SafePouchContainer`에 `SlotWidgetClass`(`WBP_Backpack_Slot`)를 `BackpackSlotCount`(6)·`SafePouchSlotCount`(1)만큼 맞추고 기존 칸 위젯을 재사용한다. M2-5에서 인벤토리 변경 이벤트로 내용을 채운다. |
 | `UDungeonSubsys` | `Public/Subsystem/DungeonSubsys.h` | **생성:** `GenerateLayout(정의, MapSeed)`가 프리셋을 고르고 입구에서 나무 모양으로 칸을 넓혀(모든 칸이 일반 통로로 입구와 연결) 고리 통로를 더한 뒤, 일반 통로로 돌아가는 거리가 `MinCrackedWallDetour` 이상인 이웃 쌍에만 금 간 벽을 둔다. 필수 표식 수만큼 입구에서 먼 칸을 필수 칸으로 정하고 나머지는 방/통로로 나눈다. 모듈·표식은 보조 난수열로 고른다. 선택 표식은 **비복원 추출**이라 한 지형에 같은 표식이 두 번 나오지 않는다. `GeneratePlacements(정의, 지형, RunSeed)`는 입구를 뺀 칸에 적·발견물을 놓는다. **배치:** `BuildDungeon`이 칸마다 모듈을, 금 간 벽·표식·귀환 지점(1층 입구)·적·발견물 액터를 스폰하고 지형 그림과 CRC를 `LogDungeon`에 남긴다. **재출정:** `BuildDungeonWithMap`이 `CarriedRecord.MapSeed`로 지형을 고정하고 새 `RunSeed`를 쓰며, 1층을 짓기 전에 층별 `VisitedCells`·`SurveyedMarks`를 복원하고 기록이 있는 층의 지형을 미리 캐시한다(`OpenedWalls`는 복원하지 않음). **칸 진입:** 매 틱 플레이어 폰의 칸을 확인해 바뀌면 방문 기록(`FDungeonMapRecord::VisitedCells`) → `OnCellEntered(칸, 첫 방문)` → 방(`bIsRoom`)이면 폰에 `Event.Rune.RoomEnter` GameplayEvent(기본은 출정마다 방당 1회, `RunEnteredRooms`로 판단). **조회:** `GetCell`, `CellToWorld`, `WorldToCell`, `GetPlayerCell`, `GetVisitedCells`, `GetModuleAt`, 시드. `SetEdge`는 경계를 바꾸고 `OnEdgeChanged`를 보낸다(금 간 벽 파괴용). **층:** `BuildDungeon`은 1층을 짓고, `RequestFloorChange(층)`이 다음 틱에 현재 층을 지우고 그 층을 짓는다(`OnFloorChanged`). `GetCurrentFloor`·`GetNumFloors`·`GetCurrentFloorRecord`·`FindFloorRecord`·`FindFloorLayout`·`MovePlayerToCell`. `GenerateLayout(정의, MapSeed, 층)`. **지도 기록:** `GetMapRecord`, `SurveyMark(칸)`(조사 완료 기록 → `OnMarkSurveyed`), `IsMarkSurveyed`, `WorldToGridPosition`(실수 격자 좌표), `FindMarkRow`. 기록과 `RunEnteredRooms`는 `BuildDungeon`·`BuildDungeonWithMap`·`ClearDungeon` 때 비운다. |
 | `ADungeonModuleAct` | `Public/Level/DungeonModuleAct.h` | 칸 하나. 액터 위치 = 칸 중심, 바닥 윗면 높이. `BuildModule`이 바닥과 네 변의 벽을 만들고, 통로·금 간 벽 변은 가운데를 `PassageWidth`만큼 비운다. 금 간 벽 액터가 정의되지 않았으면 그 틈을 `CrackedWallColor` 벽으로 막는다. 메시·머티리얼·색·치수는 블루프린트 기본값. 역할별 바닥 색으로 입구(초록)·필수(파랑)·방(황토)·통로(회색)를 임시 구분한다. |
 | `ADungeonGridAct` | `Public/Level/DungeonGridAct.h` | 던전 레벨에 하나 둔다. 미리보기는 `PreviewFloor` 층을 그린다. 액터 위치가 (0,0) 칸 중심. `BeginPlay`에서 `bUseExpeditionLaunch`가 켜져 있고 `UExpeditionSubsys::IsExpeditionActive()`면 출정 정보로(`CarriedMap`이 있으면 `BuildDungeonWithMap`, 없으면 `BuildDungeon(던전, 0, 0, 위치)`), 진행 중인 출정이 없으면 액터의 `Dungeon`·`MapSeedOverride`·`RunSeed`로 `UDungeonSubsys::BuildDungeon`을 부르고 플레이어를 입구로 옮긴다. **에디터 미리보기:** Details의 `Dungeon|Preview` 버튼 `PreviewDungeon`·`PreviewRandomSeed`·`ClearPreview`가 Play 없이 `UDungeonSubsys::GenerateLayout`·`SpawnLayoutModules`로 같은 지형을 그린다(적·발견물 제외). 미리보기 액터는 Transient·`DungeonPreview` 태그라 레벨에 저장되지 않고 `BeginPlay`에서 지운다. 미리보기가 떠 있으면 `MapSeedOverride`·`Dungeon` 변경과 액터 이동 때 다시 그린다(`bAutoRefreshPreview`). `PreviewInfo`에 MapSeed·지형 CRC를 보여 준다. |
@@ -238,7 +256,9 @@ UAttributeSet
 | `UExpeditionSubsys` | `Public/Subsystem/ExpeditionSubsys.h` | 게임 인스턴스 서브시스템. 거점 자산(`FTownState`: 골드·보관 지도 `FStoredMap[]`), 출정 정보(`FExpeditionLaunch`), 정산 대기(`FExpeditionResult`)를 소유한다. `StartNewExpedition`·`StartExpeditionWithStoredMap`(보관함에서 제거 후 출정) → `FinishExpedition`(임시 룬 `ClearRunTempRunes`, 생존 시 `PendingResult` 기록, 사망 시 지도 소실, `TownLevel` 이동) → `SellPendingMap`·`StorePendingMap`·`SellStoredMap`과 판매가 계산(`EvaluateMap`·`EvaluatePendingMap`·`EvaluateStoredMap`, `GetQuestReward`는 M3-1 전까지 0). 상태 변경 시 `OnTownStateChanged` 브로드캐스트. 저장 연결용 `GetTownState`·`SetTownState`. |
 | `ADungeonReturnAct` | `Public/Level/DungeonReturnAct.h` | 1층 입구 귀환 지점(`IInteractIntf`). `UDungeonSubsys::SpawnLayoutModules`가 1층(`FloorIndex == 0`) 입구 칸 중심 + `ReturnOffset`에 스폰한다(클래스는 `UDungeonDefinitionDA::ReturnClass`, 비면 기본 클래스). 살아 있는 폰(`State.Dead` 없음)이 `InteractSphere` 안에서 E → `OnReturnRequested`(BP 연출) → `UExpeditionSubsys::FinishExpedition(폰, true)`. 기본 모습은 충돌 없는 노란 색 판(`ReturnColor`). |
 | `ATownPC` | `Public/Framework/TownPC.h` | 거점 레벨 컨트롤러(폰 없음). `BeginPlay`에서 `TownScreenClass`(`WBP_Town_Screen`) 위젯을 생성해 뷰포트에 올리고, 마우스 커서를 보이게 한 뒤 입력 모드를 `FInputModeUIOnly`(포커스 = 거점 화면)로 둔다. |
-| `UTownScreenWdgt` | `Public/Widget/TownScreenWdgt.h` | 최소 거점 화면(상태 없음, `UExpeditionSubsys`만 읽고 호출). `RebuildWidget`에서 Slate(`SBorder` + `SScrollBox` + `SVerticalBox`)로 머리(제목·골드), 정산 대기(판매가 내역·[판매]·[보관]), 보관 지도([이 지도로 출정]·[판매]), 새 지도로 출정 구역을 직접 만든다. `OnTownStateChanged`를 구독해 `Refresh`로 다시 그리며, 문구·글자 크기·색·여백은 WBP 클래스 기본값에서 조정한다. |
+| `UTownScreenWdgt` | `Public/Widget/TownScreenWdgt.h` | 거점 화면(`WBP_Town_Screen`, `UExpeditionSubsys`만 읽고 호출). 미리 만든 `BindWidget` 위젯 트리(`GoldText`·`PendingSection`·`PendingText`·`SellPendingButton`·`StorePendingButton`·`StorageFullNotice`·`StoredMapList`·`EmptyStorageNotice`·`DepartList`)를 `OnTownStateChanged`에서만 `Refresh`한다. `NativeConstruct`에서 버튼과 서브시스템 이벤트를 구독하고 출정 항목(`BuildDepartEntries`)을 한 번 생성하며, `NativeDestruct`에서 구독을 해제한다. 보관 지도 항목(`StoredMapEntryClass`)은 개수 변화에 맞춰 재사용한다. |
+| `UTownStoredMapEntryWdgt` | `Public/Widget/TownStoredMapEntryWdgt.h` | 거점 화면의 보관 지도 한 장 항목(`WBP_Town_StoredMapEntry`). `SetStoredMap`으로 `MapId`·`InfoText`·`DepartButton` 활성 상태를 갱신하고, `DepartButton`·`SellButton` 클릭 시 `UExpeditionSubsys::StartExpeditionWithStoredMap`·`SellStoredMap`을 호출한다. |
+| `UTownDepartEntryWdgt` | `Public/Widget/TownDepartEntryWdgt.h` | 거점 화면의 새 지도로 출정 항목(`WBP_Town_DepartEntry`). `SetDungeon`·`SetCanDepart`로 `LabelText`와 `DepartButton` 활성 상태를 설정하고, 클릭 시 `UExpeditionSubsys::StartNewExpedition`을 호출한다. |
 
 ### GameplayTag
 

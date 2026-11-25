@@ -2,168 +2,114 @@
 
 #include "CoreMinimal.h"
 #include "Blueprint/UserWidget.h"
-#include "Styling/SlateBrush.h"
 #include "Data/DungeonLayout.h"
 #include "DungeonMapWdgt.generated.h"
 
+class UBackpackWdgt;
+class UDungeonMapGridWdgt;
+class UDungeonMapInfoWdgt;
 class UDungeonSubsys;
-class UTexture2D;
 
 /**
- * Tab 지도 화면 (README 2장·6.1). UDungeonSubsys의 현재 층 지형과 그 층 기록을 매 프레임 직접 그린다(NativePaint).
- * 제목 줄에 층 이름·층 번호와 이 층/전체 층 기록 수를 보인다.
- * 열면 현재 층을 보고, 열어 둔 채 계단으로 층을 옮기면 옮겨 간 층으로 바뀐다(UDungeonSubsys::OnFloorChanged). 닫혀 있으면 아무것도 하지 않는다. 아래층 계단 칸(Exit)은 보라색 칸이다.
- * - 왼쪽: 방문한 칸, 방문 칸에서 이어진 통로(가 보지 않은 쪽은 짧은 출구 표시), 방문 칸에 붙은 금 간 벽,
- *         조사한 표식(기호·이름), 현재 칸 강조와 플레이어 위치 점. 북(+X)이 위, 동(+Y)이 오른쪽이다.
- * - 오른쪽: 탐사 배낭·안전 주머니 자리(M2-5). 지금은 빈 패널과 안내 문구만 그린다.
- * 위젯 트리가 없어도 동작한다. WBP_Dungeon_Map은 이 클래스를 부모로 두고 색·크기만 바꾼다.
- * 배낭 UI(M2-5)는 WBP에 위젯을 얹거나 이 클래스의 BackpackPanelWidth 영역에 배치한다.
+ * Tab 지도 화면 (README 2장·6.1). WBP_Dungeon_Map이 이 클래스를 부모로 위젯 트리를 미리 만들어 둔다.
+ * - 지형: MapGrid(UDungeonMapGridWdgt)가 NativePaint로 매 프레임 그린다.
+ * - 지도 정보: MapInfo(UDungeonMapInfoWdgt) 패널. 라벨은 WBP에 미리 적혀 있고 값만 MapInfo->Refresh가 바꾼다.
+ * - 층 넘기기 안내·알림: 문구는 WBP에 미리 적은 위젯이고, C++는 보이기/숨기기만 한다.
+ * - 오른쪽: 탐사 배낭(Backpack, UBackpackWdgt). 내용은 M2-5.
+ *
+ * 갱신 시점 (떠 있는 동안만 구독, NativeConstruct에서 구독하고 NativeDestruct에서 해제). 매 프레임 갱신하지 않는다.
+ * - NativeConstruct: ViewedFloor = INDEX_NONE(현재 층) → MapGrid->SetViewedFloor → RefreshInfo
+ * - UDungeonSubsys::OnDungeonBuilt·OnFloorChanged: 현재 층을 따라가게 되돌리고 RefreshInfo
+ * - UDungeonSubsys::OnCellEntered·OnMarkSurveyed·OnEdgeChanged: RefreshInfo
+ * - ShiftViewedFloor(ARAPC의 IA_MapFloor): 볼 층을 바꾸고 MapGrid->SetViewedFloor → RefreshInfo
+ *
+ * 클릭을 막지 않는다(NativeConstruct에서 HitTestInvisible). 문구·글꼴·배치는 모두 WBP 위젯 트리에서 바꾼다.
  */
-UCLASS()
+UCLASS(Abstract)
 class RA_API UDungeonMapWdgt : public UUserWidget
 {
 	GENERATED_BODY()
 
 public:
-	UDungeonMapWdgt(const FObjectInitializer& ObjectInitializer);
-
 	/**
-	 * 보고 있는 층을 Delta만큼 옮긴다 (+1 = 아래층). 처음 열면 현재 층을 본다.
+	 * 보고 있는 층을 Delta만큼 옮긴다 (+1 = 아래층, 0층~마지막 층으로 자른다). 처음 열면 현재 층을 본다.
 	 * ARAPC가 지도가 떠 있을 때 층 넘기기 입력(IA_MapFloor: 마우스 휠, ↑/↓)으로 부른다.
+	 * MapGrid->SetViewedFloor와 RefreshInfo를 부른다.
 	 */
 	UFUNCTION(BlueprintCallable, Category = "Map")
 	void ShiftViewedFloor(int32 Delta);
 
-	/** 지금 보고 있는 층 (0 = 1층) */
+	/** 지금 보고 있는 층 (0 = 1층). 던전이 없으면 0 */
 	UFUNCTION(BlueprintPure, Category = "Map")
 	int32 GetViewedFloor() const;
+
+	/**
+	 * 바깥 정보를 지금 상태로 맞춘다. 위의 이벤트에서만 부른다.
+	 * - MapInfo->Refresh(GetViewedFloor()) (던전이 없으면 MapInfo가 스스로 숨는다)
+	 * - FloorHintText: 던전이 있고 층이 2개 이상이면 보임, 아니면 Collapsed
+	 * - NoDungeonNotice: 던전이 없으면 보임
+	 * - UnvisitedFloorNotice: 던전이 있고 보는 층의 지형·기록이 없으면(안 가 본 층) 보임
+	 * 선택 위젯(BindWidgetOptional)이 없으면 그 항목은 건너뛴다.
+	 */
+	UFUNCTION(BlueprintCallable, Category = "Map")
+	void RefreshInfo();
 
 protected:
 	virtual void NativeConstruct() override;
 	virtual void NativeDestruct() override;
-	virtual int32 NativePaint(const FPaintArgs& Args, const FGeometry& AllottedGeometry, const FSlateRect& MyCullingRect,
-		FSlateWindowElementList& OutDrawElements, int32 LayerId, const FWidgetStyle& InWidgetStyle, bool bParentEnabled) const override;
 
-	// ---- 배치 ----
+	// ---- 위젯 트리 (WBP_Dungeon_Map에서 같은 이름으로 만든다) ----
 
-	/** 화면 가장자리 여백 (px) */
-	UPROPERTY(EditAnywhere, Category = "Map|Layout")
-	FMargin ScreenPadding = FMargin(48.f);
+	/** 지형 그림 (WBP_Dungeon_MapGrid) */
+	UPROPERTY(meta = (BindWidget))
+	TObjectPtr<UDungeonMapGridWdgt> MapGrid;
 
-	/** 오른쪽 배낭 자리(M2-5) 너비 (px). 0이면 그리지 않는다. */
-	UPROPERTY(EditAnywhere, Category = "Map|Layout", meta = (ClampMin = "0"))
-	float BackpackPanelWidth = 320.f;
+	/** 지도 정보 패널 (WBP_Dungeon_MapInfo). 라벨은 WBP, 값은 MapInfo->Refresh */
+	UPROPERTY(meta = (BindWidget))
+	TObjectPtr<UDungeonMapInfoWdgt> MapInfo;
 
-	/** 지도와 배낭 자리 사이 간격 (px) */
-	UPROPERTY(EditAnywhere, Category = "Map|Layout", meta = (ClampMin = "0"))
-	float PanelGap = 24.f;
+	/** 층 넘기기 안내 (문구는 WBP). 층이 하나면 숨긴다 */
+	UPROPERTY(meta = (BindWidgetOptional))
+	TObjectPtr<UWidget> FloorHintText;
 
-	/** 제목 줄 높이 (px) */
-	UPROPERTY(EditAnywhere, Category = "Map|Layout", meta = (ClampMin = "0"))
-	float HeaderHeight = 56.f;
+	/** 지형 자리 가운데의 "기록할 지도가 없다" 알림 (문구는 WBP). 던전이 없을 때만 보인다 */
+	UPROPERTY(meta = (BindWidgetOptional))
+	TObjectPtr<UWidget> NoDungeonNotice;
 
-	/** 칸 사각형 크기 (칸 간격 대비 비율) */
-	UPROPERTY(EditAnywhere, Category = "Map|Layout", meta = (ClampMin = "0.1", ClampMax = "1"))
-	float CellFillRatio = 0.68f;
+	/** 지형 자리 가운데의 "아직 내려가 보지 않은 층" 알림 (문구는 WBP). 안 가 본 층을 볼 때만 보인다 */
+	UPROPERTY(meta = (BindWidgetOptional))
+	TObjectPtr<UWidget> UnvisitedFloorNotice;
 
-	/** 통로 굵기 (칸 간격 대비 비율) */
-	UPROPERTY(EditAnywhere, Category = "Map|Layout", meta = (ClampMin = "0.01", ClampMax = "1"))
-	float PassageWidthRatio = 0.22f;
-
-	/** 금 간 벽 표시 길이 (칸 간격 대비 비율) */
-	UPROPERTY(EditAnywhere, Category = "Map|Layout", meta = (ClampMin = "0.01", ClampMax = "1"))
-	float CrackedWallLengthRatio = 0.4f;
-
-	/** 현재 칸 강조 테두리 두께 (칸 간격 대비 비율) */
-	UPROPERTY(EditAnywhere, Category = "Map|Layout", meta = (ClampMin = "0", ClampMax = "0.5"))
-	float CurrentCellHaloRatio = 0.06f;
-
-	/** 표식 기호 크기 (칸 간격 대비 비율) */
-	UPROPERTY(EditAnywhere, Category = "Map|Layout", meta = (ClampMin = "0.05", ClampMax = "1"))
-	float MarkIconRatio = 0.3f;
-
-	/** 플레이어 위치 점 크기 (px) */
-	UPROPERTY(EditAnywhere, Category = "Map|Layout", meta = (ClampMin = "1"))
-	float PlayerDotSize = 14.f;
-
-	UPROPERTY(EditAnywhere, Category = "Map|Layout", meta = (ClampMin = "1"))
-	int32 TitleFontSize = 18;
-
-	UPROPERTY(EditAnywhere, Category = "Map|Layout", meta = (ClampMin = "1"))
-	int32 LabelFontSize = 11;
-
-	// ---- 색 ----
-
-	UPROPERTY(EditAnywhere, Category = "Map|Color")
-	FLinearColor BackgroundColor = FLinearColor(0.f, 0.f, 0.f, 0.7f);
-
-	UPROPERTY(EditAnywhere, Category = "Map|Color")
-	FLinearColor PanelColor = FLinearColor(0.08f, 0.07f, 0.06f, 0.9f);
-
-	/** 칸 역할별 색. 없는 역할은 DefaultCellColor */
-	UPROPERTY(EditAnywhere, Category = "Map|Color")
-	TMap<EDungeonCellRole, FLinearColor> CellColors;
-
-	UPROPERTY(EditAnywhere, Category = "Map|Color")
-	FLinearColor DefaultCellColor = FLinearColor(0.55f, 0.5f, 0.45f);
-
-	UPROPERTY(EditAnywhere, Category = "Map|Color")
-	FLinearColor PassageColor = FLinearColor(0.75f, 0.7f, 0.6f);
-
-	UPROPERTY(EditAnywhere, Category = "Map|Color")
-	FLinearColor CrackedWallColor = FLinearColor(0.9f, 0.4f, 0.1f);
-
-	UPROPERTY(EditAnywhere, Category = "Map|Color")
-	FLinearColor CurrentCellColor = FLinearColor(1.f, 1.f, 1.f);
-
-	/** 표식 기호 색 (MapIcon이 없을 때 사각 기호) */
-	UPROPERTY(EditAnywhere, Category = "Map|Color")
-	FLinearColor MarkColor = FLinearColor(0.95f, 0.8f, 0.25f);
-
-	UPROPERTY(EditAnywhere, Category = "Map|Color")
-	FLinearColor PlayerColor = FLinearColor(0.9f, 0.15f, 0.15f);
-
-	UPROPERTY(EditAnywhere, Category = "Map|Color")
-	FLinearColor TextColor = FLinearColor(0.95f, 0.92f, 0.85f);
-
-	// ---- 문구 ----
-
-	/** 배낭 자리 안내 문구 (M2-5에서 배낭 UI로 바뀐다) */
-	UPROPERTY(EditAnywhere, Category = "Map|Text")
-	FText BackpackPlaceholderText;
-
-	/** 이번 출정에서 아직 가 보지 않은 층을 볼 때 문구 */
-	UPROPERTY(EditAnywhere, Category = "Map|Text")
-	FText UnvisitedFloorText;
-
-	/** 층 넘기기 안내 (제목 아래 오른쪽) */
-	UPROPERTY(EditAnywhere, Category = "Map|Text")
-	FText FloorBrowseHintText;
-
-	/** 지금 있는 층을 보고 있을 때 층 이름 뒤에 붙는 표시 */
-	UPROPERTY(EditAnywhere, Category = "Map|Text")
-	FText CurrentFloorMarkText;
-
-	/** 던전이 없을 때 문구 */
-	UPROPERTY(EditAnywhere, Category = "Map|Text")
-	FText NoDungeonText;
+	/** 탐사 배낭 (WBP_Backpack). 스스로 갱신한다 */
+	UPROPERTY(meta = (BindWidgetOptional))
+	TObjectPtr<UBackpackWdgt> Backpack;
 
 private:
+	UDungeonSubsys* GetDungeonSubsys() const;
+
+	/** Target이 있으면 보이기(HitTestInvisible)/숨기기(Collapsed) */
+	static void SetShown(UWidget* Target, bool bShown);
+
+	/** 볼 층을 바꾸고 MapGrid에 넘긴다 (INDEX_NONE = 현재 층) */
+	void SetViewedFloorInternal(int32 FloorIndex);
+
+	// UDungeonSubsys 이벤트
+	UFUNCTION()
+	void HandleDungeonBuilt();
+
 	/** 지도가 떠 있는 동안 층을 옮기면, 보고 있던 층과 상관없이 옮겨 간 층을 보여 준다. */
 	UFUNCTION()
 	void HandleFloorChanged(int32 FloorIndex);
 
-	/** 표식 행의 MapIcon 브러시. 처음 그릴 때 불러 두고 다시 쓴다. 아이콘이 없으면 nullptr */
-	const FSlateBrush* GetMarkIconBrush(const UDungeonSubsys& DungeonSubsys, FName MarkRowName) const;
+	UFUNCTION()
+	void HandleCellEntered(FIntPoint Coord, bool bFirstVisit);
+
+	UFUNCTION()
+	void HandleEdgeChanged(FIntPoint Coord, EDungeonDir Dir, EDungeonEdge NewEdge);
+
+	UFUNCTION()
+	void HandleMarkSurveyed(FIntPoint Coord, FName MarkRowName);
 
 	/** INDEX_NONE이면 현재 층을 따라간다 */
 	int32 ViewedFloor = INDEX_NONE;
-
-	/** 단색 사각형용 */
-	FSlateBrush WhiteBrush;
-
-	mutable TMap<FName, TSharedPtr<FSlateBrush>> MarkIconBrushes;
-
-	UPROPERTY(Transient)
-	mutable TArray<TObjectPtr<UTexture2D>> LoadedIcons;
 };

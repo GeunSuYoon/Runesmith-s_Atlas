@@ -221,6 +221,12 @@ public:
 	/** 층 정의. Floors가 비었거나 범위 밖이면 nullptr */
 	const FDungeonFloorDef* GetFloor(int32 FloorIndex) const { return Floors.IsValidIndex(FloorIndex) ? &Floors[FloorIndex] : nullptr; }
 
+	/**
+	 * 화면에 보일 던전 이름. DisplayName이 있으면 그것, 없으면 에셋 이름, 참조가 비었으면 빈 문구.
+	 * 지도 화면·거점 화면이 공통으로 쓴다. 소프트 참조는 필요하면 동기 로드한다.
+	 */
+	static FText GetDisplayNameSafe(const TSoftObjectPtr<UDungeonDefinitionDA>& Dungeon);
+
 	/** 그 층이 쓰는 격자 프리셋 테이블 */
 	UDataTable* GetGridPresetTable(int32 FloorIndex) const;
 

@@ -46,7 +46,7 @@ public:
 	/** RunSeed로 그 지형(층)의 적·발견물 배치를 만든다. 층 시드는 안에서 가른다. 지형은 바꾸지 않는다. */
 	static void GeneratePlacements(const UDungeonDefinitionDA& Definition, const FDungeonLayout& Layout, int32 RunSeed, TArray<FDungeonPlacement>& OutPlacements);
 
-	/** 0이면 새 무작위 시드(0이 아닌 값)를 돌려준다. */
+	/** 0이면 새 무작위 시드(양수)를 돌려준다. 0이 아닌 값은 그대로 돌려준다. */
 	static int32 ResolveSeed(int32 Seed);
 
 	/** 지형 요약 한 줄 (MapSeed, 프리셋, 지형 CRC, 표식 수). 로그·에디터 미리보기용 */

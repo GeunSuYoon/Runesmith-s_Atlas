@@ -1,90 +1,27 @@
 #include "Widget/TownScreenWdgt.h"
 
+#include "Components/Button.h"
+#include "Components/PanelWidget.h"
+#include "Components/TextBlock.h"
 #include "Data/DungeonDefinitionDA.h"
 #include "Data/ExpeditionDS.h"
 #include "Engine/GameInstance.h"
-#include "Styling/CoreStyle.h"
 #include "Subsystem/ExpeditionSubsys.h"
-#include "Widgets/Input/SButton.h"
-#include "Widgets/Layout/SBorder.h"
-#include "Widgets/Layout/SScrollBox.h"
-#include "Widgets/SBoxPanel.h"
-#include "Widgets/Text/STextBlock.h"
-
-namespace
-{
-	TSharedRef<STextBlock> MakeTownText(const FText& Text, int32 FontSize, const FLinearColor& Color)
-	{
-		return SNew(STextBlock)
-			.Text(Text)
-			.Font(FCoreStyle::GetDefaultFontStyle("Regular", FontSize))
-			.ColorAndOpacity(Color);
-	}
-
-	TSharedRef<SButton> MakeTownButton(const FText& Text, int32 FontSize, const FLinearColor& Color, FOnClicked OnClicked, bool bEnabled = true)
-	{
-		return SNew(SButton)
-			.OnClicked(MoveTemp(OnClicked))
-			.IsEnabled(bEnabled)
-			[
-				MakeTownText(Text, FontSize, Color)
-			];
-	}
-
-	FText GetDungeonName(const TSoftObjectPtr<UDungeonDefinitionDA>& Dungeon)
-	{
-		const UDungeonDefinitionDA* Definition = Dungeon.LoadSynchronous();
-		if (Definition && !Definition->DisplayName.IsEmpty())
-		{
-			return Definition->DisplayName;
-		}
-		return FText::FromString(Dungeon.GetAssetName());
-	}
-
-	FFormatNamedArguments MakeMapArguments(const TSoftObjectPtr<UDungeonDefinitionDA>& Dungeon, int32 MapSeed, const FMapValuation& Value)
-	{
-		FFormatNamedArguments Args;
-		Args.Add(TEXT("Dungeon"), GetDungeonName(Dungeon));
-		Args.Add(TEXT("MapSeed"), FText::AsNumber(MapSeed, &FNumberFormattingOptions::DefaultNoGrouping()));
-		Args.Add(TEXT("Cells"), FText::AsNumber(Value.VisitedCells));
-		Args.Add(TEXT("Marks"), FText::AsNumber(Value.SurveyedMarks));
-		Args.Add(TEXT("Total"), FText::AsNumber(Value.Total));
-		return Args;
-	}
-}
-
-void UTownScreenWdgt::Refresh()
-{
-	if (!ContentBox)
-	{
-		return;
-	}
-
-	ContentBox->ClearChildren();
-	if (UExpeditionSubsys* Expedition = GetExpeditionSubsys())
-	{
-		AddHeaderSection(*Expedition);
-		AddPendingSection(*Expedition);
-		AddStoredMapsSection(*Expedition);
-		AddDepartSection(*Expedition);
-	}
-	else
-	{
-		ContentBox->AddSlot().AutoHeight()
-		[
-			MakeTownText(TitleText, TitleFontSize, TextColor)
-		];
-	}
-}
+#include "Widget/TownDepartEntryWdgt.h"
+#include "Widget/TownStoredMapEntryWdgt.h"
 
 void UTownScreenWdgt::NativeConstruct()
 {
 	Super::NativeConstruct();
 
+	SellPendingButton->OnClicked.AddUniqueDynamic(this, &UTownScreenWdgt::HandleSellPendingClicked);
+	StorePendingButton->OnClicked.AddUniqueDynamic(this, &UTownScreenWdgt::HandleStorePendingClicked);
+	BuildDepartEntries();
 	if (UExpeditionSubsys* Expedition = GetExpeditionSubsys())
 	{
-		Expedition->OnTownStateChanged.AddDynamic(this, &UTownScreenWdgt::HandleTownStateChanged);
+		Expedition->OnTownStateChanged.AddUniqueDynamic(this, &UTownScreenWdgt::HandleTownStateChanged);
 	}
+	Refresh();
 }
 
 void UTownScreenWdgt::NativeDestruct()
@@ -93,32 +30,27 @@ void UTownScreenWdgt::NativeDestruct()
 	{
 		Expedition->OnTownStateChanged.RemoveDynamic(this, &UTownScreenWdgt::HandleTownStateChanged);
 	}
+	if (SellPendingButton)
+	{
+		SellPendingButton->OnClicked.RemoveDynamic(this, &UTownScreenWdgt::HandleSellPendingClicked);
+	}
+	if (StorePendingButton)
+	{
+		StorePendingButton->OnClicked.RemoveDynamic(this, &UTownScreenWdgt::HandleStorePendingClicked);
+	}
 
 	Super::NativeDestruct();
 }
 
-TSharedRef<SWidget> UTownScreenWdgt::RebuildWidget()
+void UTownScreenWdgt::Refresh()
 {
-	const TSharedRef<SBorder> Panel = SNew(SBorder)
-		.BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush"))
-		.BorderBackgroundColor(PanelColor)
-		.Padding(PanelPadding)
-		[
-			SNew(SScrollBox)
-			+ SScrollBox::Slot()
-			[
-				SAssignNew(ContentBox, SVerticalBox)
-			]
-		];
-
-	Refresh();
-	return Panel;
-}
-
-void UTownScreenWdgt::ReleaseSlateResources(bool bReleaseChildren)
-{
-	Super::ReleaseSlateResources(bReleaseChildren);
-	ContentBox.Reset();
+	if (const UExpeditionSubsys* Expedition = GetExpeditionSubsys())
+	{
+		RefreshGold(*Expedition);
+		RefreshPending(*Expedition);
+		RefreshStoredMaps(*Expedition);
+		RefreshDepartEntries(*Expedition);
+	}
 }
 
 UExpeditionSubsys* UTownScreenWdgt::GetExpeditionSubsys() const
@@ -127,175 +59,134 @@ UExpeditionSubsys* UTownScreenWdgt::GetExpeditionSubsys() const
 	return GameInstance ? GameInstance->GetSubsystem<UExpeditionSubsys>() : nullptr;
 }
 
-void UTownScreenWdgt::AddHeaderSection(UExpeditionSubsys& Expedition)
+void UTownScreenWdgt::RefreshGold(const UExpeditionSubsys& Expedition)
 {
 	FFormatNamedArguments Args;
 	Args.Add(TEXT("Gold"), FText::AsNumber(Expedition.GetGold()));
-
-	ContentBox->AddSlot().AutoHeight()
-	[
-		MakeTownText(TitleText, TitleFontSize, TextColor)
-	];
-	ContentBox->AddSlot().AutoHeight()
-	[
-		MakeTownText(FText::Format(GoldFormat, Args), FontSize, TextColor)
-	];
+	GoldText->SetText(FText::Format(GoldFormat, Args));
 }
 
-void UTownScreenWdgt::AddPendingSection(UExpeditionSubsys& Expedition)
+void UTownScreenWdgt::RefreshPending(const UExpeditionSubsys& Expedition)
 {
 	if (!Expedition.HasPendingResult())
 	{
+		PendingSection->SetVisibility(ESlateVisibility::Collapsed);
 		return;
 	}
 
 	const FExpeditionResult& Result = Expedition.GetPendingResult();
 	const FMapValuation Value = Expedition.EvaluatePendingMap();
-	FFormatNamedArguments Args = MakeMapArguments(Result.Dungeon, Result.Record.MapSeed, Value);
+	FFormatNamedArguments Args;
+	Args.Add(TEXT("Dungeon"), UDungeonDefinitionDA::GetDisplayNameSafe(Result.Dungeon));
+	Args.Add(TEXT("MapSeed"), FText::AsNumber(Result.Record.MapSeed, &FNumberFormattingOptions::DefaultNoGrouping()));
+	Args.Add(TEXT("Cells"), FText::AsNumber(Value.VisitedCells));
 	Args.Add(TEXT("CellGold"), FText::AsNumber(Value.CellGold));
+	Args.Add(TEXT("Marks"), FText::AsNumber(Value.SurveyedMarks));
 	Args.Add(TEXT("MarkGold"), FText::AsNumber(Value.MarkGold));
 	Args.Add(TEXT("Quest"), FText::AsNumber(Value.QuestReward));
+	Args.Add(TEXT("Total"), FText::AsNumber(Value.Total));
+
 	const bool bCanStore = Expedition.CanStoreMap();
-
-	ContentBox->AddSlot().AutoHeight().Padding(0.f, SectionSpacing, 0.f, 0.f)
-	[
-		MakeTownText(PendingHeaderText, FontSize, TextColor)
-	];
-	ContentBox->AddSlot().AutoHeight()
-	[
-		MakeTownText(FText::Format(PendingFormat, Args), FontSize, TextColor)
-	];
-	ContentBox->AddSlot().AutoHeight()
-	[
-		SNew(SHorizontalBox)
-		+ SHorizontalBox::Slot().AutoWidth()
-		[
-			MakeTownButton(SellText, FontSize, TextColor, FOnClicked::CreateUObject(this, &UTownScreenWdgt::HandleSellPending))
-		]
-		+ SHorizontalBox::Slot().AutoWidth()
-		[
-			MakeTownButton(StoreText, FontSize, TextColor, FOnClicked::CreateUObject(this, &UTownScreenWdgt::HandleStorePending), bCanStore)
-		]
-	];
-
-	if (!bCanStore)
+	PendingText->SetText(FText::Format(PendingFormat, Args));
+	StorePendingButton->SetIsEnabled(bCanStore);
+	if (StorageFullNotice)
 	{
-		ContentBox->AddSlot().AutoHeight()
-		[
-			MakeTownText(StorageFullText, FontSize, TextColor)
-		];
+		StorageFullNotice->SetVisibility(bCanStore ? ESlateVisibility::Collapsed : ESlateVisibility::HitTestInvisible);
 	}
+	PendingSection->SetVisibility(ESlateVisibility::SelfHitTestInvisible);
 }
 
-void UTownScreenWdgt::AddStoredMapsSection(UExpeditionSubsys& Expedition)
+void UTownScreenWdgt::RefreshStoredMaps(const UExpeditionSubsys& Expedition)
 {
-	ContentBox->AddSlot().AutoHeight().Padding(0.f, SectionSpacing, 0.f, 0.f)
-	[
-		MakeTownText(StoredHeaderText, FontSize, TextColor)
-	];
-
-	const TArray<FStoredMap>& StoredMaps = Expedition.GetStoredMaps();
-	if (StoredMaps.IsEmpty())
+	const TArray<FStoredMap>& Maps = Expedition.GetStoredMaps();
+	if (EmptyStorageNotice)
 	{
-		ContentBox->AddSlot().AutoHeight()
-		[
-			MakeTownText(EmptyStorageText, FontSize, TextColor)
-		];
+		EmptyStorageNotice->SetVisibility(Maps.IsEmpty() ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Collapsed);
+	}
+
+	if (!StoredMapEntryClass)
+	{
+		static bool bLoggedMissingClass = false;
+		if (!bLoggedMissingClass)
+		{
+			UE_LOG(LogExpedition, Warning, TEXT("%s: StoredMapEntryClass가 설정되지 않았습니다."), *GetName());
+			bLoggedMissingClass = true;
+		}
 		return;
 	}
 
-	const bool bCanDepart = Expedition.CanDepart();
-	for (const FStoredMap& Map : StoredMaps)
+	while (StoredMapEntries.Num() > Maps.Num())
 	{
-		const FMapValuation Value = Expedition.EvaluateStoredMap(Map.MapId);
-		const FFormatNamedArguments Args = MakeMapArguments(Map.Dungeon, Map.Record.MapSeed, Value);
+		StoredMapEntries.Last()->RemoveFromParent();
+		StoredMapEntries.Pop();
+	}
 
-		ContentBox->AddSlot().AutoHeight()
-		[
-			SNew(SHorizontalBox)
-			+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
-			[
-				MakeTownText(FText::Format(StoredMapFormat, Args), FontSize, TextColor)
-			]
-			+ SHorizontalBox::Slot().AutoWidth()
-			[
-				MakeTownButton(DepartStoredText, FontSize, TextColor,
-					FOnClicked::CreateUObject(this, &UTownScreenWdgt::HandleDepartStoredMap, Map.MapId), bCanDepart)
-			]
-			+ SHorizontalBox::Slot().AutoWidth()
-			[
-				MakeTownButton(SellText, FontSize, TextColor, FOnClicked::CreateUObject(this, &UTownScreenWdgt::HandleSellStoredMap, Map.MapId))
-			]
-		];
+	while (StoredMapEntries.Num() < Maps.Num())
+	{
+		UTownStoredMapEntryWdgt* Entry = CreateWidget<UTownStoredMapEntryWdgt>(this, StoredMapEntryClass);
+		if (!Entry || !StoredMapList->AddChild(Entry))
+		{
+			break;
+		}
+		StoredMapEntries.Add(Entry);
+	}
+
+	const bool bCanDepart = Expedition.CanDepart();
+	for (int32 Index = 0; Index < StoredMapEntries.Num(); ++Index)
+	{
+		const FStoredMap& Map = Maps[Index];
+		StoredMapEntries[Index]->SetStoredMap(Map, Expedition.EvaluateStoredMap(Map.MapId), bCanDepart);
 	}
 }
 
-void UTownScreenWdgt::AddDepartSection(UExpeditionSubsys& Expedition)
+void UTownScreenWdgt::RefreshDepartEntries(const UExpeditionSubsys& Expedition)
 {
-	ContentBox->AddSlot().AutoHeight().Padding(0.f, SectionSpacing, 0.f, 0.f)
-	[
-		MakeTownText(DepartHeaderText, FontSize, TextColor)
-	];
-
 	const bool bCanDepart = Expedition.CanDepart();
+	for (UTownDepartEntryWdgt* Entry : DepartEntries)
+	{
+		Entry->SetCanDepart(bCanDepart);
+	}
+}
+
+void UTownScreenWdgt::BuildDepartEntries()
+{
+	DepartList->ClearChildren();
+	DepartEntries.Reset();
+	if (!DepartEntryClass)
+	{
+		UE_LOG(LogExpedition, Warning, TEXT("%s: DepartEntryClass가 설정되지 않았습니다."), *GetName());
+		return;
+	}
+
 	for (const TSoftObjectPtr<UDungeonDefinitionDA>& Dungeon : GetDefault<UExpeditionDS>()->ExpeditionDungeons)
 	{
-		FFormatNamedArguments Args;
-		Args.Add(TEXT("Dungeon"), GetDungeonName(Dungeon));
-		ContentBox->AddSlot().AutoHeight().HAlign(HAlign_Left)
-		[
-			MakeTownButton(FText::Format(DepartNewFormat, Args), FontSize, TextColor,
-				FOnClicked::CreateUObject(this, &UTownScreenWdgt::HandleDepartNew, Dungeon), bCanDepart)
-		];
+		UTownDepartEntryWdgt* Entry = CreateWidget<UTownDepartEntryWdgt>(this, DepartEntryClass);
+		if (!Entry || !DepartList->AddChild(Entry))
+		{
+			continue;
+		}
+		DepartEntries.Add(Entry);
+		Entry->SetDungeon(Dungeon);
 	}
-}
-
-FReply UTownScreenWdgt::HandleSellPending()
-{
-	if (UExpeditionSubsys* Expedition = GetExpeditionSubsys())
-	{
-		Expedition->SellPendingMap();
-	}
-	return FReply::Handled();
-}
-
-FReply UTownScreenWdgt::HandleStorePending()
-{
-	if (UExpeditionSubsys* Expedition = GetExpeditionSubsys())
-	{
-		Expedition->StorePendingMap();
-	}
-	return FReply::Handled();
-}
-
-FReply UTownScreenWdgt::HandleSellStoredMap(FGuid MapId)
-{
-	if (UExpeditionSubsys* Expedition = GetExpeditionSubsys())
-	{
-		Expedition->SellStoredMap(MapId);
-	}
-	return FReply::Handled();
-}
-
-FReply UTownScreenWdgt::HandleDepartStoredMap(FGuid MapId)
-{
-	if (UExpeditionSubsys* Expedition = GetExpeditionSubsys())
-	{
-		Expedition->StartExpeditionWithStoredMap(MapId);
-	}
-	return FReply::Handled();
-}
-
-FReply UTownScreenWdgt::HandleDepartNew(TSoftObjectPtr<UDungeonDefinitionDA> Dungeon)
-{
-	if (UExpeditionSubsys* Expedition = GetExpeditionSubsys())
-	{
-		Expedition->StartNewExpedition(Dungeon.LoadSynchronous());
-	}
-	return FReply::Handled();
 }
 
 void UTownScreenWdgt::HandleTownStateChanged()
 {
 	Refresh();
+}
+
+void UTownScreenWdgt::HandleSellPendingClicked()
+{
+	if (UExpeditionSubsys* Expedition = GetExpeditionSubsys())
+	{
+		Expedition->SellPendingMap();
+	}
+}
+
+void UTownScreenWdgt::HandleStorePendingClicked()
+{
+	if (UExpeditionSubsys* Expedition = GetExpeditionSubsys())
+	{
+		Expedition->StorePendingMap();
+	}
 }
