@@ -97,11 +97,7 @@ void ARAPC::BeginPlay()
 	// 이전 레벨(거점 화면 등)이 남긴 UI 전용 입력 모드를 게임 입력으로 되돌린다. 입력 모드는 레벨을 옮겨도 뷰포트에 남는다.
 	if (IsLocalController())
 	{
-		FInputModeGameAndUI InputMode;
-		InputMode.SetHideCursorDuringCapture(false);
-		InputMode.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock);
-		SetInputMode(InputMode);
-		SetShowMouseCursor(true);
+		ApplyGameInputMode();
 	}
 
 	if (UEnhancedInputLocalPlayerSubsystem* Subsystem = ULocalPlayer::GetSubsystem<UEnhancedInputLocalPlayerSubsystem>(GetLocalPlayer()))
@@ -376,8 +372,15 @@ void ARAPC::HandleRuneChoiceResolved(UObject* Source, URuneDefinitionDA* Chosen)
 		SetPause(false);
 	}
 
-	FInputModeGameOnly InputMode;
-	InputMode.SetConsumeCaptureMouseDown(false);
+	ApplyGameInputMode();
+}
+
+void ARAPC::ApplyGameInputMode()
+{
+	// 커서 조준을 위해 커서를 늘 보이고, 클릭 중에도 숨기거나 뷰포트에 가두지 않는다.
+	FInputModeGameAndUI InputMode;
+	InputMode.SetHideCursorDuringCapture(false);
+	InputMode.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock);
 	SetInputMode(InputMode);
 	SetShowMouseCursor(true);
 }

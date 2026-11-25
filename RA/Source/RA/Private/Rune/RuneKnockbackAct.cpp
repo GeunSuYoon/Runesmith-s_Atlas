@@ -6,6 +6,20 @@
 #include "GAS/RAGameplayTags.h"
 #include "GameFramework/Character.h"
 
+namespace
+{
+	/** 밀리는 중인 대상이 아직 살아 있는지. 넉백 도중에는 태그 조건(TargetTagRequirements)을 다시 보지 않는다. */
+	bool IsPushedCharacterAlive(const ACharacter* Character)
+	{
+		if (!IsValid(Character) || Character->IsActorBeingDestroyed())
+		{
+			return false;
+		}
+		const UAbilitySystemComponent* ASC = UAbilitySystemGlobals::GetAbilitySystemComponentFromActor(Character);
+		return !ASC || !ASC->HasMatchingGameplayTag(RATags::State_Dead);
+	}
+}
+
 ARuneKnockbackAct::ARuneKnockbackAct()
 {
 	PrimaryActorTick.bCanEverTick = true;
@@ -16,7 +30,7 @@ void ARuneKnockbackAct::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
 	ACharacter* Character = PushedCharacter.Get();
-	if (bFinished || !IsValidEffectTarget(Character))
+	if (bFinished || !IsPushedCharacterAlive(Character))
 	{
 		FinishKnockback();
 		return;
@@ -33,7 +47,7 @@ void ARuneKnockbackAct::Tick(float DeltaSeconds)
 
 	ElapsedTime += StepTime;
 	RemainingDistance -= StepDistance;
-	if (!IsValidEffectTarget(Character))
+	if (!IsPushedCharacterAlive(Character))
 	{
 		FinishKnockback();
 	}

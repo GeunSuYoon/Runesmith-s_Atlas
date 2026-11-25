@@ -274,12 +274,28 @@ bool URuneCombatComp::ApplyHookEffect(const URuneDefinitionDA& Rune, int32 Stack
 
 void URuneCombatComp::RefreshStackGrants(UAbilitySystemComponent* ASC)
 {
-	RemoveStackGrants(ASC);
+	// 사라졌거나 중첩 수가 바뀐 룬의 부여분만 뗀다.
+	for (auto It = StackGrants.CreateIterator(); It; ++It)
+	{
+		const int32* CurrentStack = RuneStacks.Find(It.Key());
+		if (!CurrentStack || *CurrentStack != It.Value().Stack)
+		{
+			RemoveRuneGrant(ASC, It.Value());
+			It.RemoveCurrent();
+		}
+	}
 
 	for (const TPair<FName, int32>& Pair : RuneStacks)
 	{
+		if (StackGrants.Contains(Pair.Key))
+		{
+			continue;
+		}
+
 		URuneDefinitionDA* Rune = RuneDefinitions.FindRef(Pair.Key);
 		const int32 Stack = Pair.Value;
+		FRuneStackGrant& Grant = StackGrants.Add(Pair.Key);
+		Grant.Stack = Stack;
 		const FRuneStackLevel* Level = Rune->GetStackLevel(Stack);
 		if (!Level)
 		{
@@ -312,7 +328,7 @@ void URuneCombatComp::RefreshStackGrants(UAbilitySystemComponent* ASC)
 			const FActiveGameplayEffectHandle Handle = ASC->ApplyGameplayEffectSpecToSelf(*Spec.Data.Get());
 			if (Handle.IsValid())
 			{
-				AppliedPassiveEffects.Add(Handle);
+				Grant.Effects.Add(Handle);
 			}
 		}
 
@@ -323,7 +339,7 @@ void URuneCombatComp::RefreshStackGrants(UAbilitySystemComponent* ASC)
 				const FGameplayAbilitySpecHandle Handle = ASC->GiveAbility(FGameplayAbilitySpec(AbilityClass, Stack, INDEX_NONE, Rune));
 				if (Handle.IsValid())
 				{
-					GrantedAbilityHandles.Add(Handle);
+					Grant.Abilities.Add(Handle);
 				}
 			}
 		}
@@ -332,18 +348,26 @@ void URuneCombatComp::RefreshStackGrants(UAbilitySystemComponent* ASC)
 
 void URuneCombatComp::RemoveStackGrants(UAbilitySystemComponent* ASC)
 {
+	for (TPair<FName, FRuneStackGrant>& Pair : StackGrants)
+	{
+		RemoveRuneGrant(ASC, Pair.Value);
+	}
+	StackGrants.Reset();
+}
+
+void URuneCombatComp::RemoveRuneGrant(UAbilitySystemComponent* ASC, FRuneStackGrant& Grant)
+{
 	if (ASC)
 	{
-		for (const FGameplayAbilitySpecHandle& Handle : GrantedAbilityHandles)
+		for (const FGameplayAbilitySpecHandle& Handle : Grant.Abilities)
 		{
 			ASC->ClearAbility(Handle);
 		}
-		for (const FActiveGameplayEffectHandle& Handle : AppliedPassiveEffects)
+		for (const FActiveGameplayEffectHandle& Handle : Grant.Effects)
 		{
 			ASC->RemoveActiveGameplayEffect(Handle);
 		}
 	}
-
-	GrantedAbilityHandles.Reset();
-	AppliedPassiveEffects.Reset();
+	Grant.Abilities.Reset();
+	Grant.Effects.Reset();
 }

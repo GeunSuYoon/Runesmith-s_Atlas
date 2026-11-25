@@ -3,6 +3,7 @@
 #include "AbilitySystemComponent.h"
 #include "Engine/World.h"
 #include "GameplayEffect.h"
+#include "GAS/RAGameplayTags.h"
 #include "Rune/RuneEffectAct.h"
 #include "TimerManager.h"
 
@@ -10,6 +11,8 @@ URuneFollowUpGA::URuneFollowUpGA()
 {
 	InstancingPolicy = EGameplayAbilityInstancingPolicy::InstancedPerActor;
 	bRetriggerInstancedAbility = false;
+	// 마지막 피해로 죽은 주인에게서 같은 실행 안에 나간 능력치 이벤트로 발동하지 않게 한다.
+	ActivationBlockedTags.AddTag(RATags::State_Dead);
 }
 
 void URuneFollowUpGA::OnGiveAbility(const FGameplayAbilityActorInfo* ActorInfo, const FGameplayAbilitySpec& Spec)
