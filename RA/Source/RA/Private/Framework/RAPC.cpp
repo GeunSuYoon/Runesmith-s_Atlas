@@ -7,6 +7,7 @@
 #include "EnhancedInputComponent.h"
 #include "EnhancedInputSubsystems.h"
 #include "Engine/LocalPlayer.h"
+#include "Engine/World.h"
 #include "GameFramework/Pawn.h"
 #include "GAS/RAGameplayTags.h"
 #include "InputActionValue.h"
@@ -110,6 +111,12 @@ void ARAPC::BeginPlay()
 			Subsystem->AddMappingContext(DefaultMappingContext, 0);
 		}
 	}
+
+	if (URuneChoiceSubsys* RuneChoice = GetWorld()->GetSubsystem<URuneChoiceSubsys>())
+	{
+		RuneChoice->OnRuneChoiceRequested.AddUniqueDynamic(this, &ARAPC::HandleRuneChoiceRequested);
+		RuneChoice->OnRuneChoiceResolved.AddUniqueDynamic(this, &ARAPC::HandleRuneChoiceResolved);
+	}
 }
 
 void ARAPC::SetupInputComponent()
@@ -169,6 +176,11 @@ void ARAPC::OnMove(const FInputActionValue& Value)
 
 void ARAPC::OnDodge()
 {
+	if (IsRuneChoiceOpen())
+	{
+		return;
+	}
+
 	if (UAbilitySystemComponent* ASC = UAbilitySystemBlueprintLibrary::GetAbilitySystemComponent(GetPawn()))
 	{
 		ASC->TryActivateAbilitiesByTag(FGameplayTagContainer(RATags::Ability_Dodge));
@@ -177,6 +189,11 @@ void ARAPC::OnDodge()
 
 void ARAPC::OnAttack()
 {
+	if (IsRuneChoiceOpen())
+	{
+		return;
+	}
+
 	APawn* ControlledPawn = GetPawn();
 	UAbilitySystemComponent* ASC = UAbilitySystemBlueprintLibrary::GetAbilitySystemComponent(ControlledPawn);
 	if (!ASC)
@@ -208,6 +225,11 @@ void ARAPC::OnAttack()
 
 void ARAPC::OnInteract()
 {
+	if (IsRuneChoiceOpen())
+	{
+		return;
+	}
+
 	APawn* ControlledPawn = GetPawn();
 	if (!ControlledPawn)
 	{
@@ -281,18 +303,83 @@ void ARAPC::OnMapFloor(const FInputActionValue& Value)
 
 void ARAPC::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
-	// T011: 3지선다 구독 해제, 위젯 정리.
+	if (URuneChoiceSubsys* RuneChoice = GetWorld()->GetSubsystem<URuneChoiceSubsys>())
+	{
+		RuneChoice->OnRuneChoiceRequested.RemoveDynamic(this, &ARAPC::HandleRuneChoiceRequested);
+		RuneChoice->OnRuneChoiceResolved.RemoveDynamic(this, &ARAPC::HandleRuneChoiceResolved);
+	}
+	if (RuneChoiceWidget)
+	{
+		HandleRuneChoiceResolved(nullptr, nullptr);
+	}
+	if (MapWidget)
+	{
+		MapWidget->RemoveFromParent();
+		MapWidget = nullptr;
+	}
 	Super::EndPlay(EndPlayReason);
 }
 
 void ARAPC::HandleRuneChoiceRequested(const FRuneChoiceRequest& Request)
 {
-	// T011: 헤더 계약대로 구현한다.
+	if (!IsLocalController() || Request.Chooser.Get() != GetPawn() || !Request.Chooser.IsValid() || IsRuneChoiceOpen())
+	{
+		return;
+	}
+
+	const URuneChoiceSubsys* RuneChoice = GetWorld()->GetSubsystem<URuneChoiceSubsys>();
+	if (!RuneChoice || !RuneChoice->HasPendingChoice())
+	{
+		return;
+	}
+	if (RuneChoiceWidgetClass)
+	{
+		RuneChoiceWidget = CreateWidget<URuneChoiceWdgt>(this, RuneChoiceWidgetClass);
+	}
+	if (!RuneChoiceWidget)
+	{
+		UE_LOG(LogRA, Warning, TEXT("'%s' 룬 선택 위젯을 만들 수 없습니다. RuneChoiceWidgetClass를 확인하세요."), *GetNameSafe(this));
+		return;
+	}
+
+	RuneChoiceWidget->SetIsFocusable(true);
+	RuneChoiceWidget->AddToViewport(RuneChoiceWidgetZOrder);
+	if (!IsRuneChoiceOpen())
+	{
+		return;
+	}
+	RuneChoiceWidget->SetRequest(Request);
+
+	FInputModeGameAndUI InputMode;
+	InputMode.SetWidgetToFocus(RuneChoiceWidget->TakeWidget());
+	InputMode.SetHideCursorDuringCapture(false);
+	InputMode.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock);
+	SetInputMode(InputMode);
+	SetShowMouseCursor(true);
+	if (bPauseWhileRuneChoice)
+	{
+		SetPause(true);
+	}
 }
 
 void ARAPC::HandleRuneChoiceResolved(UObject* Source, URuneDefinitionDA* Chosen)
 {
-	// T011: 헤더 계약대로 구현한다.
+	if (!RuneChoiceWidget)
+	{
+		return;
+	}
+
+	RuneChoiceWidget->RemoveFromParent();
+	RuneChoiceWidget = nullptr;
+	if (bPauseWhileRuneChoice)
+	{
+		SetPause(false);
+	}
+
+	FInputModeGameOnly InputMode;
+	InputMode.SetConsumeCaptureMouseDown(false);
+	SetInputMode(InputMode);
+	SetShowMouseCursor(true);
 }
 
 bool ARAPC::IsRuneChoiceOpen() const
