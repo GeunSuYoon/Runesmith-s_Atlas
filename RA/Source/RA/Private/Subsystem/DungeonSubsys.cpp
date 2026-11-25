@@ -555,7 +555,8 @@ int32 UDungeonSubsys::ResolveSeed(int32 Seed)
 {
 	while (Seed == 0)
 	{
-		Seed = (int32)HashCombine(GetTypeHash(FDateTime::UtcNow().GetTicks()), (uint32)FMath::Rand());
+		// 부호 비트를 지워 무작위 시드는 항상 양수(1 ~ int32 최댓값)로 만든다. 지도·거점 화면에 음수로 보이지 않게 한다.
+		Seed = (int32)(HashCombine(GetTypeHash(FDateTime::UtcNow().GetTicks()), (uint32)FMath::Rand()) & 0x7FFFFFFFu);
 	}
 	return Seed;
 }
