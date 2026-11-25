@@ -9,6 +9,7 @@
 #include "Level/CrackedWallAct.h"
 #include "Level/DungeonMarkAct.h"
 #include "Level/DungeonModuleAct.h"
+#include "Level/DungeonReturnAct.h"
 #include "Level/DungeonStairsAct.h"
 #include "Misc/Crc.h"
 
@@ -565,6 +566,19 @@ int32 UDungeonSubsys::ResolveSeed(int32 Seed)
 
 bool UDungeonSubsys::BuildDungeon(UDungeonDefinitionDA* InDefinition, int32 MapSeed, int32 InRunSeed, const FTransform& Origin)
 {
+	return BuildDungeonInternal(InDefinition, MapSeed, InRunSeed, Origin, nullptr);
+}
+
+bool UDungeonSubsys::BuildDungeonInternal(UDungeonDefinitionDA* InDefinition, int32 MapSeed, int32 InRunSeed, const FTransform& Origin,
+	const FDungeonMapRecord* CarriedRecord)
+{
+	// 호출자가 현재 던전 기록을 넘겨도 ClearDungeon 뒤에 그 기록을 쓸 수 있게 한다.
+	FDungeonMapRecord CurrentRecord;
+	if (CarriedRecord == &MapRecord)
+	{
+		CurrentRecord = MoveTemp(MapRecord);
+		CarriedRecord = &CurrentRecord;
+	}
 	ClearDungeon();
 	if (!InDefinition)
 	{
@@ -573,7 +587,7 @@ bool UDungeonSubsys::BuildDungeon(UDungeonDefinitionDA* InDefinition, int32 MapS
 	}
 
 	Definition = InDefinition;
-	BaseMapSeed = ResolveSeed(MapSeed != 0 ? MapSeed : InDefinition->MapSeed);
+	BaseMapSeed = CarriedRecord ? CarriedRecord->MapSeed : ResolveSeed(MapSeed != 0 ? MapSeed : InDefinition->MapSeed);
 	RunSeed = ResolveSeed(InRunSeed);
 	GridOrigin = Origin;
 	GridOrigin.SetScale3D(FVector::OneVector);
@@ -582,6 +596,24 @@ bool UDungeonSubsys::BuildDungeon(UDungeonDefinitionDA* InDefinition, int32 MapS
 	MapRecord.MapSeed = BaseMapSeed;
 	MapRecord.Floors.SetNum(Definition->GetNumFloors());
 	FloorLayouts.SetNum(Definition->GetNumFloors());
+	if (CarriedRecord)
+	{
+		const int32 SharedFloorCount = FMath::Min(MapRecord.Floors.Num(), CarriedRecord->Floors.Num());
+		for (int32 FloorIndex = 0; FloorIndex < SharedFloorCount; ++FloorIndex)
+		{
+			FDungeonFloorRecord& FloorRecord = MapRecord.Floors[FloorIndex];
+			FloorRecord.VisitedCells = CarriedRecord->Floors[FloorIndex].VisitedCells;
+			FloorRecord.SurveyedMarks = CarriedRecord->Floors[FloorIndex].SurveyedMarks;
+
+			// 재출정 직후에도 지도 화면에서 이전에 기록한 층을 볼 수 있게 지형만 캐시한다.
+			if (FloorIndex > 0 && (!FloorRecord.VisitedCells.IsEmpty() || !FloorRecord.SurveyedMarks.IsEmpty()))
+			{
+				GenerateLayout(*Definition, BaseMapSeed, FloorIndex, FloorLayouts[FloorIndex]);
+			}
+		}
+		UE_LOG(LogDungeon, Log, TEXT("지도 들고 출정: MapSeed=%d, 미리 그린 칸 %d개, 표식 %d개"),
+			BaseMapSeed, MapRecord.GetTotalVisitedCells(), MapRecord.GetTotalSurveyedMarks());
+	}
 
 	if (!BuildFloor(0))
 	{
@@ -686,6 +718,23 @@ void UDungeonSubsys::SpawnLayoutModules(UWorld* World, const UDungeonDefinitionD
 		if (InLayout.FloorIndex > 0)
 		{
 			SpawnStairs(InLayout.EntranceCoord, false);
+		}
+	}
+
+	if (InLayout.FloorIndex == 0)
+	{
+		UClass* ReturnClass = InDefinition.ReturnClass.LoadSynchronous();
+		if (!ReturnClass)
+		{
+			ReturnClass = ADungeonReturnAct::StaticClass();
+		}
+
+		const ADungeonReturnAct* Defaults = ReturnClass->GetDefaultObject<ADungeonReturnAct>();
+		const FVector ReturnLocation = GridToWorld(Origin, CellSize, InLayout.EntranceCoord)
+			+ Origin.TransformVector(Defaults->GetSpawnOffset());
+		if (ADungeonReturnAct* ReturnPoint = World->SpawnActor<ADungeonReturnAct>(ReturnClass, ReturnLocation, Origin.Rotator(), SpawnParams))
+		{
+			OutActors.Add(ReturnPoint);
 		}
 	}
 
@@ -819,6 +868,7 @@ void UDungeonSubsys::ClearDungeon()
 	CurrentFloor = 0;
 	PendingFloor = INDEX_NONE;
 	MapRecord = FDungeonMapRecord();
+	RunEnteredRooms.Reset();
 	FloorLayouts.Reset();
 	bHasPlayerCell = false;
 	PlayerCell = FIntPoint(INDEX_NONE, INDEX_NONE);
@@ -1048,8 +1098,10 @@ void UDungeonSubsys::HandleCellEntered(const FIntPoint& Coord)
 
 	// 룬 최초 발동 훅 OnRoomEnter (README 8.1)
 	const FDungeonCell* Cell = Layout.FindCell(Coord);
-	if (Cell && Cell->bIsRoom && (!bAlreadyVisited || Definition->bRoomEnterOnRevisit))
+	const FIntVector RoomKey(Coord.X, Coord.Y, CurrentFloor);
+	if (Cell && Cell->bIsRoom && (!RunEnteredRooms.Contains(RoomKey) || Definition->bRoomEnterOnRevisit))
 	{
+		RunEnteredRooms.Add(RoomKey);
 		if (APawn* Pawn = UGameplayStatics::GetPlayerPawn(this, 0))
 		{
 			FGameplayEventData Payload;
@@ -1081,6 +1133,5 @@ bool UDungeonSubsys::DoesSupportWorldType(const EWorldType::Type WorldType) cons
 
 bool UDungeonSubsys::BuildDungeonWithMap(UDungeonDefinitionDA* InDefinition, const FDungeonMapRecord& CarriedRecord, int32 InRunSeed, const FTransform& Origin)
 {
-	// T004(Codex): 헤더 주석대로 구현한다. 지금은 구조만 있는 빈 함수다.
-	return false;
+	return BuildDungeonInternal(InDefinition, CarriedRecord.MapSeed, InRunSeed, Origin, &CarriedRecord);
 }
