@@ -10,20 +10,34 @@ void UTownDepartEntryWdgt::NativeConstruct()
 {
 	Super::NativeConstruct();
 
-	// TODO(T006): 버튼 연결
+	DepartButton->OnClicked.AddUniqueDynamic(this, &UTownDepartEntryWdgt::HandleDepartClicked);
+	OnNativeDestruct.AddWeakLambda(this, [this](UUserWidget*)
+	{
+		DepartButton->OnClicked.RemoveDynamic(this, &UTownDepartEntryWdgt::HandleDepartClicked);
+		OnNativeDestruct.RemoveAll(this);
+	});
 }
 
 void UTownDepartEntryWdgt::SetDungeon(const TSoftObjectPtr<UDungeonDefinitionDA>& InDungeon)
 {
-	// TODO(T006)
+	Dungeon = InDungeon;
+	FFormatNamedArguments Args;
+	Args.Add(TEXT("Dungeon"), UDungeonDefinitionDA::GetDisplayNameSafe(Dungeon));
+	LabelText->SetText(FText::Format(LabelFormat, Args));
 }
 
 void UTownDepartEntryWdgt::SetCanDepart(bool bCanDepart)
 {
-	// TODO(T006)
+	DepartButton->SetIsEnabled(bCanDepart);
 }
 
 void UTownDepartEntryWdgt::HandleDepartClicked()
 {
-	// TODO(T006)
+	if (UGameInstance* GameInstance = IsDesignTime() ? nullptr : GetGameInstance())
+	{
+		if (UExpeditionSubsys* Expedition = GameInstance->GetSubsystem<UExpeditionSubsys>())
+		{
+			Expedition->StartNewExpedition(Dungeon.LoadSynchronous());
+		}
+	}
 }

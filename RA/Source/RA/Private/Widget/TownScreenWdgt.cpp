@@ -14,63 +14,179 @@ void UTownScreenWdgt::NativeConstruct()
 {
 	Super::NativeConstruct();
 
-	// TODO(T006): 버튼 연결, BuildDepartEntries, OnTownStateChanged 구독, Refresh
+	SellPendingButton->OnClicked.AddUniqueDynamic(this, &UTownScreenWdgt::HandleSellPendingClicked);
+	StorePendingButton->OnClicked.AddUniqueDynamic(this, &UTownScreenWdgt::HandleStorePendingClicked);
+	BuildDepartEntries();
+	if (UExpeditionSubsys* Expedition = GetExpeditionSubsys())
+	{
+		Expedition->OnTownStateChanged.AddUniqueDynamic(this, &UTownScreenWdgt::HandleTownStateChanged);
+	}
+	Refresh();
 }
 
 void UTownScreenWdgt::NativeDestruct()
 {
-	// TODO(T006): 구독 해제
+	if (UExpeditionSubsys* Expedition = GetExpeditionSubsys())
+	{
+		Expedition->OnTownStateChanged.RemoveDynamic(this, &UTownScreenWdgt::HandleTownStateChanged);
+	}
+	if (SellPendingButton)
+	{
+		SellPendingButton->OnClicked.RemoveDynamic(this, &UTownScreenWdgt::HandleSellPendingClicked);
+	}
+	if (StorePendingButton)
+	{
+		StorePendingButton->OnClicked.RemoveDynamic(this, &UTownScreenWdgt::HandleStorePendingClicked);
+	}
 
 	Super::NativeDestruct();
 }
 
 void UTownScreenWdgt::Refresh()
 {
-	// TODO(T006)
+	if (const UExpeditionSubsys* Expedition = GetExpeditionSubsys())
+	{
+		RefreshGold(*Expedition);
+		RefreshPending(*Expedition);
+		RefreshStoredMaps(*Expedition);
+		RefreshDepartEntries(*Expedition);
+	}
 }
 
 UExpeditionSubsys* UTownScreenWdgt::GetExpeditionSubsys() const
 {
-	// TODO(T006): 디자인 타임이면 nullptr
-	return nullptr;
+	UGameInstance* GameInstance = IsDesignTime() ? nullptr : GetGameInstance();
+	return GameInstance ? GameInstance->GetSubsystem<UExpeditionSubsys>() : nullptr;
 }
 
 void UTownScreenWdgt::RefreshGold(const UExpeditionSubsys& Expedition)
 {
-	// TODO(T006)
+	FFormatNamedArguments Args;
+	Args.Add(TEXT("Gold"), FText::AsNumber(Expedition.GetGold()));
+	GoldText->SetText(FText::Format(GoldFormat, Args));
 }
 
 void UTownScreenWdgt::RefreshPending(const UExpeditionSubsys& Expedition)
 {
-	// TODO(T006)
+	if (!Expedition.HasPendingResult())
+	{
+		PendingSection->SetVisibility(ESlateVisibility::Collapsed);
+		return;
+	}
+
+	const FExpeditionResult& Result = Expedition.GetPendingResult();
+	const FMapValuation Value = Expedition.EvaluatePendingMap();
+	FFormatNamedArguments Args;
+	Args.Add(TEXT("Dungeon"), UDungeonDefinitionDA::GetDisplayNameSafe(Result.Dungeon));
+	Args.Add(TEXT("MapSeed"), FText::AsNumber(Result.Record.MapSeed, &FNumberFormattingOptions::DefaultNoGrouping()));
+	Args.Add(TEXT("Cells"), FText::AsNumber(Value.VisitedCells));
+	Args.Add(TEXT("CellGold"), FText::AsNumber(Value.CellGold));
+	Args.Add(TEXT("Marks"), FText::AsNumber(Value.SurveyedMarks));
+	Args.Add(TEXT("MarkGold"), FText::AsNumber(Value.MarkGold));
+	Args.Add(TEXT("Quest"), FText::AsNumber(Value.QuestReward));
+	Args.Add(TEXT("Total"), FText::AsNumber(Value.Total));
+
+	const bool bCanStore = Expedition.CanStoreMap();
+	PendingText->SetText(FText::Format(PendingFormat, Args));
+	StorePendingButton->SetIsEnabled(bCanStore);
+	if (StorageFullNotice)
+	{
+		StorageFullNotice->SetVisibility(bCanStore ? ESlateVisibility::Collapsed : ESlateVisibility::HitTestInvisible);
+	}
+	PendingSection->SetVisibility(ESlateVisibility::SelfHitTestInvisible);
 }
 
 void UTownScreenWdgt::RefreshStoredMaps(const UExpeditionSubsys& Expedition)
 {
-	// TODO(T006)
+	const TArray<FStoredMap>& Maps = Expedition.GetStoredMaps();
+	if (EmptyStorageNotice)
+	{
+		EmptyStorageNotice->SetVisibility(Maps.IsEmpty() ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Collapsed);
+	}
+
+	if (!StoredMapEntryClass)
+	{
+		static bool bLoggedMissingClass = false;
+		if (!bLoggedMissingClass)
+		{
+			UE_LOG(LogExpedition, Warning, TEXT("%s: StoredMapEntryClass가 설정되지 않았습니다."), *GetName());
+			bLoggedMissingClass = true;
+		}
+		return;
+	}
+
+	while (StoredMapEntries.Num() > Maps.Num())
+	{
+		StoredMapEntries.Last()->RemoveFromParent();
+		StoredMapEntries.Pop();
+	}
+
+	while (StoredMapEntries.Num() < Maps.Num())
+	{
+		UTownStoredMapEntryWdgt* Entry = CreateWidget<UTownStoredMapEntryWdgt>(this, StoredMapEntryClass);
+		if (!Entry || !StoredMapList->AddChild(Entry))
+		{
+			break;
+		}
+		StoredMapEntries.Add(Entry);
+	}
+
+	const bool bCanDepart = Expedition.CanDepart();
+	for (int32 Index = 0; Index < StoredMapEntries.Num(); ++Index)
+	{
+		const FStoredMap& Map = Maps[Index];
+		StoredMapEntries[Index]->SetStoredMap(Map, Expedition.EvaluateStoredMap(Map.MapId), bCanDepart);
+	}
 }
 
 void UTownScreenWdgt::RefreshDepartEntries(const UExpeditionSubsys& Expedition)
 {
-	// TODO(T006)
+	const bool bCanDepart = Expedition.CanDepart();
+	for (UTownDepartEntryWdgt* Entry : DepartEntries)
+	{
+		Entry->SetCanDepart(bCanDepart);
+	}
 }
 
 void UTownScreenWdgt::BuildDepartEntries()
 {
-	// TODO(T006)
+	DepartList->ClearChildren();
+	DepartEntries.Reset();
+	if (!DepartEntryClass)
+	{
+		UE_LOG(LogExpedition, Warning, TEXT("%s: DepartEntryClass가 설정되지 않았습니다."), *GetName());
+		return;
+	}
+
+	for (const TSoftObjectPtr<UDungeonDefinitionDA>& Dungeon : GetDefault<UExpeditionDS>()->ExpeditionDungeons)
+	{
+		UTownDepartEntryWdgt* Entry = CreateWidget<UTownDepartEntryWdgt>(this, DepartEntryClass);
+		if (!Entry || !DepartList->AddChild(Entry))
+		{
+			continue;
+		}
+		DepartEntries.Add(Entry);
+		Entry->SetDungeon(Dungeon);
+	}
 }
 
 void UTownScreenWdgt::HandleTownStateChanged()
 {
-	// TODO(T006)
+	Refresh();
 }
 
 void UTownScreenWdgt::HandleSellPendingClicked()
 {
-	// TODO(T006)
+	if (UExpeditionSubsys* Expedition = GetExpeditionSubsys())
+	{
+		Expedition->SellPendingMap();
+	}
 }
 
 void UTownScreenWdgt::HandleStorePendingClicked()
 {
-	// TODO(T006)
+	if (UExpeditionSubsys* Expedition = GetExpeditionSubsys())
+	{
+		Expedition->StorePendingMap();
+	}
 }

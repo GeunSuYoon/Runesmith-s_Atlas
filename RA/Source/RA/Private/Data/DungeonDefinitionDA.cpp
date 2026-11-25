@@ -13,6 +13,15 @@ UDataTable* UDungeonDefinitionDA::GetGridPresetTable(int32 FloorIndex) const
 
 FText UDungeonDefinitionDA::GetDisplayNameSafe(const TSoftObjectPtr<UDungeonDefinitionDA>& Dungeon)
 {
-	// TODO(T006): DisplayName → 에셋 이름 → 빈 문구 순서로 돌려준다.
-	return FText::GetEmpty();
+	if (Dungeon.IsNull())
+	{
+		return FText::GetEmpty();
+	}
+
+	const UDungeonDefinitionDA* Definition = Dungeon.LoadSynchronous();
+	if (Definition && !Definition->DisplayName.IsEmpty())
+	{
+		return Definition->DisplayName;
+	}
+	return FText::FromString(Dungeon.GetAssetName());
 }
