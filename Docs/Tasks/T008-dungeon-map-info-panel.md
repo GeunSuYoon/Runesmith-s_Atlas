@@ -59,12 +59,12 @@ VerticalBox
 - 없음
 
 ## 완료 기준
-- [ ] 빌드 성공 (C++는 바꾸지 않으므로 Claude의 빌드 결과를 따른다. 에디터 실행 전 빌드가 필요하면 AGENTS.md 6장 절차)
-- [ ] `WBP_Dungeon_MapInfo`·`WBP_Dungeon_Map` 컴파일 성공, 바인딩 이름이 위 목록과 같다
-- [ ] 라벨 문구가 모두 WBP에 있고, 값 TextBlock만 비어 있다
-- [ ] 수치가 하드코딩되지 않고 에디터에서 수정 가능
+- [x] 빌드 성공 (C++는 바꾸지 않으므로 Claude의 빌드 결과를 따른다. 에디터 실행 전 빌드가 필요하면 AGENTS.md 6장 절차)
+- [x] `WBP_Dungeon_MapInfo`·`WBP_Dungeon_Map` 컴파일 성공, 바인딩 이름이 위 목록과 같다
+- [x] 라벨 문구가 모두 WBP에 있고, 값 TextBlock만 비어 있다
+- [x] 수치가 하드코딩되지 않고 에디터에서 수정 가능
 - [ ] 테스트(사용자 확인 필요, PIE는 에이전트가 하지 않는다): 아래 확인 절차
-- [ ] 에이전트가 켠 에디터를 작업 후 종료했다 (AGENTS.md 3장)
+- [x] 에이전트가 켠 에디터를 작업 후 종료했다 (AGENTS.md 3장)
 
 ## 테스트
 새 테스트 폴더는 만들지 않고 기존 레벨을 재사용한다(에셋을 수정하지 않으므로 이전 테스트가 깨지지 않는다).
@@ -83,7 +83,25 @@ VerticalBox
 
 ## 완료 보고 (수행자가 작성)
 - 변경한 파일:
-- 동작 설명: (AGENTS.md 6장 "동작 설명". 시작 조건 / 처리 흐름 / 결과 / 조정 위치 / 제한)
-- 테스트 폴더: (재사용한 레벨 / 확인 방법과 기대 결과)
+  - 새 WBP: `/Game/RA/UI/Map/WBP_Dungeon_MapInfo` (`RA/Content/RA/UI/Map/WBP_Dungeon_MapInfo.uasset`)
+  - 수정 WBP: `/Game/RA/UI/Map/WBP_Dungeon_Map` (`RA/Content/RA/UI/Map/WBP_Dungeon_Map.uasset`)
+  - 문서: `Docs/Rules/Architecture.md`("블루프린트 연결 현황" 표만 수정, 예외 수정: UI 시범 분담, 사용자 요청), `Docs/Tasks/T008-dungeon-map-info-panel.md`
+- 동작 설명:
+  - **시작 조건:** 던전에서 `Tab` 키(`IA_Map`)로 `WBP_Dungeon_Map`을 열거나, 지도가 열린 상태에서 마우스 휠·↑/↓(`IA_MapFloor`)로 층을 넘기거나, 던전 상태 변경 이벤트(생성·층 이동·칸 진입·표식 조사·벽 파괴)가 발생할 때 동작한다.
+  - **처리 흐름:**
+    1. `WBP_Dungeon_Map`(`UDungeonMapWdgt`)이 `NativeConstruct`에서 `UDungeonSubsys` 5개 이벤트를 구독하고 `SetViewedFloorInternal(INDEX_NONE)` → `RefreshInfo()`를 호출한다.
+    2. `RefreshInfo()`가 자식 위젯 `MapInfo`(`WBP_Dungeon_MapInfo`, `UDungeonMapInfoWdgt`)의 `Refresh(GetViewedFloor())`를 호출한다.
+    3. `MapInfo::Refresh`는 던전이 없으면 값 TextBlock 13개를 비우고 패널 전체를 `Collapsed`로 숨기며, 던전이 있으면 `DungeonNameValue`·`FloorNameValue`(비면 `FloorFallbackFormat`)·`FloorNumberValue`·`NumFloorsValue`·`MapSeedValue`와 전체/값어치(`UExpeditionSubsys::EvaluateMap`, 의뢰금 0) 값 TextBlock만 갱신한다. 고정 라벨은 WBP의 별도 TextBlock 그대로 유지된다.
+    4. 현재 층 여부에 따라 `CurrentFloorMark`("· 현재 층")의 보이기/숨기기를 바꾸고, 안 가 본 층이면 `FloorStatsPanel`("이 층:" 묶음)을 `Collapsed`로 숨긴다.
+    5. `WBP_Dungeon_Map::RefreshInfo`는 층이 2개 이상일 때만 `FloorHintText`("↑ / ↓ · 마우스 휠: 층 넘겨 보기")를 보이고, 던전이 없으면 `NoDungeonNotice`를, 안 가 본 층이면 `UnvisitedFloorNotice`를 가운데에 표시한다.
+  - **결과:** Tab 지도 화면 상단에 분리된 지도 정보 패널이 표시되며, 이동·조사·층 전환 시 고정 라벨은 유지되고 값 숫자와 현재 층·미방문 안내 표시만 이벤트 기반으로 즉시 갱신된다.
+  - **조정 위치:** 라벨 문구·글꼴·색·여백·배치는 `/Game/RA/UI/Map/WBP_Dungeon_MapInfo` 및 `/Game/RA/UI/Map/WBP_Dungeon_Map`의 위젯 트리, 층 이름이 비었을 때의 기본 형식은 `WBP_Dungeon_MapInfo` 클래스 기본값 `FloorFallbackFormat`(`{FloorNumber}층`).
+  - **제한:** C++ 코드는 수정하지 않았다. PIE 플레이 테스트는 에이전트가 실행하지 않았으며 아래 사용자 확인 절차로 검증이 필요하다.
+- 테스트 폴더: 새 테스트 폴더 없음(기존 레벨 재사용, 에셋 미수정).
+  - 재사용 레벨: `/Game/RA/Test/005_DungeonFloors/Lvl_Test_DungeonFloors` (MapSeed 12345, 1층·2층·보스층), `/Game/RA/Test/007_UIWidgetRefresh/Lvl_Test_UIWidgetRefresh` (거점 → 출정 → 던전 Tab 확인)
+  - 확인 방법과 기대 결과(사용자 확인 필요): 위 "테스트" 절의 1~5번 절차와 동일.
 - Architecture.md에 반영한 내용:
+  - "블루프린트 연결 현황" 표에 `/Game/RA/UI/Map/WBP_Dungeon_MapInfo` 행을 추가하고, `/Game/RA/UI/Map/WBP_Dungeon_Map` 행의 위젯 트리 설명을 `MapInfo`·`FloorHintText`·`NoDungeonNotice`·`UnvisitedFloorNotice` 기준으로 갱신했다.
 - 남은 문제:
+  - 사용자 PIE 확인 절차 1~5번 수행 필요.
+  - PR #25에 1차 검토 코멘트 등록 완료(치명적 결함 없음).
