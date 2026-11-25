@@ -1,40 +1,135 @@
 #include "Level/RuneShrineAct.h"
 
+#include "AbilitySystemBlueprintLibrary.h"
+#include "AbilitySystemComponent.h"
 #include "Components/SphereComponent.h"
 #include "Components/StaticMeshComponent.h"
+#include "Data/DungeonDefinitionDA.h"
 #include "Data/RuneChoicePoolDA.h"
 #include "Data/RuneDefinitionDA.h"
-
-// T011: 헤더 계약대로 구현한다. (생성자 컴포넌트 구성 포함)
+#include "Engine/CollisionProfile.h"
+#include "Engine/StaticMesh.h"
+#include "Engine/World.h"
+#include "GameFramework/Pawn.h"
+#include "GAS/RAGameplayTags.h"
+#include "Materials/MaterialInstanceDynamic.h"
+#include "Subsystem/DungeonSubsys.h"
+#include "Subsystem/RuneChoiceSubsys.h"
+#include "UObject/ConstructorHelpers.h"
 
 ARuneShrineAct::ARuneShrineAct()
 {
 	PrimaryActorTick.bCanEverTick = false;
+
+	Root = CreateDefaultSubobject<USceneComponent>(TEXT("Root"));
+	SetRootComponent(Root);
+
+	Mesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Mesh"));
+	Mesh->SetupAttachment(Root);
+	Mesh->SetRelativeLocation(FVector(0.f, 0.f, -25.f));
+	Mesh->SetRelativeScale3D(FVector(0.6f, 0.6f, 1.5f));
+	Mesh->SetCollisionProfileName(UCollisionProfile::BlockAllDynamic_ProfileName);
+
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> CylinderFinder(TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
+	static ConstructorHelpers::FObjectFinder<UMaterialInterface> MaterialFinder(TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial"));
+	if (CylinderFinder.Succeeded())
+	{
+		Mesh->SetStaticMesh(CylinderFinder.Object);
+	}
+	if (MaterialFinder.Succeeded())
+	{
+		Mesh->SetMaterial(0, MaterialFinder.Object);
+	}
+
+	InteractSphere = CreateDefaultSubobject<USphereComponent>(TEXT("InteractSphere"));
+	InteractSphere->SetupAttachment(Root);
+	InteractSphere->InitSphereRadius(250.f);
+	InteractSphere->SetCollisionProfileName(TEXT("Trigger"));
+	InteractSphere->SetCollisionResponseToAllChannels(ECR_Ignore);
+	InteractSphere->SetCollisionResponseToChannel(ECC_Pawn, ECR_Overlap);
+	InteractSphere->SetGenerateOverlapEvents(true);
 }
 
 bool ARuneShrineAct::CanInteract_Implementation(APawn* InstigatorPawn) const
 {
-	return false;
+	if (bUsed || !IsValid(InstigatorPawn) || !GetWorld())
+	{
+		return false;
+	}
+
+	const UAbilitySystemComponent* ASC = UAbilitySystemBlueprintLibrary::GetAbilitySystemComponent(InstigatorPawn);
+	const URuneChoiceSubsys* RuneChoice = GetWorld()->GetSubsystem<URuneChoiceSubsys>();
+	return (!ASC || !ASC->HasMatchingGameplayTag(RATags::State_Dead)) && RuneChoice && !RuneChoice->HasPendingChoice();
 }
 
 void ARuneShrineAct::Interact_Implementation(APawn* InstigatorPawn)
 {
+	if (!CanInteract_Implementation(InstigatorPawn))
+	{
+		return;
+	}
+
+	const URuneChoicePoolDA* Pool = OverridePool;
+	if (!Pool)
+	{
+		const UDungeonSubsys* Dungeon = GetWorld()->GetSubsystem<UDungeonSubsys>();
+		const UDungeonDefinitionDA* Definition = Dungeon ? Dungeon->GetDefinition() : nullptr;
+		Pool = Definition ? Definition->RuneChoicePool.Get() : nullptr;
+	}
+
+	URuneChoiceSubsys* RuneChoice = GetWorld()->GetSubsystem<URuneChoiceSubsys>();
+	// 요청 이벤트를 받은 구독자가 그 자리에서 선택을 끝낼 수도 있다.
+	RuneChoice->OnRuneChoiceResolved.AddUniqueDynamic(this, &ARuneShrineAct::HandleRuneChoiceResolved);
+	if (!RuneChoice->RequestRuneChoice(InstigatorPawn, Pool, this))
+	{
+		RuneChoice->OnRuneChoiceResolved.RemoveDynamic(this, &ARuneShrineAct::HandleRuneChoiceResolved);
+	}
 }
 
 void ARuneShrineAct::BeginPlay()
 {
 	Super::BeginPlay();
+	ApplyColor(ReadyColor);
 }
 
 void ARuneShrineAct::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
+	if (URuneChoiceSubsys* RuneChoice = GetWorld()->GetSubsystem<URuneChoiceSubsys>())
+	{
+		RuneChoice->OnRuneChoiceResolved.RemoveDynamic(this, &ARuneShrineAct::HandleRuneChoiceResolved);
+	}
 	Super::EndPlay(EndPlayReason);
 }
 
 void ARuneShrineAct::HandleRuneChoiceResolved(UObject* Source, URuneDefinitionDA* Chosen)
 {
+	if (Source != this)
+	{
+		return;
+	}
+
+	if (URuneChoiceSubsys* RuneChoice = GetWorld()->GetSubsystem<URuneChoiceSubsys>())
+	{
+		RuneChoice->OnRuneChoiceResolved.RemoveDynamic(this, &ARuneShrineAct::HandleRuneChoiceResolved);
+	}
+	if (Chosen)
+	{
+		bUsed = true;
+		ApplyColor(UsedColor);
+		OnShrineUsed(Chosen);
+	}
 }
 
 void ARuneShrineAct::ApplyColor(const FLinearColor& Color)
 {
+	UMaterialInstanceDynamic* Material = Cast<UMaterialInstanceDynamic>(Mesh->GetMaterial(0));
+	if (!Material)
+	{
+		Material = Mesh->CreateDynamicMaterialInstance(0);
+	}
+	if (Material)
+	{
+		static const FName ColorParameter(TEXT("Color"));
+		Material->SetVectorParameterValue(ColorParameter, Color);
+	}
 }
