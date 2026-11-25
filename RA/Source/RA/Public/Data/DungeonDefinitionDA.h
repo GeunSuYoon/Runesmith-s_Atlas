@@ -8,6 +8,7 @@
 
 class ADungeonModuleAct;
 class ADungeonStairsAct;
+class ADungeonReturnAct;
 class UTexture2D;
 
 /**
@@ -205,6 +206,14 @@ public:
 	/** 계단 액터. 비우면 ADungeonStairsAct 기본 모습 */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Floors")
 	TSoftClassPtr<ADungeonStairsAct> StairsClass;
+
+	/** 귀환 지점 액터 (1층 입구에 놓인다). 비우면 ADungeonReturnAct 기본 모습 (M1-4) */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Floors")
+	TSoftClassPtr<ADungeonReturnAct> ReturnClass;
+
+	/** 이 던전으로 출정할 때 여는 레벨. 레벨에는 ADungeonGridAct가 하나 있어야 한다. (M1-4, UExpeditionSubsys) */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Dungeon")
+	TSoftObjectPtr<UWorld> DungeonLevel;
 
 	/** 층 수 (Floors가 비면 1) */
 	int32 GetNumFloors() const { return FMath::Max(Floors.Num(), 1); }

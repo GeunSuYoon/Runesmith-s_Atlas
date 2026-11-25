@@ -1078,3 +1078,9 @@ bool UDungeonSubsys::DoesSupportWorldType(const EWorldType::Type WorldType) cons
 {
 	return WorldType == EWorldType::Game || WorldType == EWorldType::PIE;
 }
+
+bool UDungeonSubsys::BuildDungeonWithMap(UDungeonDefinitionDA* InDefinition, const FDungeonMapRecord& CarriedRecord, int32 InRunSeed, const FTransform& Origin)
+{
+	// T004(Codex): 헤더 주석대로 구현한다. 지금은 구조만 있는 빈 함수다.
+	return false;
+}
