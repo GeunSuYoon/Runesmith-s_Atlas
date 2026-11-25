@@ -28,7 +28,7 @@ struct FInputActionValue;
  * - 룬 3지선다 (M2-1): BeginPlay에서 URuneChoiceSubsys::OnRuneChoiceRequested·OnRuneChoiceResolved를 구독하고 EndPlay에서 해제한다.
  *   요청이 오면 RuneChoiceWidgetClass(WBP_Rune_Choice, 부모 URuneChoiceWdgt)를 만들어 RuneChoiceWidgetZOrder로 띄우고 SetRequest를 부른 뒤
  *   커서를 보이게 하고 입력 모드를 FInputModeGameAndUI(포커스 = 그 위젯)로, bPauseWhileRuneChoice면 게임을 멈춘다.
- *   끝나면(Resolved) 위젯을 내리고 멈춤을 풀고 입력 모드를 FInputModeGameOnly로 되돌린다(커서는 조준용으로 계속 보인다).
+ *   끝나면(Resolved) 위젯을 내리고 멈춤을 풀고 입력 모드를 BeginPlay와 같은 게임 입력(ApplyGameInputMode)으로 되돌린다.
  *   위젯이 떠 있는 동안 공격·회피·조사 입력은 무시한다.
  * 입력 에셋과 조준 설정은 블루프린트 기본값에서 지정한다.
  */
@@ -124,6 +124,9 @@ private:
 	void OnInteract();
 	void OnToggleMap();
 	void OnMapFloor(const FInputActionValue& Value);
+
+	/** 게임 입력 모드: FInputModeGameAndUI, 클릭 중 커서 숨김 없음, 뷰포트 고정 없음, 커서 보임. BeginPlay와 3지선다 종료 때 쓴다. */
+	void ApplyGameInputMode();
 
 	/** 커서가 가리키는 지면 지점으로 폰을 돌린다. */
 	void UpdateFaceCursor(float DeltaTime);

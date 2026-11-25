@@ -30,7 +30,8 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE(FRuneStacksChangedSignature);
  * - GrantedTags: 루스 태그
  * - GrantedEffects: 지속형 GE를 레벨 = 중첩으로 적용하고 핸들을 기억한다(소스 오브젝트 = 룬 정의)
  * - GrantedAbilities: 어빌리티를 레벨 = 중첩, SourceObject = 룬 정의로 부여하고 핸들을 기억한다
- * 스택이 바뀌면 이전에 건 GE는 제거하고 어빌리티는 ClearAbility한 뒤 새 단계 것을 건다.
+ * 스택이 바뀌면 중첩 수가 바뀐 룬만 이전에 건 GE를 제거하고 어빌리티를 ClearAbility한 뒤 새 단계 것을 건다.
+ * 중첩이 그대로인 룬의 부여분은 유지한다.
  * EndPlay에서도 모두 떼어 낸다.
  *
  * HookEffect 적용 순서 (ApplyHookEffect)
@@ -125,17 +126,33 @@ private:
 	/** 지금 주인에게 붙여 둔 중첩 태그 (StackLevels[].GrantedTags) */
 	FGameplayTagContainer AppliedGrantedTags;
 
-	/** 지금 주인에게 걸어 둔 중첩 GE (StackLevels[].GrantedEffects) */
-	TArray<FActiveGameplayEffectHandle> AppliedPassiveEffects;
+	/** 룬 하나에 지금 걸어 둔 중첩 단계 부여분 */
+	struct FRuneStackGrant
+	{
+		/** 부여할 때의 중첩 수 */
+		int32 Stack = 0;
 
-	/** 지금 주인에게 준 중첩 어빌리티 (StackLevels[].GrantedAbilities) */
-	TArray<FGameplayAbilitySpecHandle> GrantedAbilityHandles;
+		/** 중첩 GE (StackLevels[].GrantedEffects) */
+		TArray<FActiveGameplayEffectHandle> Effects;
 
-	/** 이전 단계의 GE·어빌리티를 떼고 현재 RuneStacks 단계의 것을 건다. RebuildStacks가 부른다. */
+		/** 중첩 어빌리티 (StackLevels[].GrantedAbilities) */
+		TArray<FGameplayAbilitySpecHandle> Abilities;
+	};
+
+	/** 룬 ID → 지금 걸어 둔 부여분 */
+	TMap<FName, FRuneStackGrant> StackGrants;
+
+	/**
+	 * 중첩 수가 바뀌었거나 사라진 룬의 부여분만 떼고, 현재 RuneStacks 단계의 것을 건다. RebuildStacks가 부른다.
+	 * 중첩이 그대로인 룬의 GE·어빌리티는 건드리지 않는다(후속 GA의 발동 횟수·대기 타이머가 다른 룬의 변화로 초기화되지 않게).
+	 */
 	void RefreshStackGrants(UAbilitySystemComponent* ASC);
 
 	/** 걸어 둔 중첩 GE·어빌리티를 모두 뗀다. */
 	void RemoveStackGrants(UAbilitySystemComponent* ASC);
+
+	/** 룬 하나의 부여분을 뗀다. */
+	static void RemoveRuneGrant(UAbilitySystemComponent* ASC, FRuneStackGrant& Grant);
 
 	FDelegateHandle HookDelegateHandle;
 	TWeakObjectPtr<UAbilitySystemComponent> BoundASC;

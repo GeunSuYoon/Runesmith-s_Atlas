@@ -27,9 +27,10 @@ bool ACombatChar::IsDead() const
 
 void ACombatChar::BeginPlay()
 {
-	Super::BeginPlay();
-
+	// 룬 컴포넌트의 BeginPlay가 스탯 초기화 이후에 중첩 GE를 적용하도록 한다.
 	InitializeAbilitySystem();
+
+	Super::BeginPlay();
 }
 
 void ACombatChar::InitializeAbilitySystem()
@@ -37,10 +38,14 @@ void ACombatChar::InitializeAbilitySystem()
 	check(AbilitySystemComp);
 
 	AbilitySystemComp->InitAbilityActorInfo(this, this);
+	AbilitySystemComp->AddLooseGameplayTags(DefaultOwnedTags);
 
 	if (InitStatsTable)
 	{
+		const float OldShield = StatAttrSet->GetShield();
 		AbilitySystemComp->InitStats(UStatAttrSet::StaticClass(), InitStatsTable);
+		// InitStats는 테이블 값을 직접 써서 속성 변경 콜백을 거치지 않는다.
+		StatAttrSet->PostAttributeChange(UStatAttrSet::GetShieldAttribute(), OldShield, StatAttrSet->GetShield());
 	}
 
 	for (const TSubclassOf<UGameplayAbility>& AbilityClass : StartupAbilities)

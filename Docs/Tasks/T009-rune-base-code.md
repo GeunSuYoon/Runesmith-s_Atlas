@@ -50,18 +50,29 @@
 - 이 작업은 데이터를 만들지 않는다. 수치는 모두 `URuneDefinitionDA`·GE·`URuneFollowUpGA` 블루프린트 기본값(T012)에서 온다. 코드에 룬 이름·수치를 적지 않는다.
 
 ## 완료 기준
-- [ ] `Build.bat -projectfiles` 재생성 성공, `RAEditor Win64 Development` 빌드 성공 (AGENTS.md 6장, 각각 보고)
-- [ ] 수치·룬 이름이 코드에 하드코딩되지 않음
+- [x] `Build.bat -projectfiles` 재생성 성공, `RAEditor Win64 Development` 빌드 성공 (AGENTS.md 6장, 각각 보고)
+- [x] 수치·룬 이름이 코드에 하드코딩되지 않음
 - [ ] 기존 파쇄 1중첩(3타 추가 피해 + 금 간 벽 파괴)이 그대로 동작한다 (`Lvl_Test_RuneBreakWall`, 사용자 확인 필요)
-- [ ] 스택이 바뀌면 `GrantedEffects`·`GrantedAbilities`가 새 단계 것으로 바뀌고, 출정 끝(임시 룬 비우기)에 이전 단계 것이 남지 않는다 (코드 검토)
-- [ ] 능력치 이벤트 3종이 계약대로 나간다 (코드 검토, 동작은 T012 테스트에서 사용자 확인)
+- [x] 스택이 바뀌면 `GrantedEffects`·`GrantedAbilities`가 새 단계 것으로 바뀌고, 출정 끝(임시 룬 비우기)에 이전 단계 것이 남지 않는다 (코드 검토)
+- [x] 능력치 이벤트 3종이 계약대로 나간다 (코드 검토, 동작은 T012 테스트에서 사용자 확인)
 
 ## 에디터에서 해야 할 일
 - 없음. 에셋과 테스트 폴더는 T012(Gemini)가 만든다.
 
 ## 완료 보고 (수행자가 작성)
-- 변경한 파일:
-- 동작 설명: (AGENTS.md 6장 "동작 설명". 시작 조건 / 처리 흐름 / 결과 / 조정 위치 / 제한)
-- 테스트 폴더: 테스트 없음: 에셋이 없어 T012에서 `Content/RA/Test/009_RuneEffects`로 확인한다.
-- Architecture.md에 반영할 내용:
-- 남은 문제:
+
+- 프로젝트 파일 재생성은 UE 5.8.4의 `Build.bat -projectfiles`로 성공했다. Visual Studio 2022의 .NET 10 C# 프로젝트 지원 경고가 있었다.
+- `RAEditor Win64 Development` 빌드에 성공했다. NarshaMCP 플러그인 의존성 경고가 있었다.
+- 변경한 파일은 `RuneCombatComp.cpp`, `StatAttrSet.cpp`, `StatDamageEC.cpp`, `ComboAttackGA.cpp`, `CombatChar.cpp`, `RuneFollowUpGA.cpp`와 이 요청서다.
+- 시작 조건은 캐릭터 초기화, 영구·임시 룬 변경, 4개 룬 훅 또는 GAS의 피해·회복 처리다.
+- 처리 흐름
+    1. `ACombatChar`가 시작 태그와 능력치를 초기화한다. 이어 `URuneCombatComp`가 현재 중첩을 계산해 이전 단계의 부여분을 회수하고 새 단계의 태그·지속 GE·어빌리티를 부여한다.
+    2. 룬 훅이 오면 `URuneCombatComp`가 주인과 훅 대상의 태그를 확인하고 중첩과 이벤트 크기로 수치를 계산한다. 유효한 GE를 적용한 뒤 설정된 효과 액터의 스폰을 요청한다.
+    3. `UStatDamageEC`가 공격력 배율과 고정 피해를 합산하고 피해 감소를 적용한다. `UStatAttrSet`은 방어막과 체력을 갱신한 뒤 피해량·깨진 방어막의 최고치·초과 회복량을 해당 이벤트로 알린다.
+    4. `URuneFollowUpGA`는 트리거와 실행 한도를 확인해 즉시 또는 대기 후 GE를 적용하거나 효과 액터의 스폰을 요청한다. 대기와 실행 횟수는 설정된 이벤트로 초기화된다. 단계 해제 시 구독과 대기 타이머가 정리된다.
+    5. `UComboAttackGA`는 몽타주 시작과 섹션 전환 때 해당 타의 재생 속도를 갱신한다. 피니시에는 `FinisherAttackSpeed`가 적용된다.
+- 결과로 현재 룬 단계의 효과와 후속 GA가 적용된다. 임시 룬을 비우면 영구 룬 기준으로 다시 적용된다. 전투 중에는 방어막 태그, 체력, 피니시 재생 속도가 갱신된다.
+- 조정 위치는 룬 정의 에셋의 `StackLevels`·`HookEffects`, 후속 GA 블루프린트의 트리거·대기·횟수·GE·액터 설정, 캐릭터 기본값의 `DefaultOwnedTags`와 `InitStatsTable`이다.
+- 테스트 없음. 신규 에셋 통합은 T012의 `Content/RA/Test/009_RuneEffects`에서 확인한다. 기존 `Content/RA/Test/004_RuneBreakWall/Lvl_Test_RuneBreakWall`에서 콤보 3타로 추가 피해와 금 간 벽 파괴를 확인하는 것은 사용자 확인이 남았다.
+- Architecture.md에는 룬 기반 및 후속 GA 본문이 구현됐다는 상태와, 초기 스탯을 룬 중첩 부여 전에 적용한다는 순서를 반영하면 된다.
+- 효과 액터 실제 스폰은 T010 본문에 의존한다. 신규 룬 효과와 능력치 이벤트의 플레이 확인은 T012 에셋 연결 후 진행한다.

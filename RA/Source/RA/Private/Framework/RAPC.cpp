@@ -7,6 +7,7 @@
 #include "EnhancedInputComponent.h"
 #include "EnhancedInputSubsystems.h"
 #include "Engine/LocalPlayer.h"
+#include "Engine/World.h"
 #include "GameFramework/Pawn.h"
 #include "GAS/RAGameplayTags.h"
 #include "InputActionValue.h"
@@ -96,11 +97,7 @@ void ARAPC::BeginPlay()
 	// 이전 레벨(거점 화면 등)이 남긴 UI 전용 입력 모드를 게임 입력으로 되돌린다. 입력 모드는 레벨을 옮겨도 뷰포트에 남는다.
 	if (IsLocalController())
 	{
-		FInputModeGameAndUI InputMode;
-		InputMode.SetHideCursorDuringCapture(false);
-		InputMode.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock);
-		SetInputMode(InputMode);
-		SetShowMouseCursor(true);
+		ApplyGameInputMode();
 	}
 
 	if (UEnhancedInputLocalPlayerSubsystem* Subsystem = ULocalPlayer::GetSubsystem<UEnhancedInputLocalPlayerSubsystem>(GetLocalPlayer()))
@@ -109,6 +106,12 @@ void ARAPC::BeginPlay()
 		{
 			Subsystem->AddMappingContext(DefaultMappingContext, 0);
 		}
+	}
+
+	if (URuneChoiceSubsys* RuneChoice = GetWorld()->GetSubsystem<URuneChoiceSubsys>())
+	{
+		RuneChoice->OnRuneChoiceRequested.AddUniqueDynamic(this, &ARAPC::HandleRuneChoiceRequested);
+		RuneChoice->OnRuneChoiceResolved.AddUniqueDynamic(this, &ARAPC::HandleRuneChoiceResolved);
 	}
 }
 
@@ -169,6 +172,11 @@ void ARAPC::OnMove(const FInputActionValue& Value)
 
 void ARAPC::OnDodge()
 {
+	if (IsRuneChoiceOpen())
+	{
+		return;
+	}
+
 	if (UAbilitySystemComponent* ASC = UAbilitySystemBlueprintLibrary::GetAbilitySystemComponent(GetPawn()))
 	{
 		ASC->TryActivateAbilitiesByTag(FGameplayTagContainer(RATags::Ability_Dodge));
@@ -177,6 +185,11 @@ void ARAPC::OnDodge()
 
 void ARAPC::OnAttack()
 {
+	if (IsRuneChoiceOpen())
+	{
+		return;
+	}
+
 	APawn* ControlledPawn = GetPawn();
 	UAbilitySystemComponent* ASC = UAbilitySystemBlueprintLibrary::GetAbilitySystemComponent(ControlledPawn);
 	if (!ASC)
@@ -208,6 +221,11 @@ void ARAPC::OnAttack()
 
 void ARAPC::OnInteract()
 {
+	if (IsRuneChoiceOpen())
+	{
+		return;
+	}
+
 	APawn* ControlledPawn = GetPawn();
 	if (!ControlledPawn)
 	{
@@ -281,18 +299,90 @@ void ARAPC::OnMapFloor(const FInputActionValue& Value)
 
 void ARAPC::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
-	// T011: 3지선다 구독 해제, 위젯 정리.
+	if (URuneChoiceSubsys* RuneChoice = GetWorld()->GetSubsystem<URuneChoiceSubsys>())
+	{
+		RuneChoice->OnRuneChoiceRequested.RemoveDynamic(this, &ARAPC::HandleRuneChoiceRequested);
+		RuneChoice->OnRuneChoiceResolved.RemoveDynamic(this, &ARAPC::HandleRuneChoiceResolved);
+	}
+	if (RuneChoiceWidget)
+	{
+		HandleRuneChoiceResolved(nullptr, nullptr);
+	}
+	if (MapWidget)
+	{
+		MapWidget->RemoveFromParent();
+		MapWidget = nullptr;
+	}
 	Super::EndPlay(EndPlayReason);
 }
 
 void ARAPC::HandleRuneChoiceRequested(const FRuneChoiceRequest& Request)
 {
-	// T011: 헤더 계약대로 구현한다.
+	if (!IsLocalController() || Request.Chooser.Get() != GetPawn() || !Request.Chooser.IsValid() || IsRuneChoiceOpen())
+	{
+		return;
+	}
+
+	const URuneChoiceSubsys* RuneChoice = GetWorld()->GetSubsystem<URuneChoiceSubsys>();
+	if (!RuneChoice || !RuneChoice->HasPendingChoice())
+	{
+		return;
+	}
+	if (RuneChoiceWidgetClass)
+	{
+		RuneChoiceWidget = CreateWidget<URuneChoiceWdgt>(this, RuneChoiceWidgetClass);
+	}
+	if (!RuneChoiceWidget)
+	{
+		UE_LOG(LogRA, Warning, TEXT("'%s' 룬 선택 위젯을 만들 수 없습니다. RuneChoiceWidgetClass를 확인하세요."), *GetNameSafe(this));
+		return;
+	}
+
+	RuneChoiceWidget->SetIsFocusable(true);
+	RuneChoiceWidget->AddToViewport(RuneChoiceWidgetZOrder);
+	if (!IsRuneChoiceOpen())
+	{
+		return;
+	}
+	RuneChoiceWidget->SetRequest(Request);
+
+	FInputModeGameAndUI InputMode;
+	InputMode.SetWidgetToFocus(RuneChoiceWidget->TakeWidget());
+	InputMode.SetHideCursorDuringCapture(false);
+	InputMode.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock);
+	SetInputMode(InputMode);
+	SetShowMouseCursor(true);
+	if (bPauseWhileRuneChoice)
+	{
+		SetPause(true);
+	}
 }
 
 void ARAPC::HandleRuneChoiceResolved(UObject* Source, URuneDefinitionDA* Chosen)
 {
-	// T011: 헤더 계약대로 구현한다.
+	if (!RuneChoiceWidget)
+	{
+		return;
+	}
+
+	RuneChoiceWidget->RemoveFromParent();
+	RuneChoiceWidget = nullptr;
+	if (bPauseWhileRuneChoice)
+	{
+		SetPause(false);
+	}
+
+	ApplyGameInputMode();
+}
+
+void ARAPC::ApplyGameInputMode()
+{
+	// 커서 조준을 위해 커서를 늘 보이고, 클릭 중에도 숨기거나 뷰포트에 가두지 않는다.
+	FInputModeGameAndUI InputMode;
+	InputMode.SetHideCursorDuringCapture(false);
+	InputMode.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock);
+	SetInputMode(InputMode);
+	SetShowMouseCursor(true);
 }
 
 bool ARAPC::IsRuneChoiceOpen() const
