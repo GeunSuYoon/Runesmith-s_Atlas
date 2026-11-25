@@ -92,6 +92,16 @@ void ARAPC::BeginPlay()
 {
 	Super::BeginPlay();
 
+	// 이전 레벨(거점 화면 등)이 남긴 UI 전용 입력 모드를 게임 입력으로 되돌린다. 입력 모드는 레벨을 옮겨도 뷰포트에 남는다.
+	if (IsLocalController())
+	{
+		FInputModeGameAndUI InputMode;
+		InputMode.SetHideCursorDuringCapture(false);
+		InputMode.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock);
+		SetInputMode(InputMode);
+		SetShowMouseCursor(true);
+	}
+
 	if (UEnhancedInputLocalPlayerSubsystem* Subsystem = ULocalPlayer::GetSubsystem<UEnhancedInputLocalPlayerSubsystem>(GetLocalPlayer()))
 	{
 		if (DefaultMappingContext)
