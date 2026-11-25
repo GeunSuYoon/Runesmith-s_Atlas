@@ -11,6 +11,7 @@
 #include "DrawDebugHelpers.h"
 #include "Engine/World.h"
 #include "GAS/RAGameplayTags.h"
+#include "GAS/StatAttrSet.h"
 
 UComboAttackGA::UComboAttackGA()
 {
@@ -84,8 +85,11 @@ void UComboAttackGA::ActivateAbility(const FGameplayAbilitySpecHandle Handle, co
 	HitTask->ReadyForActivation();
 	NextTask->ReadyForActivation();
 	MontageTask->ReadyForActivation();
-
-	LockAim();
+	if (IsActive())
+	{
+		ApplyStepPlayRate(Weapon->Steps[CurrentStepIndex]);
+		LockAim();
+	}
 }
 
 void UComboAttackGA::EndAbility(const FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo,
@@ -156,7 +160,9 @@ void UComboAttackGA::OnComboNext(FGameplayEventData Payload)
 		{
 			Avatar->SetActorRotation(FRotator(0.f, QueuedAimYaw, 0.f));
 		}
-		MontageJumpToSection(Weapon->Steps[CurrentStepIndex].SectionName);
+		const FWeaponComboStep& Step = Weapon->Steps[CurrentStepIndex];
+		MontageJumpToSection(Step.SectionName);
+		ApplyStepPlayRate(Step);
 		return;
 	}
 
@@ -241,5 +247,16 @@ void UComboAttackGA::PerformHit(const FWeaponComboStep& Step)
 
 void UComboAttackGA::ApplyStepPlayRate(const FWeaponComboStep& Step)
 {
-	// T009: 헤더 계약대로 구현한다.
+	const UWeaponDefinitionDA* Weapon = GetWeapon();
+	UAnimInstance* AnimInstance = CurrentActorInfo ? CurrentActorInfo->GetAnimInstance() : nullptr;
+	if (!Weapon || !AnimInstance)
+	{
+		return;
+	}
+
+	const UAbilitySystemComponent* ASC = GetAbilitySystemComponentFromActorInfo();
+	const float FinisherSpeed = Step.bIsFinisher && ASC
+		? ASC->GetNumericAttribute(UStatAttrSet::GetFinisherAttackSpeedAttribute())
+		: 1.f;
+	AnimInstance->Montage_SetPlayRate(Weapon->ComboMontage, FinisherSpeed > 0.f ? FinisherSpeed : 1.f);
 }

@@ -51,8 +51,10 @@ void UStatDamageEC::Execute_Implementation(const FGameplayEffectCustomExecutionP
 	ExecutionParams.AttemptCalculateCapturedAttributeMagnitude(GetCaptures().DamageReductionDef, EvalParams, DamageReduction);
 	DamageReduction = FMath::Clamp(DamageReduction, 0.f, 1.f);
 
-	const float Multiplier = Spec.GetSetByCallerMagnitude(RATags::SetByCaller_DamageMultiplier, false, 1.f);
-	const float FinalDamage = FMath::Max(0.f, AttackPower * Multiplier * (1.f - DamageReduction));
+	const bool bHasFixedDamage = Spec.SetByCallerTagMagnitudes.Contains(RATags::SetByCaller_Damage);
+	const float FixedDamage = Spec.GetSetByCallerMagnitude(RATags::SetByCaller_Damage, false, 0.f);
+	const float Multiplier = Spec.GetSetByCallerMagnitude(RATags::SetByCaller_DamageMultiplier, false, bHasFixedDamage ? 0.f : 1.f);
+	const float FinalDamage = FMath::Max(0.f, (AttackPower * Multiplier + FixedDamage) * (1.f - DamageReduction));
 
 	if (FinalDamage > 0.f)
 	{

@@ -6,6 +6,7 @@
 #include "Data/RuneDefinitionDA.h"
 #include "GAS/RAGameplayTags.h"
 #include "GameplayEffect.h"
+#include "Rune/RuneEffectAct.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogRune, Log, All);
 
@@ -44,6 +45,7 @@ void URuneCombatComp::EndPlay(const EEndPlayReason::Type EndPlayReason)
 		ASC->RemoveGameplayEventTagContainerDelegate(HookEventTags, HookDelegateHandle);
 		ASC->RemoveLooseGameplayTags(AppliedGrantedTags);
 	}
+	RemoveStackGrants(BoundASC.Get());
 	AppliedGrantedTags.Reset();
 	BoundASC.Reset();
 
@@ -144,8 +146,9 @@ void URuneCombatComp::RebuildStacks()
 	{
 		ASC->RemoveLooseGameplayTags(AppliedGrantedTags);
 		ASC->AddLooseGameplayTags(NewGrantedTags);
+		AppliedGrantedTags = NewGrantedTags;
+		RefreshStackGrants(ASC);
 	}
-	AppliedGrantedTags = NewGrantedTags;
 
 	if (bLogActivation)
 	{
@@ -195,65 +198,152 @@ void URuneCombatComp::HandleRuneHook(const URuneDefinitionDA& Rune, int32 Stack,
 bool URuneCombatComp::ApplyHookEffect(const URuneDefinitionDA& Rune, int32 Stack, const FRuneHookEffect& HookEffect, const FGameplayEventData& Payload)
 {
 	UAbilitySystemComponent* SourceASC = GetOwnerASC();
-	if (!SourceASC || !HookEffect.Effect)
+	if (!SourceASC || !HookEffect.SourceTagRequirements.RequirementsMet(SourceASC->GetOwnedGameplayTags()))
 	{
 		return false;
 	}
 
-	UAbilitySystemComponent* TargetASC = nullptr;
-	if (HookEffect.Target == ERuneEffectTarget::Self)
-	{
-		TargetASC = SourceASC;
-	}
-	else if (const AActor* TargetActor = Payload.Target.Get())
-	{
-		TargetASC = UAbilitySystemBlueprintLibrary::GetAbilitySystemComponent(const_cast<AActor*>(TargetActor));
-	}
-	if (!TargetASC)
+	AActor* HookTarget = const_cast<AActor*>(Payload.Target.Get());
+	UAbilitySystemComponent* HookTargetASC = UAbilitySystemBlueprintLibrary::GetAbilitySystemComponent(HookTarget);
+	if (!HookEffect.TargetTagRequirements.IsEmpty()
+		&& (!HookTargetASC || !HookEffect.TargetTagRequirements.RequirementsMet(HookTargetASC->GetOwnedGameplayTags())))
 	{
 		return false;
 	}
 
-	if (!HookEffect.TargetTagRequirements.IsEmpty() && !HookEffect.TargetTagRequirements.RequirementsMet(TargetASC->GetOwnedGameplayTags()))
-	{
-		return false;
-	}
+	FRuneEffectContext RuneContext;
+	RuneContext.SourceASC = SourceASC;
+	RuneContext.Rune = const_cast<URuneDefinitionDA*>(&Rune);
+	RuneContext.Stack = Stack;
+	RuneContext.TargetActor = HookTarget;
+	RuneContext.EventMagnitude = Payload.EventMagnitude;
 
-	FGameplayEffectContextHandle Context = SourceASC->MakeEffectContext();
-	Context.AddSourceObject(&Rune);
-	const FGameplayEffectSpecHandle Spec = SourceASC->MakeOutgoingSpec(HookEffect.Effect, (float)Stack, Context);
-	if (!Spec.IsValid())
-	{
-		return false;
-	}
-
-	const float Scale = (HookEffect.bScaleByEventMagnitude && Payload.EventMagnitude > 0.f) ? Payload.EventMagnitude : 1.f;
-	const FString ContextString = FString::Printf(TEXT("%s SetByCaller"), *Rune.GetName());
+	const float Scale = HookEffect.bScaleByEventMagnitude && Payload.EventMagnitude > 0.f ? Payload.EventMagnitude : 1.f;
+	const FString ContextString = Rune.GetName();
 	for (const FRuneSetByCaller& Value : HookEffect.SetByCallerValues)
 	{
 		if (Value.Tag.IsValid())
 		{
-			Spec.Data->SetSetByCallerMagnitude(Value.Tag, Value.Value.GetValueAtLevel((float)Stack, &ContextString) * Scale);
+			RuneContext.SetByCallerMagnitudes.Add(Value.Tag, Value.Value.GetValueAtLevel(Stack, &ContextString) * Scale);
 		}
 	}
-	Spec.Data->AppendDynamicAssetTags(HookEffect.DynamicAssetTags);
 
-	SourceASC->ApplyGameplayEffectSpecToTarget(*Spec.Data.Get(), TargetASC);
-
-	if (bLogActivation)
+	bool bAppliedEffect = false;
+	UAbilitySystemComponent* TargetASC = HookEffect.Target == ERuneEffectTarget::Self ? SourceASC : HookTargetASC;
+	if (HookEffect.Effect && TargetASC)
 	{
-		UE_LOG(LogRune, Log, TEXT("룬 발동: %s ×%d  훅 %s → %s  GE %s"), *Rune.GetName(), Stack, *HookEffect.HookEvent.ToString(),
-			*GetNameSafe(TargetASC->GetOwner()), *GetNameSafe(HookEffect.Effect));
+		FGameplayEffectContextHandle Context = SourceASC->MakeEffectContext();
+		Context.AddSourceObject(&Rune);
+		const FGameplayEffectSpecHandle Spec = SourceASC->MakeOutgoingSpec(HookEffect.Effect, Stack, Context);
+		if (Spec.IsValid())
+		{
+			for (const TPair<FGameplayTag, float>& Magnitude : RuneContext.SetByCallerMagnitudes)
+			{
+				Spec.Data->SetSetByCallerMagnitude(Magnitude.Key, Magnitude.Value);
+			}
+			Spec.Data->AppendDynamicAssetTags(HookEffect.DynamicAssetTags);
+			bAppliedEffect = SourceASC->ApplyGameplayEffectSpecToTarget(*Spec.Data.Get(), TargetASC).WasSuccessfullyApplied();
+		}
 	}
-	return true;
+
+	const AActor* Owner = GetOwner();
+	const bool bSpawnAtTarget = HookEffect.SpawnAt == ERuneSpawnLocation::HookTarget;
+	ARuneEffectAct* SpawnedEffect = nullptr;
+	if (HookEffect.SpawnEffectActor && IsValid(Owner) && (!bSpawnAtTarget || IsValid(HookTarget)))
+	{
+		const FVector OwnerLocation = Owner->GetActorLocation();
+		const FVector Location = bSpawnAtTarget ? HookTarget->GetActorLocation() : OwnerLocation;
+		FRotator Rotation = Owner->GetActorRotation();
+		if (bSpawnAtTarget)
+		{
+			FVector Direction = Location - OwnerLocation;
+			Direction.Z = 0.f;
+			Rotation = Direction.IsNearlyZero() ? FRotator(0.f, Rotation.Yaw, 0.f) : Direction.Rotation();
+		}
+		SpawnedEffect = ARuneEffectAct::SpawnRuneEffect(GetWorld(), HookEffect.SpawnEffectActor, FTransform(Rotation, Location), RuneContext);
+	}
+
+	if (bLogActivation && (bAppliedEffect || SpawnedEffect))
+	{
+		UE_LOG(LogRune, Log, TEXT("룬 발동: %s ×%d  훅 %s → %s  GE %s  효과 액터 %s"), *Rune.GetName(), Stack, *HookEffect.HookEvent.ToString(),
+			*GetNameSafe(bAppliedEffect ? TargetASC->GetOwner() : HookTarget), *GetNameSafe(bAppliedEffect ? HookEffect.Effect.Get() : nullptr),
+			*GetNameSafe(SpawnedEffect ? HookEffect.SpawnEffectActor.Get() : nullptr));
+	}
+	return bAppliedEffect || SpawnedEffect;
 }
 
 void URuneCombatComp::RefreshStackGrants(UAbilitySystemComponent* ASC)
 {
-	// T009: 헤더 계약대로 구현한다.
+	RemoveStackGrants(ASC);
+
+	for (const TPair<FName, int32>& Pair : RuneStacks)
+	{
+		URuneDefinitionDA* Rune = RuneDefinitions.FindRef(Pair.Key);
+		const int32 Stack = Pair.Value;
+		const FRuneStackLevel* Level = Rune->GetStackLevel(Stack);
+		if (!Level)
+		{
+			continue;
+		}
+
+		const FString ContextString = Rune->GetName();
+		for (const FRunePassiveEffect& Passive : Level->GrantedEffects)
+		{
+			if (!Passive.Effect)
+			{
+				continue;
+			}
+
+			FGameplayEffectContextHandle Context = ASC->MakeEffectContext();
+			Context.AddSourceObject(Rune);
+			const FGameplayEffectSpecHandle Spec = ASC->MakeOutgoingSpec(Passive.Effect, Stack, Context);
+			if (!Spec.IsValid())
+			{
+				continue;
+			}
+			for (const FRuneSetByCaller& Value : Passive.SetByCallerValues)
+			{
+				if (Value.Tag.IsValid())
+				{
+					Spec.Data->SetSetByCallerMagnitude(Value.Tag, Value.Value.GetValueAtLevel(Stack, &ContextString));
+				}
+			}
+
+			const FActiveGameplayEffectHandle Handle = ASC->ApplyGameplayEffectSpecToSelf(*Spec.Data.Get());
+			if (Handle.IsValid())
+			{
+				AppliedPassiveEffects.Add(Handle);
+			}
+		}
+
+		for (const TSubclassOf<UGameplayAbility>& AbilityClass : Level->GrantedAbilities)
+		{
+			if (AbilityClass)
+			{
+				const FGameplayAbilitySpecHandle Handle = ASC->GiveAbility(FGameplayAbilitySpec(AbilityClass, Stack, INDEX_NONE, Rune));
+				if (Handle.IsValid())
+				{
+					GrantedAbilityHandles.Add(Handle);
+				}
+			}
+		}
+	}
 }
 
 void URuneCombatComp::RemoveStackGrants(UAbilitySystemComponent* ASC)
 {
-	// T009: 헤더 계약대로 구현한다.
+	if (ASC)
+	{
+		for (const FGameplayAbilitySpecHandle& Handle : GrantedAbilityHandles)
+		{
+			ASC->ClearAbility(Handle);
+		}
+		for (const FActiveGameplayEffectHandle& Handle : AppliedPassiveEffects)
+		{
+			ASC->RemoveActiveGameplayEffect(Handle);
+		}
+	}
+
+	GrantedAbilityHandles.Reset();
+	AppliedPassiveEffects.Reset();
 }
