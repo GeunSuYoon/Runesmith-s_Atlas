@@ -10,6 +10,7 @@
 #include "Rendering/DrawElements.h"
 #include "Styling/CoreStyle.h"
 #include "Subsystem/DungeonSubsys.h"
+#include "Subsystem/ExpeditionSubsys.h"
 
 #define LOCTEXT_NAMESPACE "DungeonMapWdgt"
 
@@ -235,9 +236,12 @@ int32 UDungeonMapWdgt::NativePaint(const FPaintArgs& Args, const FGeometry& Allo
 
 	// 기록 수 (이 층 / 전체 층)
 	{
-		const FText Summary = FText::Format(LOCTEXT("Summary", "이 층: 방문한 칸 {0}  조사한 표식 {1} / {2}     전체: 방문한 칸 {3}  조사한 표식 {4}"),
+		// 지도 값어치: 귀환 정산과 같은 계산(UExpeditionSubsys::EvaluateMap). 의뢰 완료금은 귀환 때 정해지므로 넣지 않는다.
+		const FMapValuation Valuation = UExpeditionSubsys::EvaluateMap(Definition, MapRecord, 0);
+		const FText Summary = FText::Format(LOCTEXT("Summary", "이 층: 방문한 칸 {0}  조사한 표식 {1} / {2}     전체: 방문한 칸 {3}  조사한 표식 {4}     지도 값어치 {5}G (칸 {6} + 표식 {7})"),
 			FText::AsNumber(Record.VisitedCells.Num()), FText::AsNumber(Record.SurveyedMarks.Num()), FText::AsNumber(Layout.MarkPlacements.Num()),
-			FText::AsNumber(MapRecord.GetTotalVisitedCells()), FText::AsNumber(MapRecord.GetTotalSurveyedMarks()));
+			FText::AsNumber(MapRecord.GetTotalVisitedCells()), FText::AsNumber(MapRecord.GetTotalSurveyedMarks()),
+			FText::AsNumber(Valuation.Total), FText::AsNumber(Valuation.CellGold), FText::AsNumber(Valuation.MarkGold));
 		Text(OutDrawElements, TopLayer, AllottedGeometry, Summary.ToString(), LabelFont, ContentMin + FVector2f(0.f, (float)TitleFontSize * 1.6f), TextColor);
 	}
 

@@ -122,7 +122,7 @@
   4. `UTownScreenWdgt`에 층 전체 방문 칸·표식과 판매가가 표시된다. 판매하면 골드가 증가하고, 보관하면 지도를 다시 들고 출정할 수 있다. 정산 대기 중에는 출정 버튼이 꺼지고 보관함이 가득 차면 보관 버튼이 꺼진다.
   - 조정 위치는 프로젝트 설정 **Game → Expedition**의 `TownLevel`, `ExpeditionDungeons`, `StartingGold`, `MaxStoredMaps`와 던전 정의의 `DungeonLevel`, `ReturnClass`, `GoldPerVisitedCell`, `GoldPerSurveyedMark`, `bRoomEnterOnRevisit`이다. 귀환 위치·색은 귀환 클래스의 `ReturnOffset`·`ReturnColor`, 화면 문구·스타일은 거점 위젯 클래스 기본값에서 조정한다.
   - 의뢰 완료금은 M3-1까지 0이다. 거점 자산 저장과 지도 외 사망·귀환 정산은 M2-6에서 연결한다. 레벨 이동 반환값은 이동 요청 여부를 나타내며 실제 레벨 로드는 이후 엔진이 처리한다.
-- 테스트 폴더는 T004에서 생성하지 않았다. T005의 `Content/RA/Test/006_ExpeditionLoop`에서 사용자 확인 필요.
+- 테스트 폴더는 T004에서 생성하지 않았다. T005에서 `Content/RA/Test/006_ExpeditionLoop`(`GM_Test_ExpeditionLoop`, `Lvl_Test_ExpeditionLoop`)를 구성해 연결했다 — 사용자 확인 필요.
   - 거점에서 출정하고 칸 방문·표식 조사 후 1층 귀환 판에서 E를 눌러 지도와 판매가가 표시되는지 확인한다. 보관·재출정 후 `MapSeed`와 지형 CRC가 같고 `RunSeed`가 바뀌는지, 이전 층의 지도 기록이 보이고 금 간 벽이 닫혀 있는지 확인한다. 다시 귀환해 판매가만큼 골드가 증가하는지 확인한다.
 - Architecture.md에 반영할 내용은 출정·거점 상태와 판매가 소유권(`UExpeditionSubsys`), 1층 귀환 지점(`ADungeonReturnAct`), 거점 UI 연결(`ATownPC`·`UTownScreenWdgt`), 재출정 기록 복원과 층 지형 캐시, 출정별 방 진입 판정이다. T005에서 클래스별 역할과 블루프린트 연결 현황에 반영한다. 기존 층 구조 설명의 “지어 본 층”에는 보관 지도에서 복원해 지형을 미리 계산한 층도 포함된다.
 - 남은 문제는 T005 에셋·설정 연결과 사용자 PIE 확인이다.
