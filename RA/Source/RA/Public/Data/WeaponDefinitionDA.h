@@ -70,6 +70,13 @@ public:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Combo")
 	TArray<FWeaponComboStep> Steps;
 
+	/**
+	 * 콤보 몽타주의 루트 모션(공격 중 앞으로 나가는 이동)을 적용할지. false면 콤보 동안 애님 인스턴스의 루트 모션을 무시해
+	 * 제자리에서 공격한다(UComboAttackGA). 회피의 루트 모션 소스(UDodgeGA)에는 영향이 없다.
+	 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Combo")
+	bool bApplyRootMotion = false;
+
 	/** 적중 시 대상에게 적용할 피해 GE (UStatDamageEC를 실행하는 GE) */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Combo")
 	TSubclassOf<UGameplayEffect> DamageEffect;
