@@ -76,7 +76,8 @@ public:
 	/**
 	 * 보관 지도를 들고 재출정할 때 쓴다 (M1-4). MapSeed = CarriedRecord.MapSeed로 고정하고, RunSeed는 새로(0이면 무작위) 정한다.
 	 * BuildDungeon과 같지만, 지도 기록을 비운 직후(1층을 짓기 전에) CarriedRecord의 층별 VisitedCells·SurveyedMarks를 넣는다.
-	 * OpenedWalls는 넣지 않는다(금 간 벽은 출정마다 다시 막혀 있다). 그래서 지도 화면은 처음부터 그려진 상태이고,
+	 * 던전 정의의 bKeepOpenedWallsInMap이 켜져 있으면 OpenedWalls도 넣어, 지난번에 부순 금 간 벽을 처음부터 통로로 짓는다
+	 * (끄면 출정마다 다시 막힌다). 그래서 지도 화면은 처음부터 그려진 상태이고,
 	 * 조사한 표식은 스폰될 때 조사 완료 모습이며, 판매가는 들고 간 기록 + 이번 기록이다.
 	 * 룬 훅 RoomEnter는 지도 기록이 아니라 이번 출정에 들어간 방(RunEnteredRooms)으로 판단한다.
 	 */

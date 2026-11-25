@@ -274,6 +274,17 @@ public:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Map Value", meta = (ClampMin = "0"))
 	int32 GoldPerSurveyedMark = 0;
 
+	/** 지도 판매가: 부순 서로 다른 금 간 벽 하나당 골드. 지도에 지름길이 기록된 값어치다. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Map Value", meta = (ClampMin = "0"))
+	int32 GoldPerOpenedWall = 0;
+
+	/**
+	 * true면 부순 금 간 벽이 지도에 남는다: 보관 지도로 재출정할 때 그 벽을 처음부터 통로로 짓는다.
+	 * false면 출정마다 금 간 벽이 다시 막힌다(판매가의 벽 항목은 이번 출정에서 부순 벽만 센다).
+	 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Map Value")
+	bool bKeepOpenedWallsInMap = true;
+
 	/** true면 이미 들른 방에 다시 들어가도 OnRoomEnter를 보낸다. false면 출정마다 방당 1회 */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Rune Hook")
 	bool bRoomEnterOnRevisit = false;

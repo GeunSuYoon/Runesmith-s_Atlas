@@ -14,7 +14,8 @@ void UDungeonMapInfoWdgt::Refresh(int32 FloorIndex)
 	{
 		for (UTextBlock* Block : { DungeonNameValue.Get(), FloorNameValue.Get(), FloorNumberValue.Get(), NumFloorsValue.Get(),
 			MapSeedValue.Get(), FloorCellsValue.Get(), FloorMarksValue.Get(), FloorMarkTotalValue.Get(),
-			TotalCellsValue.Get(), TotalMarksValue.Get(), TotalGoldValue.Get(), CellGoldValue.Get(), MarkGoldValue.Get() })
+			TotalCellsValue.Get(), TotalMarksValue.Get(), TotalGoldValue.Get(), CellGoldValue.Get(), MarkGoldValue.Get(),
+			OpenedWallsValue.Get(), WallGoldValue.Get() })
 		{
 			SetValue(Block, FText::GetEmpty());
 		}
@@ -62,9 +63,11 @@ void UDungeonMapInfoWdgt::Refresh(int32 FloorIndex)
 
 	// 지도 값어치
 	const FMapValuation Value = UExpeditionSubsys::EvaluateMap(Definition, MapRecord, 0);
+	SetValue(OpenedWallsValue, FText::AsNumber(Value.OpenedWalls));
 	SetValue(TotalGoldValue, FText::AsNumber(Value.Total));
 	SetValue(CellGoldValue, FText::AsNumber(Value.CellGold));
 	SetValue(MarkGoldValue, FText::AsNumber(Value.MarkGold));
+	SetValue(WallGoldValue, FText::AsNumber(Value.WallGold));
 }
 
 UDungeonSubsys* UDungeonMapInfoWdgt::GetDungeonSubsys() const

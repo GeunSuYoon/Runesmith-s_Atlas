@@ -8,8 +8,9 @@ class UDungeonDefinitionDA;
 
 /**
  * 지도 판매가 내역 (README 7.3).
- * Total = CellGold + MarkGold + QuestReward
- * CellGold = VisitedCells × 던전 정의 GoldPerVisitedCell, MarkGold = SurveyedMarks × GoldPerSurveyedMark (모든 층 합산)
+ * Total = CellGold + MarkGold + WallGold + QuestReward
+ * CellGold = VisitedCells × 던전 정의 GoldPerVisitedCell, MarkGold = SurveyedMarks × GoldPerSurveyedMark,
+ * WallGold = OpenedWalls × GoldPerOpenedWall (모든 층 합산)
  */
 USTRUCT(BlueprintType)
 struct RA_API FMapValuation
@@ -29,6 +30,13 @@ struct RA_API FMapValuation
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Map Value")
 	int32 MarkGold = 0;
+
+	/** 모든 층에서 부순 서로 다른 금 간 벽 수 */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Map Value")
+	int32 OpenedWalls = 0;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Map Value")
+	int32 WallGold = 0;
 
 	/** 의뢰 완료금. M3-1(의뢰) 전까지는 항상 0 */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Map Value")

@@ -606,14 +606,27 @@ bool UDungeonSubsys::BuildDungeonInternal(UDungeonDefinitionDA* InDefinition, in
 			FloorRecord.VisitedCells = CarriedRecord->Floors[FloorIndex].VisitedCells;
 			FloorRecord.SurveyedMarks = CarriedRecord->Floors[FloorIndex].SurveyedMarks;
 
-			// 재출정 직후에도 지도 화면에서 이전에 기록한 층을 볼 수 있게 지형만 캐시한다.
+			// 지도에 남은 부순 벽은 BuildFloor가 처음부터 통로로 짓는다. 끄면 출정마다 다시 막힌다.
+			if (Definition->bKeepOpenedWallsInMap)
+			{
+				FloorRecord.OpenedWalls = CarriedRecord->Floors[FloorIndex].OpenedWalls;
+			}
+
+			// 재출정 직후에도 지도 화면에서 이전에 기록한 층을 볼 수 있게 지형만 캐시한다. (부순 벽은 통로로)
 			if (FloorIndex > 0 && (!FloorRecord.VisitedCells.IsEmpty() || !FloorRecord.SurveyedMarks.IsEmpty()))
 			{
-				GenerateLayout(*Definition, BaseMapSeed, FloorIndex, FloorLayouts[FloorIndex]);
+				FDungeonLayout& CachedLayout = FloorLayouts[FloorIndex];
+				if (GenerateLayout(*Definition, BaseMapSeed, FloorIndex, CachedLayout))
+				{
+					for (const FDungeonEdgeKey& Opened : FloorRecord.OpenedWalls)
+					{
+						CachedLayout.SetEdgeBoth(Opened.Coord, Opened.Dir, EDungeonEdge::Passage);
+					}
+				}
 			}
 		}
-		UE_LOG(LogDungeon, Log, TEXT("지도 들고 출정: MapSeed=%d, 미리 그린 칸 %d개, 표식 %d개"),
-			BaseMapSeed, MapRecord.GetTotalVisitedCells(), MapRecord.GetTotalSurveyedMarks());
+		UE_LOG(LogDungeon, Log, TEXT("지도 들고 출정: MapSeed=%d, 미리 그린 칸 %d개, 표식 %d개, 부순 벽 %d개"),
+			BaseMapSeed, MapRecord.GetTotalVisitedCells(), MapRecord.GetTotalSurveyedMarks(), MapRecord.GetTotalOpenedWalls());
 	}
 
 	if (!BuildFloor(0))

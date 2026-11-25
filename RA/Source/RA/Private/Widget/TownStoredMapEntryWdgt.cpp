@@ -28,6 +28,8 @@ void UTownStoredMapEntryWdgt::SetStoredMap(const FStoredMap& Map, const FMapValu
 	Args.Add(TEXT("MapSeed"), FText::AsNumber(Map.Record.MapSeed, &FNumberFormattingOptions::DefaultNoGrouping()));
 	Args.Add(TEXT("Cells"), FText::AsNumber(Value.VisitedCells));
 	Args.Add(TEXT("Marks"), FText::AsNumber(Value.SurveyedMarks));
+	Args.Add(TEXT("OpenedWalls"), FText::AsNumber(Value.OpenedWalls));
+	Args.Add(TEXT("WallGold"), FText::AsNumber(Value.WallGold));
 	Args.Add(TEXT("Total"), FText::AsNumber(Value.Total));
 	InfoText->SetText(FText::Format(InfoFormat, Args));
 	DepartButton->SetIsEnabled(bCanDepart);

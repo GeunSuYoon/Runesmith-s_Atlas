@@ -33,7 +33,8 @@ public:
 	 * - MapSeedValue = 지도 기록의 MapSeed (자릿수 구분 없음)
 	 * - 이 층 값(FloorCellsValue·FloorMarksValue·FloorMarkTotalValue): 그 층의 지형·기록이 있을 때만 채우고 FloorStatsPanel을 보인다.
 	 *   안 가 본 층이면 비우고 FloorStatsPanel을 Collapsed.
-	 * - 전체 값(TotalCellsValue·TotalMarksValue)과 지도 값어치(TotalGoldValue·CellGoldValue·MarkGoldValue)는 항상 채운다.
+	 * - 전체 값(TotalCellsValue·TotalMarksValue·OpenedWallsValue)과
+	 *   지도 값어치(TotalGoldValue·CellGoldValue·MarkGoldValue·WallGoldValue)는 항상 채운다.
 	 *   값어치 = UExpeditionSubsys::EvaluateMap(정의, 기록, 0). 의뢰 완료금은 귀환 때 정해지므로 0.
 	 */
 	UFUNCTION(BlueprintCallable, Category = "Map")
@@ -101,6 +102,14 @@ protected:
 	/** 조사 표식 몫 (골드) */
 	UPROPERTY(meta = (BindWidgetOptional))
 	TObjectPtr<UTextBlock> MarkGoldValue;
+
+	/** 전체 층 부순 금 간 벽 수 */
+	UPROPERTY(meta = (BindWidgetOptional))
+	TObjectPtr<UTextBlock> OpenedWallsValue;
+
+	/** 부순 벽 몫 (골드) */
+	UPROPERTY(meta = (BindWidgetOptional))
+	TObjectPtr<UTextBlock> WallGoldValue;
 
 	// ---- 값 문구 ----
 

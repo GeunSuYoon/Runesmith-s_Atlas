@@ -127,3 +127,32 @@ int32 FDungeonMapRecord::GetTotalSurveyedMarks() const
 	}
 	return Total;
 }
+
+int32 FDungeonMapRecord::GetTotalOpenedWalls() const
+{
+	int32 Total = 0;
+	TSet<FIntVector> Counted;
+	for (const FDungeonFloorRecord& Floor : Floors)
+	{
+		Counted.Reset();
+		for (const FDungeonEdgeKey& Edge : Floor.OpenedWalls)
+		{
+			// 경계 키는 (칸, 방향)이라 같은 벽을 이웃 칸 기준으로도 적을 수 있다. 남·서 변은 이웃 칸의 북·동 변으로 바꿔 센다.
+			FIntPoint Coord = Edge.Coord;
+			EDungeonDir Dir = Edge.Dir;
+			if (Dir == EDungeonDir::South || Dir == EDungeonDir::West)
+			{
+				Coord += FDungeonLayout::DirOffset(Dir);
+				Dir = FDungeonLayout::Opposite(Dir);
+			}
+
+			bool bAlreadyCounted = false;
+			Counted.Add(FIntVector(Coord.X, Coord.Y, (int32)Dir), &bAlreadyCounted);
+			if (!bAlreadyCounted)
+			{
+				++Total;
+			}
+		}
+	}
+	return Total;
+}

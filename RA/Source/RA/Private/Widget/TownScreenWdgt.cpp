@@ -83,6 +83,8 @@ void UTownScreenWdgt::RefreshPending(const UExpeditionSubsys& Expedition)
 	Args.Add(TEXT("CellGold"), FText::AsNumber(Value.CellGold));
 	Args.Add(TEXT("Marks"), FText::AsNumber(Value.SurveyedMarks));
 	Args.Add(TEXT("MarkGold"), FText::AsNumber(Value.MarkGold));
+	Args.Add(TEXT("OpenedWalls"), FText::AsNumber(Value.OpenedWalls));
+	Args.Add(TEXT("WallGold"), FText::AsNumber(Value.WallGold));
 	Args.Add(TEXT("Quest"), FText::AsNumber(Value.QuestReward));
 	Args.Add(TEXT("Total"), FText::AsNumber(Value.Total));
 

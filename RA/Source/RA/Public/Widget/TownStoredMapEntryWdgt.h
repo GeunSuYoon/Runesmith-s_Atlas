@@ -20,7 +20,7 @@ class RA_API UTownStoredMapEntryWdgt : public UUserWidget
 
 public:
 	/**
-	 * 지도 ID를 기억하고 InfoText = InfoFormat {Dungeon} {MapSeed} {Cells} {Marks} {Total}
+	 * 지도 ID를 기억하고 InfoText = InfoFormat {Dungeon} {MapSeed} {Cells} {Marks} {OpenedWalls} {WallGold} {Total}
 	 * ({Dungeon} = UDungeonDefinitionDA::GetDisplayNameSafe(Map.Dungeon)). DepartButton은 bCanDepart일 때만 켠다.
 	 */
 	void SetStoredMap(const FStoredMap& Map, const FMapValuation& Value, bool bCanDepart);
@@ -42,9 +42,9 @@ protected:
 	UPROPERTY(meta = (BindWidget))
 	TObjectPtr<UButton> SellButton;
 
-	/** {Dungeon} {MapSeed} {Cells} {Marks} {Total} */
+	/** {Dungeon} {MapSeed} {Cells} {Marks} {OpenedWalls} {WallGold} {Total} */
 	UPROPERTY(EditDefaultsOnly, Category = "Town|Text")
-	FText InfoFormat = NSLOCTEXT("Town", "StoredMap", "{Dungeon} (시드 {MapSeed}) 칸 {Cells} · 표식 {Marks} · {Total}G");
+	FText InfoFormat = NSLOCTEXT("Town", "StoredMap", "{Dungeon} (시드 {MapSeed}) 칸 {Cells} · 표식 {Marks} · 부순 벽 {OpenedWalls} ({WallGold}G) · {Total}G");
 
 private:
 	UExpeditionSubsys* GetExpeditionSubsys() const;
