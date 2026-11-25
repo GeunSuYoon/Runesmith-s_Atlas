@@ -64,16 +64,18 @@
 | 벽 파괴 | 금 간 벽(`ACrackedWallAct`)은 ASC를 가진 대상이다. 파쇄 룬 데이터가 3타 훅에서 벽에 GE를 적용하며 동적 에셋 태그 `Effect.CrackedWall.Break`를 붙이고, 벽은 받은 GE의 태그를 보고 스스로 부서진다(효과 자신의 이벤트, AGENTS.md 3장). 벽·룬 코드에 서로의 이름이 없다. 다른 룬·무기가 벽을 부수게 하려면 데이터에 같은 태그를 붙이면 된다. |
 | 시작 룬 | README 5장 "파쇄 해금 상태로 출발"은 `BP_PlayerChar`의 `RuneCombatComp.BaseRunes = DA_Rune_Break`로 둔다. 무기 소켓(M2-2)이 생기면 무기 인스턴스가 `SetBaseRunes`를 부른다. |
 
-### 지도 화면: NativePaint로 직접 그리기 (2026-11-24, M1-3)
+### UI: 지형만 NativePaint, 나머지는 미리 만든 위젯 + 이벤트 갱신 (2026-11-25, 사용자 결정, M1-3 결정 대체)
 
-Tab 지도 화면(`UDungeonMapWdgt`)은 UMG 격자 위젯을 쌓지 않고 **`NativePaint`에서 Slate 그리기 요소(사각형·글자)로 직접 그린다.**
+M1-3에서는 Tab 지도 화면 전체(지형·글자·배낭 자리)를 `NativePaint`로 매 프레임 그렸다. 이제 **매 프레임 바뀌는 지형만 직접 그리고**, 지도 바깥 정보·탐사 배낭·거점 화면은 **WBP 위젯 트리로 미리 만들어 두고 값이 바뀌는 이벤트에서만 갱신**한다(T006·T007).
 
 | 항목 | 결정 |
 | :--- | :--- |
-| 이유 | 칸·통로·금 간 벽·표식이 매 프레임 바뀌고(벽 파괴, 조사) 격자 크기도 프리셋마다 다르다. 위젯 트리를 만들고 지우는 것보다 그때그때 `UDungeonSubsys`를 읽어 그리는 쪽이 코드가 짧고 상태 동기화가 없다. 에디터 MCP로 위젯 트리를 짜지 않아도 된다. |
-| 데이터 | 그리는 동안 `UDungeonSubsys::GetLayout`·`GetMapRecord`·`GetPlayerCell`·`WorldToGridPosition`만 읽는다. 위젯은 상태를 갖지 않는다(아이콘 브러시 캐시만). |
-| 조정 | 색·크기·여백·문구는 `WBP_Dungeon_Map`(부모 `UDungeonMapWdgt`)의 클래스 기본값에서 바꾼다. 표식 기호는 `FDungeonMarkRow::MapIcon`, 없으면 사각 기호. |
-| 배낭 | README 6.1의 탐사 배낭·안전 주머니는 오른쪽 `BackpackPanelWidth` 영역에 자리만 그린다. M2-5에서 이 영역에 배낭 UI를 얹는다(WBP 위젯 트리 또는 별도 `*Wdgt`). |
+| 지형 | `UDungeonMapGridWdgt`(`WBP_Dungeon_MapGrid`)가 `NativePaint`로 매 프레임 그린다: 방문 칸·통로·금 간 벽·조사한 표식 기호와 이름·현재 칸·플레이어 점. 플레이어 점이 매 프레임 움직이고 격자 크기가 프리셋마다 달라서 위젯을 쌓지 않는다. 상태는 볼 층과 아이콘 브러시 캐시뿐이다. |
+| 지도 바깥 정보 | `UDungeonMapWdgt`(`WBP_Dungeon_Map`)가 위젯 트리를 가진다(`BindWidget`: `MapGrid`·`TitleText`·`SummaryText`·`ValueText`, 선택: `FloorHintText`·`NoticeText`·`Backpack`). 제목·요약·지도 값어치·층 안내·알림은 `RefreshInfo`로만 고친다. 갱신 시점은 `UDungeonSubsys`의 `OnDungeonBuilt`·`OnFloorChanged`·`OnCellEntered`·`OnMarkSurveyed`·`OnEdgeChanged`와 `ShiftViewedFloor`. 지도가 떠 있는 동안만 구독한다. |
+| 탐사 배낭 | `UBackpackWdgt`(`WBP_Backpack`)가 지도 오른쪽에 놓인다. 칸 컨테이너(`SlotContainer`, 선택 `SafePouchContainer`)에 `SlotWidgetClass` 칸을 `RefreshBackpack`이 개수만큼 맞춘다(배낭 6 + 안전 주머니 1, README 6.1). M1에서는 빈 칸만. M2-5에서 인벤토리 변경 델리게이트가 `RefreshBackpack`을 부르고 칸 내용을 채운다. |
+| 거점 화면 | `UTownScreenWdgt`(`WBP_Town_Screen`)가 위젯 트리를 가진다(골드·정산 대기 구역·보관 지도 목록·출정 목록). `UExpeditionSubsys::OnTownStateChanged`에서만 `Refresh`한다. 보관 지도 한 장 = `UTownStoredMapEntryWdgt`, 출정 던전 하나 = `UTownDepartEntryWdgt` 항목 위젯이고, 항목은 다시 쓴다(수가 바뀔 때만 만들거나 지운다). 출정 항목은 설정(`UExpeditionDS`)이 실행 중에 바뀌지 않으므로 한 번만 만든다. |
+| 조정 | 문구(`FText::Format` 인자)는 각 C++ 클래스의 `EditDefaultsOnly` 기본값, 글꼴·배치·색은 WBP 위젯 트리, 지형 색·비율은 `WBP_Dungeon_MapGrid` 기본값에서 바꾼다. 던전 표시 이름은 `UDungeonDefinitionDA::GetDisplayNameSafe` 하나로 정한다. |
+| 위젯 트리 생성 | 에디터 MCP `UMGToolSet`(`CreateWidgetBlueprint`·`AddWidget`·`RenameWidget`·`CompileWidgetBlueprint` 등)으로 만든다. `BindWidget` 이름이 트리에 없으면 WBP 컴파일이 실패하므로 이름을 그대로 맞춘다. |
 
 ### 상호작용(E): 겹침 + 인터페이스 (2026-11-24, M1-3)
 
@@ -92,7 +94,7 @@ Tab 지도 화면(`UDungeonMapWdgt`)은 UMG 격자 위젯을 쌓지 않고 **`Na
 | 재출정 | 보관 지도를 들고 가면 보관함에서 빠진다. `UDungeonSubsys::BuildDungeonWithMap`이 `MapSeed`를 지도 값으로 고정하고 `RunSeed`는 새로 정하며, 지도의 방문 칸·조사 표식을 기록에 미리 넣는다(부순 벽은 넣지 않는다). 사망하면 들고 간 지도도 잃는다(README 6.3). |
 | 귀환 | 1층 입구 칸에 `ADungeonReturnAct`(`IInteractIntf`, 클래스는 던전 정의 `ReturnClass`). E → `FinishExpedition` → 임시 룬 비우기(`ClearRunTempRunes`) → 정산 대기(`FExpeditionResult`) → 거점 레벨. 정산 대기 중에는 판매나 보관을 골라야 다시 출정할 수 있다. |
 | RoomEnter | 미리 넣은 지도 기록 때문에 방 진입 훅이 막히지 않도록, 출정마다 방당 1회 판단은 `UDungeonSubsys::RunEnteredRooms`(이번 출정)로 한다. |
-| 거점 화면 | `UTownScreenWdgt`는 `RebuildWidget`에서 Slate로 직접 만든다. 지도 화면처럼 에디터에서 위젯 트리를 짜지 않으며, 문구·색·크기만 WBP 클래스 기본값으로 바꾼다. 거점은 폰 없이 `ATownPC`가 화면을 띄운다. |
+| 거점 화면 | 거점은 폰 없이 `ATownPC`가 `UTownScreenWdgt`를 띄운다. 화면 구조는 위 "UI: 지형만 NativePaint, 나머지는 미리 만든 위젯 + 이벤트 갱신" 결정을 따른다(2026-11-25부터 Slate 직접 구성 대신 WBP 위젯 트리). |
 
 ---
 
@@ -124,8 +126,12 @@ UInterface
 └ UInteractIntf / IInteractIntf (조사 키 E 대상)       Interface/InteractIntf
 
 UUserWidget
-├ UDungeonMapWdgt (Tab 지도 화면, NativePaint)       Widget/DungeonMapWdgt
-└ UTownScreenWdgt (abstract, 거점 화면, Slate)       Widget/TownScreenWdgt
+├ UDungeonMapWdgt (abstract, Tab 지도 화면, 바깥 정보 이벤트 갱신)   Widget/DungeonMapWdgt
+├ UDungeonMapGridWdgt (지도 지형, NativePaint)                     Widget/DungeonMapGridWdgt
+├ UBackpackWdgt (abstract, 탐사 배낭 칸 컨테이너)                   Widget/BackpackWdgt
+├ UTownScreenWdgt (abstract, 거점 화면, 이벤트 갱신)                Widget/TownScreenWdgt
+├ UTownStoredMapEntryWdgt (abstract, 보관 지도 한 장)               Widget/TownStoredMapEntryWdgt
+└ UTownDepartEntryWdgt (abstract, 새 지도로 출정 항목)              Widget/TownDepartEntryWdgt
 
 APlayerController
 ├ ARAPC (abstract, WASD·회피·공격 입력, 마우스 조준)  Framework/RAPC
