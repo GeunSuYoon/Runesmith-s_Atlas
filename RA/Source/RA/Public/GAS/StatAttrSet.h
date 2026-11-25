@@ -8,6 +8,14 @@
 /**
  * 플레이어와 적이 공용으로 쓰는 기본 능력치.
  * 초깃값은 ACombatChar::InitStatsTable(DataTable)로 넣는다.
+ *
+ * 능력치 이벤트 (M2-1, PostGameplayEffectExecute에서 자기 액터(GetOwningActor)에 GameplayEvent로 보낸다)
+ * - Event.Stat.Damaged: Damage로 최종 피해 > 0이 들어왔을 때. Instigator = GE 스펙 컨텍스트의 Instigator(공격자),
+ *   Target = 자기 액터, EventMagnitude = 최종 피해량(방어막 흡수 포함)
+ * - Event.Stat.ShieldBroken: 피해로 Shield가 0보다 큰 값에서 0이 되었을 때. EventMagnitude = PeakShield
+ *   (마지막으로 0에서 올라간 뒤의 최고치). 보낸 뒤 PeakShield를 0으로 되돌린다.
+ * - Event.Stat.Overheal: Healing이 최대 체력을 넘었을 때. EventMagnitude = 넘친 양
+ * 루스 태그: Shield > 0인 동안 State.Shielded를 붙이고, 0이 되면 뗀다 (Shield가 바뀌는 모든 경로에서 맞춘다).
  */
 UCLASS()
 class RA_API UStatAttrSet : public UAttributeSet
@@ -24,9 +32,12 @@ public:
 	ATTRIBUTE_ACCESSORS_BASIC(UStatAttrSet, DamageReduction);
 	ATTRIBUTE_ACCESSORS_BASIC(UStatAttrSet, MoveSpeed);
 	ATTRIBUTE_ACCESSORS_BASIC(UStatAttrSet, Damage);
+	ATTRIBUTE_ACCESSORS_BASIC(UStatAttrSet, FinisherAttackSpeed);
+	ATTRIBUTE_ACCESSORS_BASIC(UStatAttrSet, Healing);
 
 	virtual void PreAttributeChange(const FGameplayAttribute& Attribute, float& NewValue) override;
 	virtual void PostGameplayEffectExecute(const FGameplayEffectModCallbackData& Data) override;
+	virtual void PostAttributeChange(const FGameplayAttribute& Attribute, float OldValue, float NewValue) override;
 
 	/** 현재 체력 */
 	UPROPERTY(BlueprintReadOnly, Category = "Stat")
@@ -55,4 +66,28 @@ public:
 	/** 메타 속성. 최종 피해량을 받아 방어막 → 체력 순서로 깎은 뒤 0으로 돌아간다. */
 	UPROPERTY(BlueprintReadOnly, Category = "Stat|Meta")
 	FGameplayAttributeData Damage;
+
+	/**
+	 * 3타(피니시) 재생 속도 배율. 기본 1 (생성자 초깃값, InitStatsTable 행으로 바꿀 수 있다). 0 이하는 1로 본다.
+	 * UComboAttackGA가 피니시 타 섹션을 이 배율로 재생한다. (파쇄 2중첩 "3타 발동 속도 +25%" = 지속 GE Additive +0.25)
+	 */
+	UPROPERTY(BlueprintReadOnly, Category = "Stat")
+	FGameplayAttributeData FinisherAttackSpeed;
+
+	/**
+	 * 메타 속성. 회복량을 받아 체력을 최대 체력까지 올린 뒤 0으로 돌아간다.
+	 * 최대 체력을 넘친 양은 Event.Stat.Overheal로 알린다. 회복 GE는 Health 대신 이 속성에 더한다.
+	 */
+	UPROPERTY(BlueprintReadOnly, Category = "Stat|Meta")
+	FGameplayAttributeData Healing;
+
+private:
+	/** 마지막으로 Shield가 0에서 올라간 뒤의 최고치. Event.Stat.ShieldBroken의 EventMagnitude */
+	float PeakShield = 0.f;
+
+	/** Shield 값에 맞춰 State.Shielded 루스 태그를 붙이거나 뗀다. */
+	void UpdateShieldedTag(float NewShield);
+
+	/** 자기 액터에 능력치 이벤트를 보낸다. */
+	void SendStatEvent(const FGameplayTag& EventTag, float Magnitude, AActor* InstigatorActor) const;
 };

@@ -4,6 +4,24 @@
 
 UStatAttrSet::UStatAttrSet()
 {
+	// InitStatsTable에 행이 없어도 피니시가 정상 속도로 재생되도록 초깃값을 둔다.
+	InitFinisherAttackSpeed(1.f);
+}
+
+void UStatAttrSet::PostAttributeChange(const FGameplayAttribute& Attribute, float OldValue, float NewValue)
+{
+	Super::PostAttributeChange(Attribute, OldValue, NewValue);
+	// T009: Shield가 바뀌면 UpdateShieldedTag(NewValue).
+}
+
+void UStatAttrSet::UpdateShieldedTag(float NewShield)
+{
+	// T009: 헤더 계약대로 구현한다.
+}
+
+void UStatAttrSet::SendStatEvent(const FGameplayTag& EventTag, float Magnitude, AActor* InstigatorActor) const
+{
+	// T009: 헤더 계약대로 구현한다.
 }
 
 void UStatAttrSet::PreAttributeChange(const FGameplayAttribute& Attribute, float& NewValue)

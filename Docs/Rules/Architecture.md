@@ -105,6 +105,46 @@ M1-3에서는 Tab 지도 화면 전체(지형·글자·배낭 자리)를 `Native
 | 판매가 | `FDungeonMapRecord::GetTotalOpenedWalls` × `GoldPerOpenedWall`(던전 정의). 경계 키(`FDungeonEdgeKey` = 칸 + 방향)는 정규화되어 있지 않아, 셀 때 남·서 변을 이웃 칸의 북·동 변으로 바꿔 같은 벽을 한 번만 센다. 옛 광산 15G: 칸 5G보다 크고(벽 하나가 여러 칸 우회를 줄이는 지름길) 표식 25G보다 작다(표식은 지도의 핵심 기록). |
 | 표시 | Tab 지도 정보 패널 전체 줄에 "부순 벽" `OpenedWallsValue`, 값어치 줄에 "벽" `WallGoldValue`. 거점 정산 대기·보관 지도 문구에 `{OpenedWalls}`·`{WallGold}`. |
 
+### 룬 후속 효과: 효과 액터 + 후속 GA + 능력치 이벤트 (2026-11-25, M2-1)
+
+README 5장 6종의 1·2·3중첩을 **데이터 추가만으로** 표현하도록 기반을 셋으로 나눴다. 코드에 룬 이름이 없다.
+
+| 기반 | 맡는 일 |
+| :--- | :--- |
+| `FRuneHookEffect` 확장 | 최초 발동 하나가 GE(`Effect`)와 효과 액터(`SpawnEffectActor`, `SpawnAt` = Owner/HookTarget) 중 하나 또는 둘 다를 낸다. 주인 태그 조건 `SourceTagRequirements` 추가. 배열 순서대로 처리한다. |
+| `FRuneStackLevel` 확장 | 그 중첩 단계에 있는 동안만 주인에게 지속 GE(`GrantedEffects`)와 후속 어빌리티(`GrantedAbilities`, 레벨 = 중첩, SourceObject = 룬 정의)를 건다. 단계는 누적되지 않는다(2중첩 단계에 1중첩 것도 다시 적는다). |
+| `ARuneEffectAct` 계열 (`Rune/`) | GE 하나로 안 되는 후속 처리(겹침·주기·충돌·연쇄)를 효과 액터 자신이 한다. `Burst`(한 번 터지는 원·부채꼴), `Field`(주기 장판), `Knockback`(대상 밀기 + 충돌), `Chain`(주변 대상 연쇄). 수치는 BP 기본값의 `FScalableFloat`(레벨 = 중첩, CurveTable 행). |
+| `URuneFollowUpGA` | 주인 쪽 후속 효과. 엔진 `AbilityTriggers`(능력치 이벤트 등)로 발동해 자신에게 GE를 걸거나 효과 액터를 놓는다. 대기(`Delay`, 이벤트로 재시작), 발동 횟수(`MaxActivations`, 이벤트로 초기화)를 데이터로 둔다. |
+| `UStatAttrSet` 능력치 이벤트 | `Event.Stat.Damaged`·`ShieldBroken`(크기 = 방어막 최고치)·`Overheal`(크기 = 넘친 양)을 자기 액터에 보낸다. 방어막이 있으면 `State.Shielded`. 회복은 메타 속성 `Healing`, 피니시 속도는 `FinisherAttackSpeed`. |
+| `UStatDamageEC` | 고정 피해 `SetByCaller.Damage`를 더한다: (공격력 × 배율 + 고정) × (1 − 감소). |
+
+**재발동 제한(AGENTS.md 3장):** 효과 액터와 후속 GA는 룬 최초 발동 훅(`Event.Rune.*`)을 보내지 않는다. 동시 개수(`MaxInstancesPerSource`), 연쇄 깊이(`FRuneEffectContext::ChainDepth` ≤ `MaxChainDepth`), 연쇄 대상 수·이미 맞은 대상(`AffectedActors`), 후속 GA 발동 횟수(`MaxActivations`)를 효과 데이터로 둔다. 화염 폭발이 적을 죽여 다시 `EnemyKill`을 부르는 연쇄는 적마다 한 번만 죽으므로 유한하다.
+
+**6종 매핑 (Gemini 에셋 기준):**
+
+| 룬 | 1중첩 | 2중첩 | 3중첩 |
+| :--- | :--- | :--- | :--- |
+| 파쇄 `Rune.Break` | ComboFinisherHit → 피해 GE(배율 CT) + 벽 파괴 GE (기존) | 같은 훅, 배율 CT 0.9 + 단계 GE `FinisherAttackSpeed` +0.25 | 2중첩 + ComboFinisherHit → `ARuneBurstAct`(부채꼴, SpawnAt Owner) 충격파 |
+| 수호 `Rune.Guard` | RoomEnter → Self GE `Shield` Override = 최대 체력 × 0.1 (방은 이미 방당 1회) | + 단계 GA(트리거 `Event.Stat.ShieldBroken`) → `ARuneBurstAct`(원형, `SetByCaller.Damage` = 크기 × 1.0) | + 단계 GA(같은 트리거, Delay 8 / 재시작 `Event.Stat.Damaged` / 횟수 1 / 초기화 `Event.Rune.RoomEnter`) → Self 방어막 GE, 단계 GE(진행 중 요건 `State.Shielded`) → `State.StaggerResist` |
+| 불꽃 `Rune.Fire` | BasicHit·ComboFinisherHit → 대상 화상 GE(주기 피해, `Status.Burn`) + `ARuneFieldAct` 장판 | 장판 반경·지속 CT ×1.5 | + EnemyKill(대상 조건 `Status.Burn`) → `ARuneBurstAct` 화염 폭발 (M2-4 전에는 처치 훅이 없다) |
+| 돌풍 `Rune.Gust` | ComboFinisherHit → `ARuneKnockbackAct` (MaxChainDepth 0) | MaxChainDepth ≥ 1, `PawnHitEffect` 피해 | 거리 CT 증가, `WallHitDamageMultiplier` 2 |
+| 벼락 `Rune.Lightning` | ComboFinisherHit → 기절 GE(`Status.Stun`, 시간 `SetByCaller.Duration` 1.5) | 시간 CT 2.2 | + ComboFinisherHit → `ARuneChainAct`(대상 2명) |
+| 흡혈 `Rune.Vampire` | EnemyKill → Self 회복 GE(`Healing` = 최대 체력 × 0.08), ComboFinisherHit → × 0.02 | CT 0.14 / 0.04 | + 단계 GA(트리거 `Event.Stat.Overheal`) → Self 혈기 GE(`Status.BloodCharge`), ComboFinisherHit(주인 조건 `Status.BloodCharge`) → 추가 피해 0.4 → 혈기 제거 GE |
+
+- 기절·넉백·경직 저항이 적 AI를 실제로 멈추는 처리는 적 AI(M2-4)가 `Status.Stun`·`Status.Knockback`·`State.StaggerResist`를 보고 한다.
+- 진영: `ACombatChar::DefaultOwnedTags`에 `Team.Player`/`Team.Enemy`를 넣고, 효과 액터의 `TargetTagRequirements`로 적만 고른다. 비우면 주인 외 ASC를 가진 모든 액터가 대상이다.
+
+### 임시 룬 3지선다: 월드 서브시스템 + 성소 발견물 (2026-11-25, M2-1)
+
+| 항목 | 결정 |
+| :--- | :--- |
+| 흐름 | 요청(`URuneChoiceSubsys::RequestRuneChoice`) → 후보 추첨(`URuneChoicePoolDA::DrawChoices`) → `OnRuneChoiceRequested` → `ARAPC`가 `WBP_Rune_Choice`를 띄움 → 고르면 `ConfirmRuneChoice` → `URuneCombatComp::AddRunTempRune` → `OnRuneChoiceResolved(Source, 룬)`. 한 번에 하나만 진행한다. |
+| 데이터 | 후보 풀 = `URuneChoicePoolDA`(항목별 비중, 후보 수 3, 최대 중첩 룬 제외, 건너뛰기 허용). 던전 정의 `RuneChoicePool`이 기본이고 성소는 `OverridePool`로 바꿀 수 있다. |
+| 시드 | 추첨 난수열은 `RunSeed`로 초기화한다(README 1장 "룬 성소 보상은 RunSeed"). |
+| 룬 성소 | `ARuneShrineAct`(`IInteractIntf`) 발견물. `DiscoveryTable` 행으로 배치된다. 고르면 사용 처리, 건너뛰면 다시 쓸 수 있다. |
+| 전투 보상 | 적(M2-4)이 `RequestCombatRewardChoice(폰, Source)`를 부른다. 언제 부를지(방 정리, 확률)는 M2-4에서 정한다. |
+| 소켓 | 무기 소켓 수 제한은 M2-2에서 `ConfirmRuneChoice`에 더한다. 지금은 제한 없이 더한다. |
+
 ---
 
 ## 클래스 구조
@@ -126,7 +166,13 @@ AActor
 ├ ADungeonMarkAct (표식, IInteractIntf)               Level/DungeonMarkAct
 ├ ACrackedWallAct (금 간 벽, IAbilitySystemInterface) Level/CrackedWallAct
 ├ ADungeonStairsAct (층 계단, IInteractIntf)          Level/DungeonStairsAct
-└ ADungeonReturnAct (1층 입구 귀환 지점, IInteractIntf) Level/DungeonReturnAct
+├ ADungeonReturnAct (1층 입구 귀환 지점, IInteractIntf) Level/DungeonReturnAct
+├ ARuneShrineAct (룬 성소 발견물, IInteractIntf)      Level/RuneShrineAct
+└ ARuneEffectAct (abstract, 룬 효과 액터 기반)         Rune/RuneEffectAct
+  ├ ARuneBurstAct (한 번 터지는 원·부채꼴 범위)        Rune/RuneBurstAct
+  ├ ARuneFieldAct (주기 장판)                          Rune/RuneFieldAct
+  ├ ARuneKnockbackAct (대상 밀기·충돌 연쇄)            Rune/RuneKnockbackAct
+  └ ARuneChainAct (주변 대상 연쇄)                     Rune/RuneChainAct
 
 UActorComponent
 └ URuneCombatComp (룬 스택·최초 발동)                 Component/RuneCombatComp
@@ -141,7 +187,9 @@ UUserWidget
 ├ UBackpackWdgt (abstract, 탐사 배낭 칸 컨테이너)                   Widget/BackpackWdgt
 ├ UTownScreenWdgt (abstract, 거점 화면, 이벤트 갱신)                Widget/TownScreenWdgt
 ├ UTownStoredMapEntryWdgt (abstract, 보관 지도 한 장)               Widget/TownStoredMapEntryWdgt
-└ UTownDepartEntryWdgt (abstract, 새 지도로 출정 항목)              Widget/TownDepartEntryWdgt
+├ UTownDepartEntryWdgt (abstract, 새 지도로 출정 항목)              Widget/TownDepartEntryWdgt
+├ URuneChoiceWdgt (abstract, 임시 룬 3지선다 화면)                  Widget/RuneChoiceWdgt
+└ URuneChoiceEntryWdgt (abstract, 3지선다 후보 하나)                Widget/RuneChoiceEntryWdgt
 
 APlayerController
 ├ ARAPC (abstract, WASD·회피·공격 입력, 마우스 조준)  Framework/RAPC
@@ -149,7 +197,8 @@ APlayerController
 
 UGameplayAbility
 ├ UComboAttackGA (무기 3연타)                        GAS/Ability/ComboAttackGA
-└ UDodgeGA (회피, 무적·쿨다운)                       GAS/Ability/DodgeGA
+├ UDodgeGA (회피, 무적·쿨다운)                       GAS/Ability/DodgeGA
+└ URuneFollowUpGA (abstract, 룬 후속 효과)            GAS/Ability/RuneFollowUpGA
 
 UGameplayEffectExecutionCalculation
 └ UStatDamageEC (공용 피해 계산)                     GAS/Effect/StatDamageEC
@@ -157,10 +206,14 @@ UGameplayEffectExecutionCalculation
 UPrimaryDataAsset
 ├ UWeaponDefinitionDA (무기 정의, 에셋 타입 Weapon)  Data/WeaponDefinitionDA
 ├ UDungeonDefinitionDA (던전 정의, 에셋 타입 Dungeon) Data/DungeonDefinitionDA
-└ URuneDefinitionDA (룬 정의, 에셋 타입 Rune)        Data/RuneDefinitionDA
+├ URuneDefinitionDA (룬 정의, 에셋 타입 Rune)        Data/RuneDefinitionDA
+└ URuneChoicePoolDA (3지선다 후보 풀)                Data/RuneChoicePoolDA
 
 UTickableWorldSubsystem
 └ UDungeonSubsys (격자 생성·배치·칸 진입)            Subsystem/DungeonSubsys
+
+UWorldSubsystem
+└ URuneChoiceSubsys (임시 룬 3지선다 요청·확정)       Subsystem/RuneChoiceSubsys
 
 UGameInstanceSubsystem
 └ UExpeditionSubsys (출정·귀환·지도 판매/보관·골드)   Subsystem/ExpeditionSubsys
@@ -176,7 +229,10 @@ FTableRowBase
 구조체
 FDungeonLayout · FDungeonCell · FDungeonPlacement · FDungeonMapRecord · FDungeonFloorRecord · FDungeonEdgeKey   Data/DungeonLayout
 FDungeonFloorDef                                      Data/DungeonDefinitionDA
-FRuneHookEffect · FRuneSetByCaller · FRuneStackLevel (ERuneEffectTarget)  Data/RuneDefinitionDA
+FRuneHookEffect · FRuneSetByCaller · FRuneStackLevel · FRunePassiveEffect (ERuneEffectTarget · ERuneSpawnLocation)  Data/RuneDefinitionDA
+FRuneChoiceEntry                                      Data/RuneChoicePoolDA
+FRuneChoiceRequest                                    Subsystem/RuneChoiceSubsys
+FRuneEffectContext                                    Rune/RuneEffectAct
 FMapValuation · FStoredMap · FTownState · FExpeditionLaunch · FExpeditionResult   Data/ExpeditionData
 
 UAnimNotify
@@ -237,21 +293,21 @@ UAttributeSet
 
 | 클래스 | 위치 | 역할 |
 | :--- | :--- | :--- |
-| `ACombatChar` | `Public/Character/CombatChar.h` | ASC(`UAbilitySystemComponent`)와 `UStatAttrSet`을 소유한다. `BeginPlay`에서 ASC 초기화 → `InitStatsTable`로 능력치 초기화 → `StartupAbilities` 부여 → `StartupEffects` 적용 순서로 진행한다. 체력이 0이 되면 `State.Dead` 태그를 붙이고 `HandleDeath()`를 한 번 호출한다. `MoveSpeed` 변경은 `MaxWalkSpeed`에 반영한다. |
+| `ACombatChar` | `Public/Character/CombatChar.h` | ASC(`UAbilitySystemComponent`)와 `UStatAttrSet`을 소유한다. `BeginPlay`에서 ASC 초기화 → `InitStatsTable`로 능력치 초기화 → `DefaultOwnedTags`(진영 등) 루스 태그 → `StartupAbilities` 부여 → `StartupEffects` 적용 순서로 진행한다(진영 태그는 M2-1 구조, 본문 T009). 체력이 0이 되면 `State.Dead` 태그를 붙이고 `HandleDeath()`를 한 번 호출한다. `MoveSpeed` 변경은 `MaxWalkSpeed`에 반영한다. |
 | `AEnemyChar` | `Public/Enemy/EnemyChar.h` | 적 공용 기반(M1-5에 구조만 선행). 적 한 종 = 이 클래스를 상속한 블루프린트 하나이고, 능력치·어빌리티·무기는 `ACombatChar` 데이터로 정한다. `HandleDeath` 계약(M2-4 구현): 이동·충돌 끄기 → `OnEnemyDied`(BP) → `Event.Rune.EnemyKill`을 마지막으로 피해를 준 룬 주인에게 전송(Instigator = 룬 주인, Target = 이 적) → `DeathLifeSpan`(기본 3초) 후 제거. 지금은 `Super::HandleDeath`만 부른다. |
-| `UStatAttrSet` | `Public/GAS/StatAttrSet.h` | `Health`, `MaxHealth`, `Shield`, `AttackPower`, `DamageReduction`, `MoveSpeed`와 메타 속성 `Damage`. `Damage`에 들어온 피해를 방어막 → 체력 순서로 깎는다. 피해량 계산(감소율 적용 등)은 EC에서 하고, 이 클래스는 적용만 한다. |
+| `UStatAttrSet` | `Public/GAS/StatAttrSet.h` | `Health`, `MaxHealth`, `Shield`, `AttackPower`, `DamageReduction`, `MoveSpeed`, `FinisherAttackSpeed`(기본 1)와 메타 속성 `Damage`·`Healing`. `Damage`에 들어온 피해를 방어막 → 체력 순서로 깎고, `Healing`은 체력을 최대 체력까지 올린다. 피해량 계산(감소율 적용 등)은 EC에서 하고, 이 클래스는 적용만 한다. 능력치 이벤트(M2-1, 본문 T009): 피해 시 `Event.Stat.Damaged`, 방어막이 0이 되면 `Event.Stat.ShieldBroken`(크기 = 최고치), 초과 회복 시 `Event.Stat.Overheal`(크기 = 넘친 양)을 자기 액터에 보내고, 방어막이 있는 동안 `State.Shielded`를 붙인다. |
 | `RATags` | `Public/GAS/RAGameplayTags.h` | 네이티브 GameplayTag 모음. 새 태그는 이 파일과 `.cpp`에만 추가한다. |
-| `ARAPC` | `Public/Framework/RAPC.h` | WASD 이동(카메라 Yaw 기준), Space 회피(`Ability.Dodge` 활성화), 좌클릭 공격. `PlayerTick`에서 마우스 커서 광선과 폰 높이 수평면의 교점을 향해 폰을 돌린다(`bFaceCursor`, `FaceCursorRotationRate` 0이면 즉시, `FaceCursorBlockedTags` 기본 `State.AimLocked`. 회피 중에도 마우스 쪽을 본다). 공격은 클릭한 순간의 커서 방향으로 나간다: 콤보 시작 시 폰을 그 방향으로 돌린 뒤 활성화하고, 다음 타 예약 시 `Event.Input.Attack`의 `EventMagnitude`에 조준 Yaw를 담는다. `APlayerChar`는 `bOrientRotationToMovement`를 끄고 커서는 보이게 한다. 공격은 소유자에게 `Ability.Combo` 태그가 없으면 콤보를 시작하고, 있으면 `Event.Input.Attack`을 보내 다음 타를 예약한다. 입력 에셋은 블루프린트 기본값에서 지정한다. |
+| `ARAPC` | `Public/Framework/RAPC.h` | WASD 이동(카메라 Yaw 기준), 룬 3지선다 위젯 표시(`RuneChoiceWidgetClass`, `OnRuneChoiceRequested`/`Resolved`, 떠 있는 동안 전투 입력 무시, 본문 T011), Space 회피(`Ability.Dodge` 활성화), 좌클릭 공격. `PlayerTick`에서 마우스 커서 광선과 폰 높이 수평면의 교점을 향해 폰을 돌린다(`bFaceCursor`, `FaceCursorRotationRate` 0이면 즉시, `FaceCursorBlockedTags` 기본 `State.AimLocked`. 회피 중에도 마우스 쪽을 본다). 공격은 클릭한 순간의 커서 방향으로 나간다: 콤보 시작 시 폰을 그 방향으로 돌린 뒤 활성화하고, 다음 타 예약 시 `Event.Input.Attack`의 `EventMagnitude`에 조준 Yaw를 담는다. `APlayerChar`는 `bOrientRotationToMovement`를 끄고 커서는 보이게 한다. 공격은 소유자에게 `Ability.Combo` 태그가 없으면 콤보를 시작하고, 있으면 `Event.Input.Attack`을 보내 다음 타를 예약한다. 입력 에셋은 블루프린트 기본값에서 지정한다. |
 | `UWeaponDefinitionDA` | `Public/Data/WeaponDefinitionDA.h` | 무기 하나 = 에셋 하나. 콤보 몽타주, 타별 설정(`FWeaponComboStep`: 섹션 이름, 피해 배율, 판정 오프셋·길이·반지름, 피니시 여부), 피해 GE. `ACombatChar::EquippedWeapon`으로 장착한다. |
 | `UComboAttackGA` | `Public/GAS/Ability/ComboAttackGA.h` | 장착 무기의 몽타주를 첫 타부터 재생. `Event.Input.Attack`으로 다음 타 예약, `Event.Combo.Hit` 시점에 구 스윕 판정 → 대상별 피해 GE 적용(`SetByCaller.DamageMultiplier`) → 자신에게 룬 훅(`Event.Rune.BasicHit` 또는 `ComboFinisherHit`) 전송. 판정은 `HitObjectTypes`(기본 Pawn·WorldDynamic) 중 ASC가 있는 액터가 대상이고, 룬 훅 Payload의 `EventMagnitude`에 그 타의 피해 배율을 넣는다. `Event.Combo.Next` 시점에 예약이 있으면 다음 섹션, 없으면 현재 섹션에서 끝낸다. 진행 중에는 `Ability.Combo` 태그를 가진다. 방향 고정(모든 공격 공통): 활성화 순간 `State.AimLocked`(루스 태그)를 붙여 클릭한 방향으로 고정한다. 다음 타 예약 입력의 `EventMagnitude`(클릭 순간의 조준 Yaw)를 기억했다가 다음 타가 시작될 때 그 방향으로 돌린다. 어빌리티가 끝나면(완료·취소) 뗀다. |
 | `UDodgeGA` | `Public/GAS/Ability/DodgeGA.h` | 마지막 입력 방향(없으면 정면)으로 루트 모션 이동. 캐릭터 방향은 바꾸지 않는다. 이동 중 `State.Dodging`, 진행 중인 콤보 취소. 쿨다운 GE에 `SetByCaller.Duration`으로 시간을 넘긴다. 거리·시간·쿨다운은 블루프린트 기본값. |
-| `UStatDamageEC` | `Public/GAS/Effect/StatDamageEC.h` | 최종 피해 = 공격자 `AttackPower` × `SetByCaller.DamageMultiplier` × (1 − 대상 `DamageReduction`). 대상이 `State.Dodging`이면 0. 결과를 대상의 `Damage` 메타 속성에 더한다. |
+| `UStatDamageEC` | `Public/GAS/Effect/StatDamageEC.h` | 최종 피해 = (공격자 `AttackPower` × `SetByCaller.DamageMultiplier` + `SetByCaller.Damage`) × (1 − 대상 `DamageReduction`). 고정 피해만 있으면 배율 0(M2-1, 본문 T009). 대상이 `State.Dodging`이면 0. 결과를 대상의 `Damage` 메타 속성에 더한다. |
 | `UComboEventAN` | `Public/Animation/ComboEventAN.h` | 몽타주의 지정 시점에 소유자에게 `EventTag`(Event.Combo.Hit / Event.Combo.Next) GameplayEvent를 보낸다. |
 | `UDungeonDefinitionDA` | `Public/Data/DungeonDefinitionDA.h` | 던전 하나 = 에셋 하나(README 8.1). 층 구성 `Floors`(`FDungeonFloorDef`), 계단 클래스 `StairsClass`(비우면 `ADungeonStairsAct`), 귀환 지점 클래스 `ReturnClass`(비우면 `ADungeonReturnAct`), 출정 레벨 `DungeonLevel`. `GridPresetTable`(`FDungeonGridPresetRow`: 비중·격자 크기·입구·칸 수·굽음·고리·금 간 벽 수와 최소 우회 거리·필수 칸 거리·방 확률·선택 표식 수·적/발견물 확률), `MapSeed`(0이면 출정마다 무작위), `CellSize`, `Modules`(칸 역할별 모듈 클래스·비중·`bIsRoom`), `CrackedWallClass`, `MarkTable`(`FDungeonMarkRow`), `EnemyTable`·`DiscoveryTable`(`FDungeonSpawnRow`), `SpawnAreaRatio`·`SpawnHeight`, 지도 판매가 계수 `GoldPerVisitedCell`·`GoldPerSurveyedMark`·`GoldPerOpenedWall`, 재출정 때 부순 벽 유지 `bKeepOpenedWallsInMap`, `bRoomEnterOnRevisit`. `GetDisplayNameSafe`로 소프트 참조의 표시 이름(비면 에셋 이름)을 반환하며, 던전 이름을 코드에서 참조하지 않는다. |
 | `FDungeonLayout` | `Public/Data/DungeonLayout.h` | 생성된 지형. `GridSize` 크기의 `Cells`(인덱스 = Y × 너비 + X), 입구·필수 칸 좌표, 표식 배치. 칸(`FDungeonCell`)은 역할(`Entrance`·`Corridor`·`Chamber`·`Required`, 안 쓰면 `None`), 네 변의 경계(`Wall`·`Passage`·`CrackedWall`, 북 = +X, 동 = +Y), 모듈 인덱스, `bIsRoom`, 입구 거리, 표식 행 이름을 가진다. `ToAsciiString`·`ToSignatureString`으로 지형을 비교한다. |
 | `FDungeonMapRecord` | `Public/Data/DungeonLayout.h` | 이번 출정의 지도 기록. `MapSeed`, 층별 `Floors`(`FDungeonFloorRecord`: 들른 서로 다른 칸 `VisitedCells`, 조사한 표식 칸 `SurveyedMarks`, 부순 금 간 벽 `OpenedWalls`). 같은 칸·표식은 한 번만 들어간다. 판매가 = `GetTotalVisitedCells() × GoldPerVisitedCell + GetTotalSurveyedMarks() × GoldPerSurveyedMark + GetTotalOpenedWalls() × GoldPerOpenedWall (+ 의뢰 완료금)`. `GetTotalOpenedWalls`는 같은 벽을 양쪽 칸 기준으로 적은 기록을 하나로 센다. |
-| `URuneDefinitionDA` | `Public/Data/RuneDefinitionDA.h` | 룬 하나 = 에셋 하나. `DisplayName`·`Icon`·`RuneTag`(Rune.*)·`MaxStack`·`StackLevels`(중첩별 설명·부여 태그)·`HookEffects`(`FRuneHookEffect`: 훅 태그, 최소/최대 중첩, GE, 대상 Self/HookTarget, 대상 태그 조건, SetByCaller 수치(ScalableFloat, 레벨 = 중첩), `bScaleByEventMagnitude`, 동적 에셋 태그). 룬 ID = 에셋 이름. |
-| `URuneCombatComp` | `Public/Component/RuneCombatComp.h` | `APlayerChar`에 붙는다. `BaseRunes` + `RunTempRunes` → `TMap<FName,int32>` 중첩(최대 `MaxStack`). 중첩 단계의 `GrantedTags`를 주인 ASC에 루스 태그로 붙인다. 주인 ASC의 `HookEventTags`(4개 훅) GameplayEvent를 받아 룬마다 `HandleRuneHook` → 조건이 맞는 `HookEffects`를 `ApplyHookEffect`(GE 레벨 = 중첩, SetByCaller, 동적 태그, 소스 오브젝트 = 룬 DA). `SetBaseRunes`·`AddRunTempRune`·`ClearRunTempRunes`·`GetStackCount`·`OnRuneStacksChanged`. 스택 변화와 발동은 `LogRune`. |
+| `URuneDefinitionDA` | `Public/Data/RuneDefinitionDA.h` | 룬 하나 = 에셋 하나. `DisplayName`·`Icon`·`RuneTag`(Rune.*)·`MaxStack`·`StackLevels`(중첩별 설명·부여 태그·지속 GE `GrantedEffects`·후속 어빌리티 `GrantedAbilities`)·`HookEffects`(`FRuneHookEffect`: 훅 태그, 최소/최대 중첩, GE(선택), 대상 Self/HookTarget, 대상·주인 태그 조건, SetByCaller 수치(ScalableFloat, 레벨 = 중첩), `bScaleByEventMagnitude`, 동적 에셋 태그, 효과 액터 `SpawnEffectActor`·`SpawnAt`). 룬 ID = 에셋 이름. |
+| `URuneCombatComp` | `Public/Component/RuneCombatComp.h` | `APlayerChar`에 붙는다. `BaseRunes` + `RunTempRunes` → `TMap<FName,int32>` 중첩(최대 `MaxStack`). 중첩 단계의 `GrantedTags`를 주인 ASC에 루스 태그로 붙이고, `GrantedEffects`(지속 GE)·`GrantedAbilities`(레벨 = 중첩, SourceObject = 룬)를 걸었다가 스택이 바뀌면 떼고 다시 건다(`RefreshStackGrants`, 본문 T009). 주인 ASC의 `HookEventTags`(4개 훅) GameplayEvent를 받아 룬마다 `HandleRuneHook` → 조건이 맞는 `HookEffects`를 `ApplyHookEffect`(주인·대상 태그 조건 → GE 레벨 = 중첩, SetByCaller, 동적 태그, 소스 오브젝트 = 룬 DA → 효과 액터 `ARuneEffectAct::SpawnRuneEffect`). `SetBaseRunes`·`AddRunTempRune`·`ClearRunTempRunes`·`GetStackCount`·`OnRuneStacksChanged`. 스택 변화와 발동은 `LogRune`. |
 | `ACrackedWallAct` | `Public/Level/CrackedWallAct.h` | 금 간 벽. ASC·`UStatAttrSet`을 가진 공격 대상. `UDungeonSubsys::SpawnLayoutModules`가 경계 중앙에 스폰하고 `InitializeEdge(칸, 방향)`. 받은 GE의 에셋 태그에 `BreakEffectTags`(기본 `Effect.CrackedWall.Break`)가 있으면 `BreakWall` → `UDungeonSubsys::SetEdge(Passage)`(지도에 통로로 그려진다) → `OnBroken`(BP) → 제거. 크기·색은 BP 기본값. |
 | `IInteractIntf` | `Public/Interface/InteractIntf.h` | 조사 키(E) 대상. `CanInteract(Pawn)`, `Interact(Pawn)` (BlueprintNativeEvent). |
 | `ADungeonStairsAct` | `Public/Level/DungeonStairsAct.h` | 층 계단. `UDungeonSubsys::SpawnLayoutModules`가 아래층 계단 칸에 내려가는 계단, 2층부터 입구에 올라가는 계단을 칸 중심에 두고 `InitializeStairs(내려감, 목적 층)`. `InteractSphere` 안에서 E → `RequestFloorChange`. 기본 모습은 충돌 없는 색 판(내려감 보라, 올라감 청록). |
@@ -270,18 +326,31 @@ UAttributeSet
 | `UTownScreenWdgt` | `Public/Widget/TownScreenWdgt.h` | 거점 화면(`WBP_Town_Screen`, `UExpeditionSubsys`만 읽고 호출). 미리 만든 `BindWidget` 위젯 트리(`GoldText`·`PendingSection`·`PendingText`·`SellPendingButton`·`StorePendingButton`·`StorageFullNotice`·`StoredMapList`·`EmptyStorageNotice`·`DepartList`)를 `OnTownStateChanged`에서만 `Refresh`한다. `NativeConstruct`에서 버튼과 서브시스템 이벤트를 구독하고 출정 항목(`BuildDepartEntries`)을 한 번 생성하며, `NativeDestruct`에서 구독을 해제한다. 보관 지도 항목(`StoredMapEntryClass`)은 개수 변화에 맞춰 재사용한다. |
 | `UTownStoredMapEntryWdgt` | `Public/Widget/TownStoredMapEntryWdgt.h` | 거점 화면의 보관 지도 한 장 항목(`WBP_Town_StoredMapEntry`). `SetStoredMap`으로 `MapId`·`InfoText`·`DepartButton` 활성 상태를 갱신하고, `DepartButton`·`SellButton` 클릭 시 `UExpeditionSubsys::StartExpeditionWithStoredMap`·`SellStoredMap`을 호출한다. |
 | `UTownDepartEntryWdgt` | `Public/Widget/TownDepartEntryWdgt.h` | 거점 화면의 새 지도로 출정 항목(`WBP_Town_DepartEntry`). `SetDungeon`·`SetCanDepart`로 `LabelText`와 `DepartButton` 활성 상태를 설정하고, 클릭 시 `UExpeditionSubsys::StartNewExpedition`을 호출한다. |
+| `ARuneEffectAct` | `Public/Rune/RuneEffectAct.h` | 룬 효과 액터 기반(M2-1, 본문 T010). `SpawnRuneEffect`(지연 스폰 → `InitializeRuneEffect(FRuneEffectContext)` → 완료, 같은 주인·클래스 수 `MaxInstancesPerSource` 초과 시 오래된 것 제거). `FRuneEffectContext`: 주인 ASC, 룬, 중첩, 대상, 이벤트 크기, SetByCaller 수치, 연쇄 깊이, 이미 맞은 대상. `IsValidEffectTarget`(ASC 있음, 주인 아님, 죽지 않음, `TargetTagRequirements`), `ApplyEffectToTarget`(레벨 = 중첩), `GetValueAtStack`, `EffectLifeSpan`. BP 연출 이벤트 `OnRuneEffectStarted`·`OnRuneEffectApplied`. 룬 훅을 보내지 않는다. |
+| `ARuneBurstAct` | `Public/Rune/RuneBurstAct.h` | 한 번 터지는 범위. 반경 `Radius`, 부채꼴 반각 `ConeHalfAngle`(0 = 원), 최대 대상 `MaxTargets` 안의 대상에 `Effect` 적용 후 `DestroyDelay` 뒤 제거. 충격파·방어막 파괴 피해·화염 폭발. |
+| `ARuneFieldAct` | `Public/Rune/RuneFieldAct.h` | 장판. 반경 `Radius`·지속 `EffectLifeSpan`(레벨 = 중첩) 동안 `PulseInterval`마다 범위 안 대상에 `Effect`. `OnFieldSized`로 BP 연출 크기를 맞춘다. |
+| `ARuneKnockbackAct` | `Public/Rune/RuneKnockbackAct.h` | 대상 캐릭터를 정면 방향으로 `Distance`/`Duration`만큼 sweep 이동(`Status.Knockback`). 다른 적에 막히면 `PawnHitEffect`를 둘에 주고 깊이 < `MaxChainDepth`면 부딪힌 적에 넉백을 이어 놓는다. 벽에 막히면 `WallHitEffect` × `WallHitDamageMultiplier`. |
+| `ARuneChainAct` | `Public/Rune/RuneChainAct.h` | 시작 대상 주변 `Radius` 안의 대상 `MaxTargets`명에게 `LinkInterval` 간격으로 `Effect`를 잇는다(`bHopFromLastTarget`면 사슬). `OnChainLink`로 BP 연출. |
+| `URuneFollowUpGA` | `Public/GAS/Ability/RuneFollowUpGA.h` | 룬 후속 효과 어빌리티(본문 T009). `FRuneStackLevel::GrantedAbilities`로 주인에게 주어지고 BP의 `AbilityTriggers`로 발동한다. `Delay`(대기, `DelayResetEventTags`로 재시작) → `SelfEffect` 적용 / `SpawnEffectActor` 놓기(SetByCaller × 트리거 크기). 발동 횟수 `MaxActivations`는 `ActivationResetEventTags`로 초기화. |
+| `URuneChoicePoolDA` | `Public/Data/RuneChoicePoolDA.h` | 3지선다 후보 풀(본문 T011). `Entries`(룬·비중), `ChoiceCount`(3), `bExcludeMaxStacked`, `bCanSkip`. `DrawChoices`는 비복원 가중 추첨. |
+| `URuneChoiceSubsys` | `Public/Subsystem/RuneChoiceSubsys.h` | 3지선다 진행(본문 T011). `RequestRuneChoice(폰, 풀, Source)`·`RequestCombatRewardChoice`(M2-4 진입점)·`ConfirmRuneChoice`(→ `AddRunTempRune`)·`SkipRuneChoice`, `OnRuneChoiceRequested`·`OnRuneChoiceResolved`. 추첨 난수열은 `RunSeed`로 초기화. 한 번에 하나만. |
+| `ARuneShrineAct` | `Public/Level/RuneShrineAct.h` | 룬 성소 발견물(`IInteractIntf`, 본문 T011). E → 풀(`OverridePool` 또는 던전 정의 `RuneChoicePool`)로 3지선다 요청 → 고르면 사용 처리(`UsedColor`, `OnShrineUsed`), 건너뛰면 다시 쓸 수 있다. |
+| `URuneChoiceWdgt` | `Public/Widget/RuneChoiceWdgt.h` | 3지선다 화면(`WBP_Rune_Choice`, 본문 T011). `BindWidget` `ChoiceContainer`, 선택 `SkipButton`. `SetRequest`가 후보 수만큼 `EntryWidgetClass` 항목을 맞춘다. 문구는 WBP. |
+| `URuneChoiceEntryWdgt` | `Public/Widget/RuneChoiceEntryWdgt.h` | 후보 하나(`WBP_Rune_ChoiceEntry`). `SelectButton`(필수), `Icon`·`NameText`·`StackText`(`StackFormat`)·`DescriptionText`(다음 중첩 설명). 클릭 → `ConfirmRuneChoice(Index)`. |
 
 ### GameplayTag
 
 | 분류 | 태그 |
 | :--- | :--- |
-| 상태 | `State.Dead`, `State.Dodging`, `State.AimLocked` |
-| 상태이상 | `Status.Burn`, `Status.Stun`, `Status.Slow` |
+| 상태 | `State.Dead`, `State.Dodging`, `State.AimLocked`, `State.Shielded`, `State.StaggerResist` |
+| 상태이상 | `Status.Burn`, `Status.Stun`, `Status.Slow`, `Status.Knockback`, `Status.BloodCharge` |
+| 진영 | `Team.Player`, `Team.Enemy` (`ACombatChar::DefaultOwnedTags`) |
+| 능력치 이벤트 | `Event.Stat.Damaged`, `Event.Stat.ShieldBroken`, `Event.Stat.Overheal` (룬 최초 발동 훅이 아니다) |
 | 어빌리티 | `Ability.Combo`, `Ability.Dodge` |
 | 쿨다운 | `Cooldown.Dodge` |
 | 입력·콤보 이벤트 | `Event.Input.Attack`, `Event.Combo.Hit`, `Event.Combo.Next` |
 | 룬 최초 발동 훅 | `Event.Rune.BasicHit`, `Event.Rune.ComboFinisherHit`, `Event.Rune.RoomEnter`, `Event.Rune.EnemyKill` |
-| 룬 식별 | `Rune`, `Rune.Break` (로직에서 특정 룬을 고르는 데 쓰지 않는다) |
+| 룬 식별 | `Rune`, `Rune.Break`, `Rune.Guard`, `Rune.Fire`, `Rune.Gust`, `Rune.Lightning`, `Rune.Vampire` (로직에서 특정 룬을 고르는 데 쓰지 않는다) |
 | 효과 표지 | `Effect.CrackedWall.Break` |
 | SetByCaller | `SetByCaller.Damage`, `SetByCaller.Magnitude`, `SetByCaller.DamageMultiplier`, `SetByCaller.Duration` |
 
@@ -292,6 +361,6 @@ UAttributeSet
 ### 알려진 제한
 
 - 콤보 판정은 자기 자신만 제외한다. 팀 구분이 없어서 적끼리도 맞을 수 있다. 적을 만드는 M2-4에서 팀 필터를 추가한다.
-- 룬: `Event.Rune.EnemyKill`을 보내는 쪽이 아직 없다(적 M2-4). 파쇄 2·3중첩 효과와 중첩별 수치 커브(CurveTable)는 M2-1. 귀환 시 임시 룬 비우기는 M1-4에 연결했고, 해금률 누적 등 나머지 정산은 M2-6.
+- 룬: `Event.Rune.EnemyKill`을 보내는 쪽이 아직 없다(적 M2-4). 룬 6종의 1~3중첩은 M2-1 구조(위 "룬 후속 효과")만 있고 본문(T009~T011)과 에셋(T012~T013)은 진행 중이다. 불꽃 3중첩·흡혈 처치 회복은 처치 훅(M2-4)이 생겨야 동작한다. 기절·넉백·경직 저항이 적 행동을 멈추는 처리는 M2-4. 귀환 시 임시 룬 비우기는 M1-4에 연결했고, 해금률 누적 등 나머지 정산은 M2-6.
 - 던전: 적이 아직 없다. 귀환·보관·재출정은 M1-4에서 붙였고 저장은 M2-6에서 붙인다. 내비게이션 메시는 아직 없다(M2-4 적 AI에서 동적 내비메시를 정한다).
 - 무기 메시 부착(`UWeaponDefinitionDA::Mesh`, `AttachSocketName`)은 데이터만 있고 부착 코드는 아직 없다. 망치 메시가 생기면 추가한다.

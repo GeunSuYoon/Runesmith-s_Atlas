@@ -44,6 +44,7 @@ Source/RA/
 │ ├ Animation/     (AnimInstance, AnimNotify)
 │ ├ Item/
 │ ├ Level/         (레벨 배치용 액터, 트리거, 볼륨)
+│ ├ Rune/          (룬 효과 액터: 장판, 충격파, 넉백, 연쇄)
 │ └ Framework/     (GameMode, PlayerController, HUD, PlayerState)
 ```
 

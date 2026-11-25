@@ -7,8 +7,10 @@
 #include "ScalableFloat.h"
 #include "RuneDefinitionDA.generated.h"
 
+class UGameplayAbility;
 class UGameplayEffect;
 class UTexture2D;
+class ARuneEffectAct;
 
 /** 룬 효과를 적용할 대상 */
 UENUM(BlueprintType)
@@ -17,6 +19,16 @@ enum class ERuneEffectTarget : uint8
 	/** 룬을 가진 캐릭터 자신 (방어막, 회복 등) */
 	Self,
 	/** 훅 이벤트의 대상 (Payload.Target: 맞은 적, 금 간 벽 등). 대상이 없거나 ASC가 없으면 건너뛴다. */
+	HookTarget
+};
+
+/** 룬 효과 액터(ARuneEffectAct)를 놓을 위치 */
+UENUM(BlueprintType)
+enum class ERuneSpawnLocation : uint8
+{
+	/** 룬 주인 위치, 주인이 바라보는 방향 */
+	Owner,
+	/** 훅 대상 위치, 방향은 주인 → 대상. 대상이 없으면 놓지 않는다. */
 	HookTarget
 };
 
@@ -40,7 +52,9 @@ struct RA_API FRuneSetByCaller
 
 /**
  * 룬의 최초 발동 하나: 어느 훅에서, 몇 중첩부터, 누구에게, 어떤 GE를, 어떤 수치로.
- * 후속 처리(장판, 연쇄, 방어막 파괴 등)는 GE와 그 GE가 만든 효과 자신의 이벤트로 한다. (AGENTS.md 3장)
+ * GE 적용(Effect)과 효과 액터 생성(SpawnEffectActor)은 둘 다 선택이고, 둘 다 있으면 GE → 액터 순서로 한다.
+ * 후속 처리(장판, 연쇄, 넉백 충돌, 방어막 파괴 등)는 GE와 그 GE·액터가 만든 효과 자신의 이벤트로 한다. (AGENTS.md 3장)
+ * 같은 룬의 HookEffects는 배열 순서대로 처리한다. (예: 혈기 피해 → 혈기 소모)
  */
 USTRUCT(BlueprintType)
 struct RA_API FRuneHookEffect
@@ -59,16 +73,34 @@ struct RA_API FRuneHookEffect
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Rune", meta = (ClampMin = "0"))
 	int32 MaxStack = 0;
 
-	/** 적용할 GE. 레벨 = 중첩 수 */
+	/** 적용할 GE. 레벨 = 중첩 수. 비우면 GE 없이 액터만 놓는다. */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Rune")
 	TSubclassOf<UGameplayEffect> Effect;
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Rune")
 	ERuneEffectTarget Target = ERuneEffectTarget::HookTarget;
 
-	/** 대상이 가진 태그 조건. 맞지 않으면 건너뛴다. (예: 적에게만, 벽 제외) */
+	/**
+	 * 훅 대상(Payload.Target)이 가진 태그 조건. Target = Self인 효과도 훅 대상으로 확인한다(예: 적을 친 3타에만 자기 회복).
+	 * 조건이 있는데 훅 대상에 ASC가 없거나 맞지 않으면 이 HookEffect 전체(GE·액터)를 건너뛴다. (예: Team.Enemy만, 화상 상태인 대상만)
+	 */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Rune")
 	FGameplayTagRequirements TargetTagRequirements;
+
+	/** 룬 주인이 가진 태그 조건. 맞지 않으면 이 HookEffect 전체를 건너뛴다. (예: 혈기가 있을 때만) */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Rune")
+	FGameplayTagRequirements SourceTagRequirements;
+
+	/**
+	 * 놓을 룬 효과 액터 (충격파·장판·넉백·연쇄 번개 등). 비우면 놓지 않는다.
+	 * 액터는 ARuneEffectAct::SpawnRuneEffect로 만들고, 이 HookEffect의 SetByCaller 수치와 중첩 수를 넘겨받는다.
+	 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Rune")
+	TSubclassOf<ARuneEffectAct> SpawnEffectActor;
+
+	/** 효과 액터 위치 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Rune")
+	ERuneSpawnLocation SpawnAt = ERuneSpawnLocation::HookTarget;
 
 	/** GE에 넘길 SetByCaller 수치 */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Rune")
@@ -87,7 +119,26 @@ struct RA_API FRuneHookEffect
 	FGameplayTagContainer DynamicAssetTags;
 };
 
-/** 중첩 단계 하나 (1중첩 = 인덱스 0) */
+/** 중첩 단계에 있는 동안 룬 주인에게 걸어 두는 GE 하나 (지속형 GE: 공격 속도, 조건부 경직 저항 등) */
+USTRUCT(BlueprintType)
+struct RA_API FRunePassiveEffect
+{
+	GENERATED_BODY()
+
+	/** 지속 시간이 Infinite인 GE. 레벨 = 중첩 수 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Rune")
+	TSubclassOf<UGameplayEffect> Effect;
+
+	/** GE에 넘길 SetByCaller 수치 (레벨 = 중첩 수) */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Rune")
+	TArray<FRuneSetByCaller> SetByCallerValues;
+};
+
+/**
+ * 중첩 단계 하나 (1중첩 = 인덱스 0).
+ * 그 단계에 있는 동안만 GrantedTags·GrantedEffects·GrantedAbilities가 주인에게 붙는다. 중첩이 바뀌면 떼고 새 단계 것을 붙인다.
+ * 2중첩 단계에 1중첩 것을 다시 적어야 한다(단계는 누적되지 않는다).
+ */
 USTRUCT(BlueprintType)
 struct RA_API FRuneStackLevel
 {
@@ -97,9 +148,20 @@ struct RA_API FRuneStackLevel
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Rune")
 	FText Description;
 
-	/** 이 중첩일 때 룬 주인에게 붙는 태그 (예: 경직 저항). 중첩이 바뀌면 다시 계산한다. */
+	/** 이 중첩일 때 룬 주인에게 붙는 루스 태그 */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Rune")
 	FGameplayTagContainer GrantedTags;
+
+	/** 이 중첩일 때 룬 주인에게 걸어 두는 GE (레벨 = 중첩 수) */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Rune")
+	TArray<FRunePassiveEffect> GrantedEffects;
+
+	/**
+	 * 이 중첩일 때 룬 주인에게 주는 후속 효과 어빌리티 (보통 URuneFollowUpGA 블루프린트).
+	 * 레벨 = 중첩 수, 스펙의 SourceObject = 이 룬 정의. 어빌리티는 자신의 트리거(능력치 이벤트 등)로 발동한다.
+	 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Rune")
+	TArray<TSubclassOf<UGameplayAbility>> GrantedAbilities;
 };
 
 /**

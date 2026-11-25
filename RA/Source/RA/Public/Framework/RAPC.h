@@ -3,11 +3,14 @@
 #include "CoreMinimal.h"
 #include "GameFramework/PlayerController.h"
 #include "GameplayTagContainer.h"
+#include "Subsystem/RuneChoiceSubsys.h"
 #include "RAPC.generated.h"
 
 class UInputMappingContext;
 class UInputAction;
 class UUserWidget;
+class URuneChoiceWdgt;
+class URuneDefinitionDA;
 struct FInputActionValue;
 
 /**
@@ -22,6 +25,11 @@ struct FInputActionValue;
  * - 조사: E. 폰과 겹친 액터 중 IInteractIntf를 구현하고 CanInteract가 true인 가장 가까운 것에 Interact를 부른다.
  * - 지도: Tab. MapWidgetClass 위젯(WBP_Dungeon_Map)을 화면에 띄우거나 내린다. 게임은 멈추지 않는다.
  *   지도가 떠 있으면 MapFloorAction(휠 위/↑ = 위층, 휠 아래/↓ = 아래층)으로 볼 층을 넘긴다.
+ * - 룬 3지선다 (M2-1): BeginPlay에서 URuneChoiceSubsys::OnRuneChoiceRequested·OnRuneChoiceResolved를 구독하고 EndPlay에서 해제한다.
+ *   요청이 오면 RuneChoiceWidgetClass(WBP_Rune_Choice, 부모 URuneChoiceWdgt)를 만들어 RuneChoiceWidgetZOrder로 띄우고 SetRequest를 부른 뒤
+ *   커서를 보이게 하고 입력 모드를 FInputModeGameAndUI(포커스 = 그 위젯)로, bPauseWhileRuneChoice면 게임을 멈춘다.
+ *   끝나면(Resolved) 위젯을 내리고 멈춤을 풀고 입력 모드를 FInputModeGameOnly로 되돌린다(커서는 조준용으로 계속 보인다).
+ *   위젯이 떠 있는 동안 공격·회피·조사 입력은 무시한다.
  * 입력 에셋과 조준 설정은 블루프린트 기본값에서 지정한다.
  */
 UCLASS(abstract)
@@ -83,7 +91,33 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "UI")
 	int32 MapWidgetZOrder = 10;
 
+	/** 룬 3지선다 화면 위젯 (WBP_Rune_Choice, 부모 URuneChoiceWdgt) */
+	UPROPERTY(EditDefaultsOnly, Category = "UI")
+	TSubclassOf<URuneChoiceWdgt> RuneChoiceWidgetClass;
+
+	/** 3지선다 화면의 뷰포트 Z 순서 (지도보다 위) */
+	UPROPERTY(EditDefaultsOnly, Category = "UI")
+	int32 RuneChoiceWidgetZOrder = 20;
+
+	/** true면 3지선다가 떠 있는 동안 게임을 멈춘다 */
+	UPROPERTY(EditDefaultsOnly, Category = "UI")
+	bool bPauseWhileRuneChoice = true;
+
+	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
+
 private:
+	UFUNCTION()
+	void HandleRuneChoiceRequested(const FRuneChoiceRequest& Request);
+
+	UFUNCTION()
+	void HandleRuneChoiceResolved(UObject* Source, URuneDefinitionDA* Chosen);
+
+	/** 3지선다 위젯이 떠 있는지 (입력 무시 판단) */
+	bool IsRuneChoiceOpen() const;
+
+	UPROPERTY(Transient)
+	TObjectPtr<URuneChoiceWdgt> RuneChoiceWidget;
+
 	void OnMove(const FInputActionValue& Value);
 	void OnDodge();
 	void OnAttack();

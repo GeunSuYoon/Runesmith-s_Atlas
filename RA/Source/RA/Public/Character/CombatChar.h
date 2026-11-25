@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "GameFramework/Character.h"
 #include "AbilitySystemInterface.h"
+#include "GameplayTagContainer.h"
 #include "CombatChar.generated.h"
 
 class UAbilitySystemComponent;
@@ -60,6 +61,14 @@ protected:
 	/** 시작할 때 적용하는 GE (패시브, 초기 버프 등) */
 	UPROPERTY(EditDefaultsOnly, Category = "GAS")
 	TArray<TSubclassOf<UGameplayEffect>> StartupEffects;
+
+	/**
+	 * 시작할 때 ASC에 붙이는 루스 태그 (진영 Team.Player / Team.Enemy 등, M2-1).
+	 * InitializeAbilitySystem에서 InitAbilityActorInfo 직후 AddLooseGameplayTags로 붙인다.
+	 * 룬 효과 액터·후속 효과가 대상 태그 조건으로 쓴다.
+	 */
+	UPROPERTY(EditDefaultsOnly, Category = "GAS")
+	FGameplayTagContainer DefaultOwnedTags;
 
 private:
 	void InitializeAbilitySystem();
