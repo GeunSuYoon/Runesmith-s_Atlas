@@ -4,6 +4,10 @@
 #include "Blueprint/UserWidget.h"
 #include "AbilitySystemComponent.h"
 #include "Camera/PlayerCameraManager.h"
+#include "Component/RuneCombatComp.h"
+#include "Data/RuneDefinitionDA.h"
+#include "Engine/AssetManager.h"
+#include "Engine/Engine.h"
 #include "EnhancedInputComponent.h"
 #include "EnhancedInputSubsystems.h"
 #include "Engine/LocalPlayer.h"
@@ -388,4 +392,141 @@ void ARAPC::ApplyGameInputMode()
 bool ARAPC::IsRuneChoiceOpen() const
 {
 	return RuneChoiceWidget != nullptr;
+}
+
+// ---- 테스트용 콘솔 명령 ----
+
+#if !UE_BUILD_SHIPPING
+namespace
+{
+	/** 룬 정의 에셋을 이름으로 찾는다. 에셋 이름 그대로이거나, 마지막 '_' 뒤 이름이 같으면 맞는 것으로 본다(대소문자 무시). */
+	URuneDefinitionDA* FindRuneByName(const FString& Name)
+	{
+		if (Name.IsEmpty() || !UAssetManager::IsInitialized())
+		{
+			return nullptr;
+		}
+
+		TArray<FPrimaryAssetId> RuneIds;
+		UAssetManager::Get().GetPrimaryAssetIdList(FPrimaryAssetType(TEXT("Rune")), RuneIds);
+		for (const FPrimaryAssetId& Id : RuneIds)
+		{
+			const FString AssetName = Id.PrimaryAssetName.ToString();
+			int32 Underscore = INDEX_NONE;
+			const FString ShortName = AssetName.FindLastChar(TEXT('_'), Underscore) ? AssetName.Mid(Underscore + 1) : AssetName;
+			if (AssetName.Equals(Name, ESearchCase::IgnoreCase) || ShortName.Equals(Name, ESearchCase::IgnoreCase))
+			{
+				const FSoftObjectPath Path = UAssetManager::Get().GetPrimaryAssetPath(Id);
+				return Cast<URuneDefinitionDA>(Path.TryLoad());
+			}
+		}
+		return nullptr;
+	}
+
+	URuneCombatComp* FindRuneComp(const APlayerController& PC)
+	{
+		const APawn* ControlledPawn = PC.GetPawn();
+		return ControlledPawn ? ControlledPawn->FindComponentByClass<URuneCombatComp>() : nullptr;
+	}
+
+	void ReportRuneCheat(APlayerController& PC, const FString& Message)
+	{
+		UE_LOG(LogRA, Log, TEXT("[RuneCheat] %s"), *Message);
+		if (GEngine)
+		{
+			GEngine->AddOnScreenDebugMessage(INDEX_NONE, 6.f, FColor::Cyan, Message);
+		}
+	}
+
+	FString DescribeRunes(const URuneCombatComp& RuneComp)
+	{
+		auto JoinNames = [](const TArray<URuneDefinitionDA*>& Runes)
+		{
+			TArray<FString> Names;
+			for (const URuneDefinitionDA* Rune : Runes)
+			{
+				Names.Add(GetNameSafe(Rune));
+			}
+			return Names.IsEmpty() ? FString(TEXT("(없음)")) : FString::Join(Names, TEXT(", "));
+		};
+
+		TArray<FString> Stacks;
+		for (const TPair<FName, int32>& Pair : RuneComp.GetRuneStacks())
+		{
+			Stacks.Add(FString::Printf(TEXT("%s×%d"), *Pair.Key.ToString(), Pair.Value));
+		}
+		return FString::Printf(TEXT("장착: %s / 임시: %s / 중첩: %s"), *JoinNames(RuneComp.GetBaseRunes()), *JoinNames(RuneComp.GetRunTempRunes()),
+			Stacks.IsEmpty() ? TEXT("(없음)") : *FString::Join(Stacks, TEXT(" ")));
+	}
+}
+#endif
+
+void ARAPC::RuneSet(const FString& RuneNames)
+{
+#if !UE_BUILD_SHIPPING
+	URuneCombatComp* RuneComp = FindRuneComp(*this);
+	if (!RuneComp)
+	{
+		ReportRuneCheat(*this, TEXT("RuneSet: 폰에 RuneCombatComp가 없습니다."));
+		return;
+	}
+
+	TArray<FString> Names;
+	RuneNames.ParseIntoArrayWS(Names);
+	TArray<URuneDefinitionDA*> NewRunes;
+	for (const FString& Name : Names)
+	{
+		if (URuneDefinitionDA* Rune = FindRuneByName(Name))
+		{
+			NewRunes.Add(Rune);
+		}
+		else
+		{
+			ReportRuneCheat(*this, FString::Printf(TEXT("RuneSet: 룬 '%s'를 찾지 못했습니다."), *Name));
+		}
+	}
+	RuneComp->SetBaseRunes(NewRunes);
+	ReportRuneCheat(*this, DescribeRunes(*RuneComp));
+#endif
+}
+
+void ARAPC::RuneAddTemp(const FString& RuneName)
+{
+#if !UE_BUILD_SHIPPING
+	URuneCombatComp* RuneComp = FindRuneComp(*this);
+	URuneDefinitionDA* Rune = FindRuneByName(RuneName.TrimStartAndEnd());
+	if (!RuneComp || !Rune)
+	{
+		ReportRuneCheat(*this, FString::Printf(TEXT("RuneAddTemp: %s"), RuneComp ? *FString::Printf(TEXT("룬 '%s'를 찾지 못했습니다."), *RuneName) : TEXT("폰에 RuneCombatComp가 없습니다.")));
+		return;
+	}
+	RuneComp->AddRunTempRune(Rune);
+	ReportRuneCheat(*this, DescribeRunes(*RuneComp));
+#endif
+}
+
+void ARAPC::RuneClear()
+{
+#if !UE_BUILD_SHIPPING
+	if (URuneCombatComp* RuneComp = FindRuneComp(*this))
+	{
+		RuneComp->SetBaseRunes({});
+		RuneComp->ClearRunTempRunes();
+		ReportRuneCheat(*this, DescribeRunes(*RuneComp));
+	}
+#endif
+}
+
+void ARAPC::RuneList()
+{
+#if !UE_BUILD_SHIPPING
+	if (const URuneCombatComp* RuneComp = FindRuneComp(*this))
+	{
+		ReportRuneCheat(*this, DescribeRunes(*RuneComp));
+	}
+	else
+	{
+		ReportRuneCheat(*this, TEXT("RuneList: 폰에 RuneCombatComp가 없습니다."));
+	}
+#endif
 }
