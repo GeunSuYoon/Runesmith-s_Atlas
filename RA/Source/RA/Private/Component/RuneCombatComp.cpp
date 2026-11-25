@@ -247,3 +247,13 @@ bool URuneCombatComp::ApplyHookEffect(const URuneDefinitionDA& Rune, int32 Stack
 	}
 	return true;
 }
+
+void URuneCombatComp::RefreshStackGrants(UAbilitySystemComponent* ASC)
+{
+	// T009: 헤더 계약대로 구현한다.
+}
+
+void URuneCombatComp::RemoveStackGrants(UAbilitySystemComponent* ASC)
+{
+	// T009: 헤더 계약대로 구현한다.
+}

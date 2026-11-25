@@ -21,6 +21,8 @@ struct FWeaponComboStep;
  *    어빌리티가 끝나면(완료·취소) 뗀다.
  * 4. UComboNextAN(Event.Combo.Next) 시점에 예약이 있으면 다음 타 섹션으로 넘어간다.
  * 5. 몽타주가 끝나거나 끊기면 어빌리티를 끝낸다.
+ * 피니시 속도 (M2-1): 피니시 타(bIsFinisher) 섹션이 시작될 때 몽타주 재생 속도를 소유자의 UStatAttrSet::FinisherAttackSpeed로
+ *    바꾸고(0 이하면 1), 피니시가 아닌 섹션이 시작되면 1로 되돌린다. 첫 타가 피니시인 무기도 같은 규칙이다.
  */
 UCLASS()
 class RA_API UComboAttackGA : public UGameplayAbility
@@ -74,6 +76,9 @@ private:
 
 	void LockAim();
 	void UnlockAim();
+
+	/** 지금 섹션(Step)에 맞는 몽타주 재생 속도를 정한다. 피니시면 FinisherAttackSpeed, 아니면 1 */
+	void ApplyStepPlayRate(const FWeaponComboStep& Step);
 
 	int32 CurrentStepIndex = 0;
 	bool bNextStepQueued = false;

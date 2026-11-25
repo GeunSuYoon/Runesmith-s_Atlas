@@ -5,10 +5,17 @@ namespace RATags
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(State_Dead, "State.Dead", "체력이 0이 된 상태");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(State_Dodging, "State.Dodging", "회피 중 (무적 판정)");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(State_AimLocked, "State.AimLocked", "공격 중 방향 고정 (마우스 조준 무시)");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(State_Shielded, "State.Shielded", "방어막(Shield)이 0보다 크다. UStatAttrSet이 루스 태그로 붙이고 뗀다");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(State_StaggerResist, "State.StaggerResist", "경직 저항. 피격 경직을 받지 않는다 (경직은 M2-4)");
 
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Status_Burn, "Status.Burn", "화상 지속 피해");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Status_Stun, "Status.Stun", "기절");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Status_Slow, "Status.Slow", "이동 속도 감소");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Status_Knockback, "Status.Knockback", "넉백으로 밀려나는 중 (ARuneKnockbackAct)");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Status_BloodCharge, "Status.BloodCharge", "혈기: 초과 회복으로 쌓이고 다음 3타에 소모된다");
+
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Team_Player, "Team.Player", "플레이어 진영");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Team_Enemy, "Team.Enemy", "적 진영");
 
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Ability_Combo, "Ability.Combo", "무기 3연타");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Ability_Dodge, "Ability.Dodge", "회피");
@@ -24,8 +31,17 @@ namespace RATags
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Event_Rune_RoomEnter, "Event.Rune.RoomEnter", "룬 훅: 방 진입");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Event_Rune_EnemyKill, "Event.Rune.EnemyKill", "룬 훅: 적 처치");
 
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Event_Stat_Damaged, "Event.Stat.Damaged", "피해를 받았다. Instigator = 공격자, EventMagnitude = 최종 피해량");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Event_Stat_ShieldBroken, "Event.Stat.ShieldBroken", "방어막이 0이 되었다. EventMagnitude = 깨지기 전 방어막 최고치");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Event_Stat_Overheal, "Event.Stat.Overheal", "최대 체력을 넘는 회복. EventMagnitude = 넘친 양");
+
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Rune, "Rune", "룬 식별 태그의 부모");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Rune_Break, "Rune.Break", "파쇄 룬 (식별용)");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Rune_Guard, "Rune.Guard", "수호 룬 (식별용)");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Rune_Fire, "Rune.Fire", "불꽃 룬 (식별용)");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Rune_Gust, "Rune.Gust", "돌풍 룬 (식별용)");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Rune_Lightning, "Rune.Lightning", "벼락 룬 (식별용)");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Rune_Vampire, "Rune.Vampire", "흡혈 룬 (식별용)");
 
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Effect_CrackedWall_Break, "Effect.CrackedWall.Break", "이 태그를 단 GE를 받은 금 간 벽은 부서진다");
 

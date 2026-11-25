@@ -3,6 +3,8 @@
 #include "CoreMinimal.h"
 #include "Components/ActorComponent.h"
 #include "GameplayTagContainer.h"
+#include "ActiveGameplayEffectHandle.h"
+#include "GameplayAbilitySpecHandle.h"
 #include "RuneCombatComp.generated.h"
 
 class UAbilitySystemComponent;
@@ -24,7 +26,23 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE(FRuneStacksChangedSignature);
  * - Instigator = 룬 주인, Target = 훅 대상(맞은 액터, 방 진입은 주인 자신, 처치는 죽은 적)
  * - EventMagnitude = 공격 훅에서 그 타의 피해 배율 (UComboAttackGA)
  *
- * 확장 (M2-1): 새 룬은 데이터(URuneDefinitionDA + GE)만 추가한다. 데이터로 표현할 수 없는 발동 규칙이 생기면
+ * 중첩 단계 (M2-1, RebuildStacks): 룬마다 현재 중첩의 FRuneStackLevel을 주인에게 건다.
+ * - GrantedTags: 루스 태그
+ * - GrantedEffects: 지속형 GE를 레벨 = 중첩으로 적용하고 핸들을 기억한다(소스 오브젝트 = 룬 정의)
+ * - GrantedAbilities: 어빌리티를 레벨 = 중첩, SourceObject = 룬 정의로 부여하고 핸들을 기억한다
+ * 스택이 바뀌면 이전에 건 GE는 제거하고 어빌리티는 ClearAbility한 뒤 새 단계 것을 건다.
+ * EndPlay에서도 모두 떼어 낸다.
+ *
+ * HookEffect 적용 순서 (ApplyHookEffect)
+ * 1. SourceTagRequirements를 주인 ASC 태그로 확인한다.
+ * 2. TargetTagRequirements를 훅 대상(Payload.Target)의 ASC 태그로 확인한다(조건이 있는데 ASC가 없으면 건너뛴다).
+ *    GE 대상 ASC는 Target에 따라 주인 / 훅 대상이다. Target = HookTarget인데 대상에 ASC가 없으면 GE는 건너뛰되,
+ *    SpawnAt = Owner인 액터는 놓는다.
+ * 3. Effect가 있으면 GE 스펙(레벨 = 중첩, SetByCaller × 배율, 동적 태그)을 대상에 적용한다.
+ * 4. SpawnEffectActor가 있으면 FRuneEffectContext를 채워 ARuneEffectAct::SpawnRuneEffect로 놓는다.
+ *    SetByCaller 수치(배율 곱한 값)는 Context.SetByCallerMagnitudes로 넘긴다.
+ *
+ * 확장: 새 룬은 데이터(URuneDefinitionDA + GE + 효과 액터·후속 GA 블루프린트)만 추가한다. 데이터로 표현할 수 없는 발동 규칙이 생기면
  * 파생 컴포넌트로 HandleRuneHook을 덮기보다 먼저 FRuneHookEffect에 필드를 더하는 쪽을 검토한다.
  */
 UCLASS(ClassGroup = (RA), meta = (BlueprintSpawnableComponent))
@@ -106,6 +124,18 @@ private:
 
 	/** 지금 주인에게 붙여 둔 중첩 태그 (StackLevels[].GrantedTags) */
 	FGameplayTagContainer AppliedGrantedTags;
+
+	/** 지금 주인에게 걸어 둔 중첩 GE (StackLevels[].GrantedEffects) */
+	TArray<FActiveGameplayEffectHandle> AppliedPassiveEffects;
+
+	/** 지금 주인에게 준 중첩 어빌리티 (StackLevels[].GrantedAbilities) */
+	TArray<FGameplayAbilitySpecHandle> GrantedAbilityHandles;
+
+	/** 이전 단계의 GE·어빌리티를 떼고 현재 RuneStacks 단계의 것을 건다. RebuildStacks가 부른다. */
+	void RefreshStackGrants(UAbilitySystemComponent* ASC);
+
+	/** 걸어 둔 중첩 GE·어빌리티를 모두 뗀다. */
+	void RemoveStackGrants(UAbilitySystemComponent* ASC);
 
 	FDelegateHandle HookDelegateHandle;
 	TWeakObjectPtr<UAbilitySystemComponent> BoundASC;

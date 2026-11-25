@@ -12,11 +12,19 @@ namespace RATags
 	RA_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Dead);
 	RA_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Dodging);
 	RA_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_AimLocked);
+	RA_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Shielded);
+	RA_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_StaggerResist);
 
 	// 상태이상
 	RA_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Status_Burn);
 	RA_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Status_Stun);
 	RA_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Status_Slow);
+	RA_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Status_Knockback);
+	RA_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Status_BloodCharge);
+
+	// 진영. ACombatChar::DefaultOwnedTags로 붙인다. 룬 효과 액터의 대상 조건에 쓴다.
+	RA_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Team_Player);
+	RA_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Team_Enemy);
 
 	// 어빌리티
 	RA_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ability_Combo);
@@ -36,9 +44,19 @@ namespace RATags
 	RA_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_Rune_RoomEnter);
 	RA_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_Rune_EnemyKill);
 
+	// 능력치 이벤트 (UStatAttrSet이 자기 액터에 보낸다). 룬 후속 효과가 듣는다. 룬 최초 발동 훅이 아니다.
+	RA_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_Stat_Damaged);
+	RA_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_Stat_ShieldBroken);
+	RA_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_Stat_Overheal);
+
 	// 룬 식별 태그 (URuneDefinitionDA::RuneTag). 로직에서 특정 룬을 고르는 데 쓰지 않는다.
 	RA_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Rune);
 	RA_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Rune_Break);
+	RA_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Rune_Guard);
+	RA_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Rune_Fire);
+	RA_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Rune_Gust);
+	RA_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Rune_Lightning);
+	RA_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Rune_Vampire);
 
 	// 효과 표지 (GE 스펙의 동적 에셋 태그). 받는 쪽이 자신의 이벤트로 후속 처리한다.
 	RA_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Effect_CrackedWall_Break);

@@ -10,6 +10,7 @@ class ADungeonModuleAct;
 class ADungeonStairsAct;
 class ADungeonReturnAct;
 class UTexture2D;
+class URuneChoicePoolDA;
 
 /**
  * 격자 프리셋 한 행. 던전 정의의 GridPresetTable에 들어간다.
@@ -288,4 +289,11 @@ public:
 	/** true면 이미 들른 방에 다시 들어가도 OnRoomEnter를 보낸다. false면 출정마다 방당 1회 */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Rune Hook")
 	bool bRoomEnterOnRevisit = false;
+
+	/**
+	 * 이 던전의 임시 룬 3지선다 후보 풀 (M2-1). 룬 성소(풀을 따로 지정하지 않은 것)와 전투 보상이 쓴다.
+	 * 비우면 이 던전에서는 3지선다가 열리지 않는다.
+	 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Rune Choice")
+	TObjectPtr<URuneChoicePoolDA> RuneChoicePool;
 };

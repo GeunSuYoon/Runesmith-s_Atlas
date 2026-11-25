@@ -12,6 +12,7 @@
 #include "InputActionValue.h"
 #include "Interface/InteractIntf.h"
 #include "Widget/DungeonMapWdgt.h"
+#include "Widget/RuneChoiceWdgt.h"
 #include "RA.h"
 
 ARAPC::ARAPC()
@@ -276,4 +277,25 @@ void ARAPC::OnMapFloor(const FInputActionValue& Value)
 
 	// + = 위층(층 번호 감소), - = 아래층
 	DungeonMap->ShiftViewedFloor(Axis > 0.f ? -1 : 1);
+}
+
+void ARAPC::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+	// T011: 3지선다 구독 해제, 위젯 정리.
+	Super::EndPlay(EndPlayReason);
+}
+
+void ARAPC::HandleRuneChoiceRequested(const FRuneChoiceRequest& Request)
+{
+	// T011: 헤더 계약대로 구현한다.
+}
+
+void ARAPC::HandleRuneChoiceResolved(UObject* Source, URuneDefinitionDA* Chosen)
+{
+	// T011: 헤더 계약대로 구현한다.
+}
+
+bool ARAPC::IsRuneChoiceOpen() const
+{
+	return RuneChoiceWidget != nullptr;
 }
