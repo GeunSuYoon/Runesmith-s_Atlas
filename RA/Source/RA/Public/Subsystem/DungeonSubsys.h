@@ -214,6 +214,9 @@ protected:
 	virtual bool DoesSupportWorldType(const EWorldType::Type WorldType) const override;
 
 private:
+	bool BuildDungeonInternal(UDungeonDefinitionDA* InDefinition, int32 MapSeed, int32 InRunSeed, const FTransform& Origin,
+		const FDungeonMapRecord* CarriedRecord);
+
 	/** 현재 층 액터를 지우고 FloorIndex 층을 짓는다. 기록은 지우지 않는다. */
 	bool BuildFloor(int32 FloorIndex);
 	void DestroySpawnedActors();

@@ -2,9 +2,11 @@
 
 #include "Components/BillboardComponent.h"
 #include "Data/DungeonDefinitionDA.h"
+#include "Engine/GameInstance.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "Subsystem/DungeonSubsys.h"
+#include "Subsystem/ExpeditionSubsys.h"
 
 namespace
 {
@@ -47,7 +49,30 @@ bool ADungeonGridAct::BuildDungeon()
 		return false;
 	}
 
-	if (!DungeonSubsys->BuildDungeon(Dungeon, MapSeedOverride, RunSeed, GetActorTransform()))
+	const UGameInstance* GameInstance = GetGameInstance();
+	const UExpeditionSubsys* Expedition = bUseExpeditionLaunch && GameInstance ? GameInstance->GetSubsystem<UExpeditionSubsys>() : nullptr;
+	const FTransform Origin = GetActorTransform();
+
+	bool bBuilt;
+	if (Expedition && Expedition->IsExpeditionActive())
+	{
+		const FExpeditionLaunch& Launch = Expedition->GetActiveLaunch();
+		UDungeonDefinitionDA* Definition = Launch.Dungeon.LoadSynchronous();
+		if (!Definition)
+		{
+			Definition = Dungeon;
+		}
+
+		bBuilt = Launch.CarriedMap.IsValid()
+			? DungeonSubsys->BuildDungeonWithMap(Definition, Launch.CarriedMap.Record, 0, Origin)
+			: DungeonSubsys->BuildDungeon(Definition, 0, 0, Origin);
+	}
+	else
+	{
+		bBuilt = DungeonSubsys->BuildDungeon(Dungeon, MapSeedOverride, RunSeed, Origin);
+	}
+
+	if (!bBuilt)
 	{
 		return false;
 	}

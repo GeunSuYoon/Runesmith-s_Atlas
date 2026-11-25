@@ -2,5 +2,6 @@
 
 UExpeditionDS::UExpeditionDS()
 {
-	// T004: CategoryName = TEXT("Game"), SectionName = TEXT("Expedition")
+	CategoryName = TEXT("Game");
+	SectionName = TEXT("Expedition");
 }

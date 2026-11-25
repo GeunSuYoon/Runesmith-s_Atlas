@@ -95,21 +95,34 @@
 - 수치는 모두 기존 데이터를 쓴다: `UDungeonDefinitionDA::GoldPerVisitedCell`·`GoldPerSurveyedMark`(옛 광산 5 / 25), `UExpeditionDS::StartingGold`·`MaxStoredMaps`, `ADungeonReturnAct::ReturnOffset`·`ReturnColor`, `UTownScreenWdgt`의 문구·스타일 프로퍼티. 코드에 새 수치를 적지 않는다.
 
 ## 완료 기준
-- [ ] `Build.bat -projectfiles`(AGENTS.md 6장) 성공
-- [ ] `RAEditor Win64 Development` 빌드 성공
-- [ ] 선언·시그니처를 바꾸지 않았다(허용한 private 도우미 1개 제외)
-- [ ] 코드에 던전·룬·레벨 이름이 없다. 수치는 위 "데이터"의 프로퍼티에서만 읽는다
-- [ ] 새로 쓴 줄 포함 모든 파일이 CRLF다
-- [ ] 동작 확인은 T005 테스트 폴더에서 사용자가 한다(PIE 금지) — "사용자 확인 필요"로 둔다
+- [x] `Build.bat -projectfiles`(AGENTS.md 6장) 성공
+- [x] `RAEditor Win64 Development` 빌드 성공
+- [x] 선언·시그니처를 바꾸지 않았다(허용한 private 도우미 1개 제외)
+- [x] 코드에 던전·룬·레벨 이름이 없다. 수치는 위 "데이터"의 프로퍼티에서만 읽는다
+- [x] 새로 쓴 줄 포함 모든 파일이 CRLF다
+- [ ] 동작 확인은 T005 테스트 폴더에서 사용자가 한다(PIE 금지) — 사용자 확인 필요
 
 ## 에디터에서 해야 할 일
-- Codex는 하지 않는다. T005(Gemini)가 한다.
+- T005에서 거점 레벨·게임 모드·컨트롤러·위젯을 연결한다. 던전 정의의 `DungeonLevel`, 그리드의 `bUseExpeditionLaunch`, 프로젝트 설정의 `TownLevel`·`ExpeditionDungeons`를 지정한다.
+- T005에서 `Content/RA/Test/006_ExpeditionLoop`를 만들고 사용자 확인 절차를 연결한다.
 
 ## 완료 보고 (수행자가 작성)
-- 변경한 파일:
-- 프로젝트 파일 재생성 결과:
-- 빌드 결과:
-- 동작 설명: (AGENTS.md 6장. 시작 조건 / 처리 흐름 / 결과 / 조정 위치 / 제한)
-- 테스트 폴더: 테스트 없음: 에셋·테스트 폴더는 T005에서 만든다
-- Architecture.md에 반영할 내용: (T005가 옮겨 적는다)
-- 남은 문제:
+- 변경한 파일
+  - `Private/Data/ExpeditionDS.cpp`, `Private/Subsystem/ExpeditionSubsys.cpp`
+  - `Private/Level/DungeonReturnAct.cpp`, `Private/Level/DungeonGridAct.cpp`
+  - `Private/Framework/TownPC.cpp`, `Private/Widget/TownScreenWdgt.cpp`
+  - `Private/Subsystem/DungeonSubsys.cpp`, `Public/Subsystem/DungeonSubsys.h` (private 도우미 선언 1개)
+  - 이 요청서의 완료 기준과 완료 보고
+- 프로젝트 파일 재생성 결과는 UE 5.8.4의 `Build.bat -projectfiles` 성공. Visual Studio 2022의 .NET 10 C# 프로젝트 지원 안내와 로컬 NarshaMCP 의존성 경고가 출력됐다.
+- 빌드 결과는 UE 5.8.4의 `RAEditor / Win64 / Development` 성공. 층별 지형 캐시 보완 후 프로젝트 파일 재생성과 빌드를 다시 실행했다. 로컬 NarshaMCP 의존성 경고가 출력됐다.
+- 동작 설명
+  1. 거점 화면에서 던전 또는 보관 지도를 고르면 `UExpeditionSubsys`가 출정 정보를 남기고 던전 레벨을 연다. 들고 가는 지도는 그동안 보관함에서 빠진다.
+  2. `ADungeonGridAct`가 출정 정보를 읽어 던전을 짓는다. 보관 지도로 출정하면 `MapSeed`·층별 방문 칸·조사 표식을 복원하고 `RunSeed`와 부순 벽 기록을 새로 시작한다. 기록을 가진 층의 지형을 캐시해 출정 직후 Tab 지도에서 볼 수 있다. 룸 진입 훅은 이번 출정에서 실제로 들어간 방을 기준으로 판단한다.
+  3. 살아 있는 플레이어가 1층 입구의 귀환 판에서 E를 누르면 `ADungeonReturnAct`가 귀환을 요청한다. `UExpeditionSubsys`가 임시 룬을 비우고 합산 지도 기록을 정산 대기로 남긴 뒤 거점 레벨을 연다. 사망을 알리는 호출은 이번 지도 기록을 비운다.
+  4. `UTownScreenWdgt`에 층 전체 방문 칸·표식과 판매가가 표시된다. 판매하면 골드가 증가하고, 보관하면 지도를 다시 들고 출정할 수 있다. 정산 대기 중에는 출정 버튼이 꺼지고 보관함이 가득 차면 보관 버튼이 꺼진다.
+  - 조정 위치는 프로젝트 설정 **Game → Expedition**의 `TownLevel`, `ExpeditionDungeons`, `StartingGold`, `MaxStoredMaps`와 던전 정의의 `DungeonLevel`, `ReturnClass`, `GoldPerVisitedCell`, `GoldPerSurveyedMark`, `bRoomEnterOnRevisit`이다. 귀환 위치·색은 귀환 클래스의 `ReturnOffset`·`ReturnColor`, 화면 문구·스타일은 거점 위젯 클래스 기본값에서 조정한다.
+  - 의뢰 완료금은 M3-1까지 0이다. 거점 자산 저장과 지도 외 사망·귀환 정산은 M2-6에서 연결한다. 레벨 이동 반환값은 이동 요청 여부를 나타내며 실제 레벨 로드는 이후 엔진이 처리한다.
+- 테스트 폴더는 T004에서 생성하지 않았다. T005의 `Content/RA/Test/006_ExpeditionLoop`에서 사용자 확인 필요.
+  - 거점에서 출정하고 칸 방문·표식 조사 후 1층 귀환 판에서 E를 눌러 지도와 판매가가 표시되는지 확인한다. 보관·재출정 후 `MapSeed`와 지형 CRC가 같고 `RunSeed`가 바뀌는지, 이전 층의 지도 기록이 보이고 금 간 벽이 닫혀 있는지 확인한다. 다시 귀환해 판매가만큼 골드가 증가하는지 확인한다.
+- Architecture.md에 반영할 내용은 출정·거점 상태와 판매가 소유권(`UExpeditionSubsys`), 1층 귀환 지점(`ADungeonReturnAct`), 거점 UI 연결(`ATownPC`·`UTownScreenWdgt`), 재출정 기록 복원과 층 지형 캐시, 출정별 방 진입 판정이다. T005에서 클래스별 역할과 블루프린트 연결 현황에 반영한다. 기존 층 구조 설명의 “지어 본 층”에는 보관 지도에서 복원해 지형을 미리 계산한 층도 포함된다.
+- 남은 문제는 T005 에셋·설정 연결과 사용자 PIE 확인이다.
