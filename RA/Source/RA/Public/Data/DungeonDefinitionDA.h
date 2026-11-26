@@ -303,4 +303,15 @@ public:
 	 */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Rune Choice", meta = (ClampMin = "0"))
 	int32 RuneChoiceRerolls = 2;
+
+	/**
+	 * 전투 보상 3지선다 확률 (M2-4). 한 칸에 놓인 적 무리를 모두 처치하면(UEnemyEncounterSubsys "칸 정리")
+	 * 이 확률로 URuneChoiceSubsys::RequestCombatRewardChoice를 부른다. 같은 칸은 출정마다 한 번만 판정한다.
+	 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Rune Choice", meta = (ClampMin = "0", ClampMax = "1"))
+	float CombatRewardChance = 0.5f;
+
+	/** 켜면 방(bIsRoom) 칸을 정리했을 때만 전투 보상을 판정한다 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Rune Choice")
+	bool bCombatRewardRoomsOnly = false;
 };

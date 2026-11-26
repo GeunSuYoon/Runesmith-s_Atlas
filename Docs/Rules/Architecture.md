@@ -143,8 +143,37 @@ README 5장 6종의 1·2·3중첩을 **데이터 추가만으로** 표현하도�
 | 시드 | 추첨 난수열은 `RunSeed`로 초기화한다(README 1장 "룬 성소 보상은 RunSeed"). |
 | 룬 성소 | `ARuneShrineAct`(`IInteractIntf`) 발견물. `DiscoveryTable` 행으로 배치된다. 고르면 사용 처리된다. |
 | 건너뛰기 없음 + 전체 리롤 (2026-11-26, 사용자 결정) | 3지선다가 열리면 반드시 하나를 고른다. 대신 "새로고침 (n/m)" 버튼으로 지금 보이는 후보를 빼고 같은 풀에서 새로 뽑는다(`URuneChoiceSubsys::RerollRuneChoice`). 횟수는 한 출정(던전 월드) 동안 성소·전투 보상이 함께 쓰고, 최대치 m은 던전 정의 `RuneChoiceRerolls`(옛 광산 기본 2). 뽑을 다른 룬이 없으면 횟수를 쓰지 않는다. |
-| 전투 보상 | 적(M2-4)이 `RequestCombatRewardChoice(폰, Source)`를 부른다. 언제 부를지(방 정리, 확률)는 M2-4에서 정한다. |
+| 전투 보상 | 칸의 적 무리를 모두 처치하면 `UEnemyEncounterSubsys`가 확률로 `RequestCombatRewardChoice(폰, Source)`를 부른다(아래 "적 기반" 결정). |
 | 소켓 | 무기 소켓 수 제한은 M2-2에서 `ConfirmRuneChoice`에 더한다. 지금은 제한 없이 더한다. |
+
+### 적 기반·피격 반응·AI (2026-11-26, M2-4, 피격 연출은 사용자 결정)
+
+| 항목 | 결정 |
+| :--- | :--- |
+| 적 한 종 | `AEnemyChar`를 상속한 BP 하나(`BP_Enemy<이름>Char`). 능력치 `InitStatsTable`, 공격 `StartupAbilities`(= `UEnemyAttackGA` 계열 BP), 패시브 `StartupEffects`, 진영 `DefaultOwnedTags` = `Team.Enemy`, 피격 반응 `HitReactComp` 설정, AI(`BehaviorTree`·`DetectRadius`·`LoseTargetRadius`·`AttackRange`·`bRequireLineOfSight`), 드롭 `DropTable`(`FEnemyDropRow`). 따로 적 정의 DA를 두지 않는다(BP 하나가 데이터 묶음이고, 던전 `EnemyTable` 행이 그 BP를 가리킨다). 코드에 적 이름이 없다. |
+| 적 공격 | `UEnemyAttackGA`(abstract): 애님 노티파이 없이 시간(`WindupTime`·`RecoveryTime`·`Cooldown`)으로 판정해 적 애니메이션이 없어도 동작한다. 몽타주는 연출용. 파생: `UEnemyMeleeGA`(구 스윕), `UEnemyChargeGA`(직선 돌진, 접촉 판정), `UEnemyProjectileGA` + `AEnemyProjectileAct`(직선 투사체). 맞힌 대상에 피해 GE(`SetByCaller.DamageMultiplier`) + `TargetEffects`(감속 등), 자신에게 `SelfEffectsOnHit`(박쥐 회복 등). 진행 중 `Ability.EnemyAttack`. 플레이어 `UComboAttackGA`는 입력 예약·애님 노티파이에 묶여 있어 적은 쓰지 않는다. |
+| 피격 반응(공용) | `UHitReactComp`(ACombatChar 기본 서브오브젝트). `Event.Stat.Damaged`에 반응: 몽타주 → 경직 `State.Staggered`(`StaggerDuration`, `CancelAbilityTags` 취소) → 공격자 반대 방향 밀림(`PushDistance`/`PushDuration`) → 히트 스톱 → 무적 `State.Invincible`(`InvincibleDuration`) + 메시 깜빡임(`BlinkInterval`). 수치는 BP 기본값, 기본은 모두 0(반응 없음). 적은 경직·밀림·몽타주, 플레이어는 몽타주·히트 스톱·무적·깜빡임을 켠다(같은 컴포넌트, 데이터만 다름). |
+| 룬과의 관계 | `State.StaggerResist`(수호 3중첩 등) = 슈퍼 아머: 몽타주·경직·밀림 생략, 히트 스톱·무적은 그대로(`SuperArmorTags`). `Status.Knockback`(돌풍) 중에는 밀림만 생략(`SkipPushTags`). `Status.Stun`(벼락)은 적 AI 정지 태그(`ActionBlockedTags`)라 경직과 같이 행동을 멈추고, 피격 반응은 그대로 한다. 화상 같은 지속 피해는 GE 에셋 태그 `Effect.Hit.NoReact`로 반응하지 않는다(`UStatAttrSet`이 `Event.Stat.Damaged`의 `InstigatorTags`에 피해 GE 에셋 태그를 넣는다). |
+| 무적 | `State.Invincible` 태그. `UStatDamageEC`가 `State.Dodging`과 같은 방식으로 피해 0. 피해 0이면 `Event.Stat.Damaged`가 오지 않아 반응도 없다. |
+| 히트 스톱 | 전역 시간 배율(`UHitStopSubsys::RequestHitStop`, 실제 시간 티커로 복구). 싱글 플레이라 화면 전체가 멈추는 쪽이 분명하고, 캐릭터별 `CustomTimeDilation`은 효과 액터·타이머와 어긋난다. 겹치면 배율은 낮은 쪽, 끝은 늦은 쪽. |
+| 깜빡임 | GameplayCue 대신 `UHitReactComp`가 메시 가시성을 토글한다. 에셋이 필요 없고 수치가 컴포넌트에 있다. 이펙트·소리는 `OnHitReacted`(델리게이트·BP 이벤트)에서 붙인다. |
+| 적 행동 정지 | `AEnemyChar::ActionBlockedTags`(기본 `State.Staggered`·`Status.Stun`·`Status.Knockback`·`State.Dead`) 중 하나가 붙으면 `Ability.EnemyAttack` 취소 + 이동 정지. 공격 GA의 `ActivationBlockedTags`도 같다. BT는 서비스가 쓰는 `CanAct` 키(블랙보드 데코레이터 Observer Aborts)로 행동 가지를 끊는다. |
+| 처치 훅·마지막 공격자 | `ACombatChar::OnHealthChanged`가 체력이 줄 때 `GEModData` 스펙 컨텍스트의 `OriginalInstigator`를 `LastDamageInstigator`로 기록한다(`HandleDeath`보다 먼저). 룬 효과 액터·지속 피해도 주인 ASC로 GE를 걸어 Instigator = 룬 주인이다. `AEnemyChar::HandleDeath`가 그 액터에 `Event.Rune.EnemyKill`(Instigator = 킬러, Target = 적)을 보낸다. |
+| 팀 필터 | `RACombat::IsValidAttackTarget`(`GAS/RACombatUtils`): 같은 `Team.*` 태그를 가진 대상과 죽은 대상을 뺀다. 진영 태그가 없는 대상(금 간 벽·허수아비)은 누구에게나 맞는다. `UComboAttackGA::bIgnoreSameTeam`(기본 true)과 적 공격 GA·투사체가 같은 함수를 쓴다. 룬 효과 액터는 기존대로 `TargetTagRequirements`. |
+| AI | **BehaviorTree**. BT 노드 접미사(BTT·BTD·BTS)가 규칙에 이미 있고, 에디터 MCP BehaviorTree 도구로 에셋을 만든다. StateTree는 C++ 노드 규칙·MCP 검증이 없어 쓰지 않는다. `AEnemyAIC`가 폰의 `BehaviorTree`를 실행한다. 공용 노드: `UEnemyTargetBTS`(목표 감지·거리·`CanAct`·바라보기), `UEnemyAttackBTT`(공격 GA 활성화 후 종료 대기), `UEnemyRepositionBTT`(둘레 돌기 / 거리 유지 지점 → 표준 MoveTo). 블랙보드 `BB_Enemy` 키: `TargetActor`(Object/Actor)·`TargetDistance`(Float)·`InAttackRange`(Bool)·`CanAct`(Bool)·`IsAttacking`(Bool)·`MoveLocation`(Vector). |
+| 내비게이션 | 모듈을 런타임에 스폰하므로 동적 내비메시(`DefaultEngine.ini` `[/Script/NavigationSystem.RecastNavMesh] RuntimeGeneration=Dynamic`, 이미 설정됨) + 던전 레벨·테스트 레벨에 격자 전체(층이 같은 원점에 지어진다)를 덮는 `NavMeshBoundsVolume` 하나. 모듈 바닥·벽(엔진 큐브)이 내비에 영향을 준다. |
+| 칸 정리와 전투 보상 | `UEnemyEncounterSubsys`(월드 서브시스템): 적이 `BeginPlay`에서 (현재 층, 칸)으로 등록하고, 죽으면 빠진다. 칸의 마지막 적이 죽으면 `OnEncounterCleared` → 던전 정의 `CombatRewardChance`(옛 광산 기본 0.5, `bCombatRewardRoomsOnly`) 확률로 `RequestCombatRewardChoice`. 칸마다 출정당 한 번만 판정, 난수열은 `RunSeed`. 다른 3지선다가 열려 있으면 대기했다가 닫힌 뒤 연다. 층 이동으로 사라진 적은 정리로 치지 않는다. |
+| 부산물 드롭 | `FEnemyDropRow`(아이템 `FPrimaryAssetId`, 확률, 개수) 테이블 → 사망 시 `ALootDropAct`(`Item/`) 스폰. 획득·배낭 연결은 M2-5. 드롭 난수는 시드와 무관(FMath). |
+
+**광산 일반 적 5종 (README 7.1.1) — 데이터와 고유 동작**
+
+| 적 | 행동 | 데이터로 하는 것 | 고유 코드 |
+| :--- | :--- | :--- | :--- |
+| 광산 벌레 | 웅크린 뒤 직선 돌진 | `UEnemyChargeGA` BP(`WindupTime` 웅크림, 거리·속도), BT 추적형 | 없음 |
+| 광석 딱정벌레 | 느린 접근, 평소 받는 피해 −50%, 3타 피니시에 맞으면 껍질이 깨져 감소 사라짐 | 낮은 `MoveSpeed`, `StartupEffects` = 껍질 GE(Infinite, `DamageReduction` +CT 값), `UEnemyReactGA` BP(트리거 `Event.Hit.Finisher` → 껍질 제거 GE, 1회), `UEnemyMeleeGA` BP | `Event.Hit.Finisher`(UComboAttackGA가 보냄)·`UEnemyReactGA` — 범용으로 만들어 이름 참조 없음 |
+| 광산 박쥐 | 직선 돌진, 플레이어를 때리면 체력 1 회복 | `UEnemyChargeGA` BP(`WindupTime` 0에 가깝게) + `SelfEffectsOnHit` = 회복 GE(`Healing`, `SetByCaller.Magnitude` 1) | 없음 |
+| 광산 거미 | 플레이어 주변을 돌다가 몸통 박치기 | BT 둘레형(`UEnemyRepositionBTT` Orbit → MoveTo → 사거리면 공격), 짧은 `UEnemyChargeGA` | 없음 |
+| 거미줄 거미 | 거리 유지, 직선 거미줄, 맞으면 2초 감속 | BT 원거리형(`UEnemyRepositionBTT` KeepDistance), `UEnemyProjectileGA` BP + `BP_Enemy_WebSpider_Web`(`AEnemyProjectileAct`), `TargetEffects` = 감속 GE(`Status.Slow`, `MoveSpeed` 곱, `SetByCaller.Duration` 2) | 없음 |
 
 ---
 
@@ -156,7 +185,17 @@ README 5장 6종의 1·2·3중첩을 **데이터 추가만으로** 표현하도�
 ACharacter
 └ ACombatChar (abstract, IAbilitySystemInterface)   Character/CombatChar
   ├ APlayerChar (abstract, 쿼터뷰 카메라)             Player/PlayerChar
-  └ AEnemyChar (abstract, 적 공용 기반, 본문은 M2-4)   Enemy/EnemyChar
+  └ AEnemyChar (abstract, 적 공용 기반, 본문 T015)    Enemy/EnemyChar
+
+AAIController
+└ AEnemyAIC (적 공용, BehaviorTree 실행)              AI/EnemyAIC
+
+UBTService
+└ UEnemyTargetBTS (목표·거리·CanAct·바라보기)          AI/EnemyTargetBTS
+
+UBTTaskNode
+├ UEnemyAttackBTT (공격 GA 활성화·종료 대기)          AI/EnemyAttackBTT
+└ UEnemyRepositionBTT (둘레 돌기·거리 유지 지점)      AI/EnemyRepositionBTT
 
 AGameModeBase
 └ ARAGM                                              Framework/RAGM
@@ -169,6 +208,8 @@ AActor
 ├ ADungeonStairsAct (층 계단, IInteractIntf)          Level/DungeonStairsAct
 ├ ADungeonReturnAct (1층 입구 귀환 지점, IInteractIntf) Level/DungeonReturnAct
 ├ ARuneShrineAct (룬 성소 발견물, IInteractIntf)      Level/RuneShrineAct
+├ AEnemyProjectileAct (적 투사체)                     Enemy/EnemyProjectileAct
+├ ALootDropAct (바닥 부산물, 획득은 M2-5)              Item/LootDropAct
 └ ARuneEffectAct (abstract, 룬 효과 액터 기반)         Rune/RuneEffectAct
   ├ ARuneBurstAct (한 번 터지는 원·부채꼴 범위)        Rune/RuneBurstAct
   ├ ARuneFieldAct (주기 장판)                          Rune/RuneFieldAct
@@ -176,7 +217,8 @@ AActor
   └ ARuneChainAct (주변 대상 연쇄)                     Rune/RuneChainAct
 
 UActorComponent
-└ URuneCombatComp (룬 스택·최초 발동)                 Component/RuneCombatComp
+├ URuneCombatComp (룬 스택·최초 발동)                 Component/RuneCombatComp
+└ UHitReactComp (피격 반응, ACombatChar 공용)          Component/HitReactComp
 
 UInterface
 └ UInteractIntf / IInteractIntf (조사 키 E 대상)       Interface/InteractIntf
@@ -199,7 +241,12 @@ APlayerController
 UGameplayAbility
 ├ UComboAttackGA (무기 3연타)                        GAS/Ability/ComboAttackGA
 ├ UDodgeGA (회피, 무적·쿨다운)                       GAS/Ability/DodgeGA
-└ URuneFollowUpGA (abstract, 룬 후속 효과)            GAS/Ability/RuneFollowUpGA
+├ URuneFollowUpGA (abstract, 룬 후속 효과)            GAS/Ability/RuneFollowUpGA
+├ UEnemyReactGA (abstract, 적 이벤트 반응 → 자기 GE)   GAS/Ability/EnemyReactGA
+└ UEnemyAttackGA (abstract, 적 공격 기반, 시간 판정)    GAS/Ability/EnemyAttackGA
+  ├ UEnemyMeleeGA (abstract, 근접 구 스윕)              GAS/Ability/EnemyMeleeGA
+  ├ UEnemyChargeGA (abstract, 직선 돌진)                GAS/Ability/EnemyChargeGA
+  └ UEnemyProjectileGA (abstract, 투사체)               GAS/Ability/EnemyProjectileGA
 
 UGameplayEffectExecutionCalculation
 └ UStatDamageEC (공용 피해 계산)                     GAS/Effect/StatDamageEC
@@ -214,7 +261,9 @@ UTickableWorldSubsystem
 └ UDungeonSubsys (격자 생성·배치·칸 진입)            Subsystem/DungeonSubsys
 
 UWorldSubsystem
-└ URuneChoiceSubsys (임시 룬 3지선다 요청·확정)       Subsystem/RuneChoiceSubsys
+├ URuneChoiceSubsys (임시 룬 3지선다 요청·확정)       Subsystem/RuneChoiceSubsys
+├ UEnemyEncounterSubsys (칸별 적 무리·전투 보상)       Subsystem/EnemyEncounterSubsys
+└ UHitStopSubsys (전역 시간 배율 히트 스톱)            Subsystem/HitStopSubsys
 
 UGameInstanceSubsystem
 └ UExpeditionSubsys (출정·귀환·지도 판매/보관·골드)   Subsystem/ExpeditionSubsys
@@ -225,7 +274,8 @@ UDeveloperSettings
 FTableRowBase
 ├ FDungeonGridPresetRow (격자 프리셋)               Data/DungeonDefinitionDA
 ├ FDungeonMarkRow (표식)                            Data/DungeonDefinitionDA
-└ FDungeonSpawnRow (적·발견물)                      Data/DungeonDefinitionDA
+├ FDungeonSpawnRow (적·발견물)                      Data/DungeonDefinitionDA
+└ FEnemyDropRow (적 부산물 드롭)                    Data/EnemyDropRow
 
 구조체
 FDungeonLayout · FDungeonCell · FDungeonPlacement · FDungeonMapRecord · FDungeonFloorRecord · FDungeonEdgeKey   Data/DungeonLayout
@@ -235,6 +285,10 @@ FRuneChoiceEntry                                      Data/RuneChoicePoolDA
 FRuneChoiceRequest                                    Subsystem/RuneChoiceSubsys
 FRuneEffectContext                                    Rune/RuneEffectAct
 FMapValuation · FStoredMap · FTownState · FExpeditionLaunch · FExpeditionResult   Data/ExpeditionData
+FEnemyAttackEffect                                    GAS/Ability/EnemyAttackGA
+FEnemyEncounterKey                                    Subsystem/EnemyEncounterSubsys
+EEnemyRepositionMode                                  AI/EnemyRepositionBTT
+namespace RACombat (IsSameTeam · IsValidAttackTarget) GAS/RACombatUtils
 
 UAnimNotify
 └ UComboEventAN (몽타주 → GameplayEvent)            Animation/ComboEventAN
@@ -330,17 +384,30 @@ UAttributeSet
 
 | 클래스 | 위치 | 역할 |
 | :--- | :--- | :--- |
-| `ACombatChar` | `Public/Character/CombatChar.h` | ASC(`UAbilitySystemComponent`)와 `UStatAttrSet`을 소유한다. `BeginPlay`에서 `Super::BeginPlay`보다 먼저(룬 컴포넌트가 능력치 초기화 뒤에 중첩 GE를 걸도록) ASC 초기화 → `InitStatsTable`로 능력치 초기화 → `DefaultOwnedTags`(진영 등) 루스 태그 → `StartupAbilities` 부여 → `StartupEffects` 적용 순서로 진행한다(진영 태그는 M2-1 구조, 본문 T009). 체력이 0이 되면 `State.Dead` 태그를 붙이고 `HandleDeath()`를 한 번 호출한다. `MoveSpeed` 변경은 `MaxWalkSpeed`에 반영한다. |
-| `AEnemyChar` | `Public/Enemy/EnemyChar.h` | 적 공용 기반(M1-5에 구조만 선행). 적 한 종 = 이 클래스를 상속한 블루프린트 하나이고, 능력치·어빌리티·무기는 `ACombatChar` 데이터로 정한다. `HandleDeath` 계약(M2-4 구현): 이동·충돌 끄기 → `OnEnemyDied`(BP) → `Event.Rune.EnemyKill`을 마지막으로 피해를 준 룬 주인에게 전송(Instigator = 룬 주인, Target = 이 적) → `DeathLifeSpan`(기본 3초) 후 제거. 지금은 `Super::HandleDeath`만 부른다. |
-| `UStatAttrSet` | `Public/GAS/StatAttrSet.h` | `Health`, `MaxHealth`, `Shield`, `AttackPower`, `DamageReduction`, `MoveSpeed`, `FinisherAttackSpeed`(기본 1)와 메타 속성 `Damage`·`Healing`. `Damage`에 들어온 피해를 방어막 → 체력 순서로 깎고, `Healing`은 체력을 최대 체력까지 올린다. 피해량 계산(감소율 적용 등)은 EC에서 하고, 이 클래스는 적용만 한다. 능력치 이벤트(M2-1, 본문 T009): 피해 시 `Event.Stat.Damaged`, 방어막이 0이 되면 `Event.Stat.ShieldBroken`(크기 = 최고치), 초과 회복 시 `Event.Stat.Overheal`(크기 = 넘친 양)을 자기 액터에 보내고, 방어막이 있는 동안 `State.Shielded`를 붙인다. |
+| `ACombatChar` | `Public/Character/CombatChar.h` | ASC(`UAbilitySystemComponent`)와 `UStatAttrSet`을 소유한다. `BeginPlay`에서 `Super::BeginPlay`보다 먼저(룬 컴포넌트가 능력치 초기화 뒤에 중첩 GE를 걸도록) ASC 초기화 → `InitStatsTable`로 능력치 초기화 → `DefaultOwnedTags`(진영 등) 루스 태그 → `StartupAbilities` 부여 → `StartupEffects` 적용 순서로 진행한다(진영 태그는 M2-1 구조, 본문 T009). 체력이 0이 되면 `State.Dead` 태그를 붙이고 `HandleDeath()`를 한 번 호출한다. `MoveSpeed` 변경은 `MaxWalkSpeed`에 반영한다. 피격 반응 `HitReactComp`(`UHitReactComp`) 기본 서브오브젝트. 체력이 줄 때 `GEModData`의 `OriginalInstigator`를 `LastDamageInstigator`로 기록한다(`GetLastDamageInstigator`, `HandleDeath`보다 먼저, 본문 T014). |
+| `AEnemyChar` | `Public/Enemy/EnemyChar.h` | 적 공용 기반(구조 M2-4, 본문 T015). 적 한 종 = 이 클래스를 상속한 BP 하나(능력치·공격 GA·패시브 GE·피격 반응·AI 수치·BT·드롭 테이블). 기본 `AIControllerClass` = `AEnemyAIC`, `AutoPossessAI` = PlacedInWorldOrSpawned. `BeginPlay`: `UEnemyEncounterSubsys::RegisterEnemy`, `ActionBlockedTags` 태그 이벤트 → 붙으면 `Ability.EnemyAttack` 취소 + 이동 정지. `CanAct`(살아 있고 차단 태그 없음), `CombatTarget`(BT 서비스가 정함, 공격 GA가 방향에 씀). `HandleDeath`: 어빌리티 취소·AI 정지·이동/캡슐 충돌 끄기 → `OnEnemyDied`(BP) → `GetLastDamageInstigator()`에 `Event.Rune.EnemyKill`(같은 진영 제외) → `SpawnDrops`(`DropTable` → `ALootDropAct`) → `NotifyEnemyDied` → `DeathLifeSpan` 후 제거. 죽지 않고 사라지면(층 이동) `UnregisterEnemy`. |
+| `AEnemyAIC` | `Public/AI/EnemyAIC.h` | 적 공용 AI 컨트롤러(본문 T015). `OnPossess`에서 폰의 `BehaviorTree` 실행, `OnUnPossess`에서 정지. |
+| `UEnemyTargetBTS` | `Public/AI/EnemyTargetBTS.h` | BT 서비스(0.1초, 본문 T015). 플레이어 폰을 `DetectRadius`(+시야)에서 잡고 `LoseTargetRadius`에서 놓는다 → `TargetActor`·`TargetDistance`·`InAttackRange`(≤ `AttackRange`)·`CanAct`·`IsAttacking` 키와 `SetCombatTarget`. 행동 가능하고 공격 중이 아니면 목표에 `SetFocus`, 아니면 `ClearFocus`. |
+| `UEnemyAttackBTT` | `Public/AI/EnemyAttackBTT.h` | BT 태스크(본문 T015). `AbilityTag`(기본 `Ability.EnemyAttack`) 어빌리티를 활성화하고 `OnAbilityEnded`까지 기다린다(취소 = 실패). 중단되면 그 어빌리티를 취소한다. |
+| `UEnemyRepositionBTT` | `Public/AI/EnemyRepositionBTT.h` | BT 태스크(본문 T015). 목표 기준 `Orbit`(방위각 + `AngleStep`) 또는 `KeepDistance`(목표 → 자신 방향) 지점을 `Distance`에 잡고 내비에 투영해 `MoveLocation` 키에 쓴다. 이동은 표준 MoveTo. |
+| `UEnemyEncounterSubsys` | `Public/Subsystem/EnemyEncounterSubsys.h` | 칸별 적 무리(본문 T015). 키 = (현재 층, 칸), 던전이 없으면 기본 키 하나. 마지막 적이 죽으면 `OnEncounterCleared` → 던전 정의 `CombatRewardChance`·`bCombatRewardRoomsOnly`로 전투 보상 판정(키당 출정 1회, `RunSeed` 난수열) → `URuneChoiceSubsys::RequestCombatRewardChoice`(다른 3지선다가 열려 있으면 `OnRuneChoiceResolved`까지 대기). |
+| `UHitReactComp` | `Public/Component/HitReactComp.h` | 피격 반응(ACombatChar 공용, 본문 T014). `Event.Stat.Damaged`(지속 피해 `Effect.Hit.NoReact` 제외) → 몽타주 `HitMontage` → 경직 `State.Staggered`(`StaggerDuration`, `CancelAbilityTags`) → 밀림(`PushDistance`/`PushDuration`, `SkipPushTags` 기본 `Status.Knockback`) → 히트 스톱(`HitStopDuration`·`HitStopTimeDilation`) → 무적 `State.Invincible`(`InvincibleDuration`) + 메시 깜빡임(`BlinkInterval`) → `OnHitReacted`/`ReceiveHitReacted`. `SuperArmorTags`(기본 `State.StaggerResist`)면 몽타주·경직·밀림 생략. 기본값은 모두 0(반응 없음), BP에서 켠다. |
+| `UHitStopSubsys` | `Public/Subsystem/HitStopSubsys.h` | 전역 시간 배율 히트 스톱(본문 T014). `RequestHitStop(시간, 배율)`, 실제 시간 `FTSTicker`로 복구, 겹치면 낮은 배율·늦은 끝. |
+| `RACombat` | `Public/GAS/RACombatUtils.h` | 공격 대상 판정 함수(본문 T014). `IsSameTeam`(둘 다 `Team.*`가 있고 겹침), `IsValidAttackTarget`(유효·자신 아님·죽지 않음·같은 진영 아님). |
+| `UEnemyAttackGA` | `Public/GAS/Ability/EnemyAttackGA.h` | 적 공격 기반(본문 T016). `Ability.EnemyAttack`, 차단 태그 = 적 행동 정지 태그. 쿨다운(`Cooldown`), 활성화 순간 목표 방향 고정(`ClearFocus`), 연출 몽타주, `ApplyHitToTarget`(대상당 1회, 팀 필터 → 피해 GE `DamageMultiplier` → `TargetEffects` → `SelfEffectsOnHit`). 파생: `UEnemyMeleeGA`(준비 → 구 스윕 → 회복), `UEnemyChargeGA`(준비 → `RootMotionSource_ConstantForce` 돌진·접촉 판정·벽/첫 명중 정지 → 회복), `UEnemyProjectileGA`(준비 → `AEnemyProjectileAct` 발사 → 회복). |
+| `AEnemyProjectileAct` | `Public/Enemy/EnemyProjectileAct.h` | 적 투사체(본문 T016). 틱 sweep 직선 이동(`Speed`·`MaxDistance`), ASC 대상은 쏜 GA의 `HandleProjectileHit`(팀·중복 필터)로 판정, 벽에 막히면 제거. |
+| `UEnemyReactGA` | `Public/GAS/Ability/EnemyReactGA.h` | 적 이벤트 반응(본문 T016). BP `AbilityTriggers`로 발동 → `SelfEffect` 자기 적용(`MaxActivations`). 광석 딱정벌레: `Event.Hit.Finisher` → 껍질 제거 GE. |
+| `ALootDropAct` | `Public/Item/LootDropAct.h` | 바닥 부산물(본문 T015). `InitializeDrop(ItemId, Count)`, 겹침 구 `PickupSphere`, 기본 모습 구체. 획득은 M2-5. |
+| `FEnemyDropRow` | `Public/Data/EnemyDropRow.h` | 드롭 한 줄: `ItemId`(`FPrimaryAssetId` "Item:<이름>", 아이템 정의는 M2-5), `Chance`, `MinCount`·`MaxCount`. 원본 CSV `Content/RA/Data/Enemy/`. |
+| `UStatAttrSet` | `Public/GAS/StatAttrSet.h` | `Health`, `MaxHealth`, `Shield`, `AttackPower`, `DamageReduction`, `MoveSpeed`, `FinisherAttackSpeed`(기본 1)와 메타 속성 `Damage`·`Healing`. `Damage`에 들어온 피해를 방어막 → 체력 순서로 깎고, `Healing`은 체력을 최대 체력까지 올린다. 피해량 계산(감소율 적용 등)은 EC에서 하고, 이 클래스는 적용만 한다. 능력치 이벤트(M2-1, 본문 T009): 피해 시 `Event.Stat.Damaged`, 방어막이 0이 되면 `Event.Stat.ShieldBroken`(크기 = 최고치), 초과 회복 시 `Event.Stat.Overheal`(크기 = 넘친 양)을 자기 액터에 보내고, 방어막이 있는 동안 `State.Shielded`를 붙인다. `Event.Stat.Damaged`의 `InstigatorTags`에 피해 GE 스펙의 에셋 태그 전부를 넣는다(M2-4, 피격 반응 필터용). |
 | `RATags` | `Public/GAS/RAGameplayTags.h` | 네이티브 GameplayTag 모음. 새 태그는 이 파일과 `.cpp`에만 추가한다. |
 | `ARAPC` | `Public/Framework/RAPC.h` | WASD 이동(카메라 Yaw 기준), 룬 3지선다 위젯 표시(`RuneChoiceWidgetClass`, `OnRuneChoiceRequested`/`Resolved`, 떠 있는 동안 전투 입력 무시, 본문 T011), Space 회피(`Ability.Dodge` 활성화), 좌클릭 공격. `PlayerTick`에서 마우스 커서 광선과 폰 높이 수평면의 교점을 향해 폰을 돌린다(`bFaceCursor`, `FaceCursorRotationRate` 0이면 즉시, `FaceCursorBlockedTags` 기본 `State.AimLocked`. 회피 중에도 마우스 쪽을 본다). 공격은 클릭한 순간의 커서 방향으로 나간다: 콤보 시작 시 폰을 그 방향으로 돌린 뒤 활성화하고, 다음 타 예약 시 `Event.Input.Attack`의 `EventMagnitude`에 조준 Yaw를 담는다. `APlayerChar`는 `bOrientRotationToMovement`를 끄고 커서는 보이게 한다. 공격은 소유자에게 `Ability.Combo` 태그가 없으면 콤보를 시작하고, 있으면 `Event.Input.Attack`을 보내 다음 타를 예약한다. 입력 에셋은 블루프린트 기본값에서 지정한다. 테스트용 콘솔 명령(Shipping 제외): `RuneSet <이름...>`(장착 룬 교체)·`RuneAddTemp <이름>`·`RuneClear`·`RuneList`. 룬은 에셋 타입 `Rune`에서 에셋 이름 또는 마지막 `_` 뒤 이름(`Fire`)으로 찾는다. |
 | `UWeaponDefinitionDA` | `Public/Data/WeaponDefinitionDA.h` | 무기 하나 = 에셋 하나. 콤보 몽타주, 타별 설정(`FWeaponComboStep`: 섹션 이름, 피해 배율, 판정 오프셋·길이·반지름, 피니시 여부), 피해 GE. `ACombatChar::EquippedWeapon`으로 장착한다. |
-| `UComboAttackGA` | `Public/GAS/Ability/ComboAttackGA.h` | 장착 무기의 몽타주를 첫 타부터 재생. `Event.Input.Attack`으로 다음 타 예약, `Event.Combo.Hit` 시점에 구 스윕 판정 → 대상별 피해 GE 적용(`SetByCaller.DamageMultiplier`) → 자신에게 룬 훅(`Event.Rune.BasicHit` 또는 `ComboFinisherHit`) 전송. 판정은 `HitObjectTypes`(기본 Pawn·WorldDynamic) 중 ASC가 있는 액터가 대상이고, 룬 훅 Payload의 `EventMagnitude`에 그 타의 피해 배율을 넣는다. `Event.Combo.Next` 시점에 예약이 있으면 다음 섹션, 없으면 현재 섹션에서 끝낸다. 진행 중에는 `Ability.Combo` 태그를 가진다. 방향 고정(모든 공격 공통): 활성화 순간 `State.AimLocked`(루스 태그)를 붙여 클릭한 방향으로 고정한다. 다음 타 예약 입력의 `EventMagnitude`(클릭 순간의 조준 Yaw)를 기억했다가 다음 타가 시작될 때 그 방향으로 돌린다. 어빌리티가 끝나면(완료·취소) 뗀다. |
+| `UComboAttackGA` | `Public/GAS/Ability/ComboAttackGA.h` | 장착 무기의 몽타주를 첫 타부터 재생. `Event.Input.Attack`으로 다음 타 예약, `Event.Combo.Hit` 시점에 구 스윕 판정 → 대상별 피해 GE 적용(`SetByCaller.DamageMultiplier`) → 자신에게 룬 훅(`Event.Rune.BasicHit` 또는 `ComboFinisherHit`) 전송. 판정은 `HitObjectTypes`(기본 Pawn·WorldDynamic) 중 ASC가 있는 액터가 대상이고, 룬 훅 Payload의 `EventMagnitude`에 그 타의 피해 배율을 넣는다. `Event.Combo.Next` 시점에 예약이 있으면 다음 섹션, 없으면 현재 섹션에서 끝낸다. 진행 중에는 `Ability.Combo` 태그를 가진다. 방향 고정(모든 공격 공통): 활성화 순간 `State.AimLocked`(루스 태그)를 붙여 클릭한 방향으로 고정한다. 다음 타 예약 입력의 `EventMagnitude`(클릭 순간의 조준 Yaw)를 기억했다가 다음 타가 시작될 때 그 방향으로 돌린다. 어빌리티가 끝나면(완료·취소) 뗀다. 팀 필터(M2-4, 본문 T014): `bIgnoreSameTeam`이면 `RACombat::IsValidAttackTarget`으로 같은 진영·죽은 대상을 뺀다. 피니시 타는 피해 스펙에 동적 태그 `Effect.Hit.Finisher`를 붙이고 맞은 액터에 `Event.Hit.Finisher`를 보낸다. |
 | `UDodgeGA` | `Public/GAS/Ability/DodgeGA.h` | 마지막 입력 방향(없으면 정면)으로 루트 모션 이동. 캐릭터 방향은 바꾸지 않는다. 이동 중 `State.Dodging`, 진행 중인 콤보 취소. 쿨다운 GE에 `SetByCaller.Duration`으로 시간을 넘긴다. 거리·시간·쿨다운은 블루프린트 기본값. |
-| `UStatDamageEC` | `Public/GAS/Effect/StatDamageEC.h` | 최종 피해 = (공격자 `AttackPower` × `SetByCaller.DamageMultiplier` + `SetByCaller.Damage`) × (1 − 대상 `DamageReduction`). 고정 피해만 있으면 배율 0(M2-1, 본문 T009). 대상이 `State.Dodging`이면 0. 결과를 대상의 `Damage` 메타 속성에 더한다. |
+| `UStatDamageEC` | `Public/GAS/Effect/StatDamageEC.h` | 최종 피해 = (공격자 `AttackPower` × `SetByCaller.DamageMultiplier` + `SetByCaller.Damage`) × (1 − 대상 `DamageReduction`). 고정 피해만 있으면 배율 0(M2-1, 본문 T009). 대상이 `State.Dodging`이면 0. 결과를 대상의 `Damage` 메타 속성에 더한다. 대상이 `State.Invincible`(피격 후 무적, M2-4)이어도 0. |
 | `UComboEventAN` | `Public/Animation/ComboEventAN.h` | 몽타주의 지정 시점에 소유자에게 `EventTag`(Event.Combo.Hit / Event.Combo.Next) GameplayEvent를 보낸다. |
-| `UDungeonDefinitionDA` | `Public/Data/DungeonDefinitionDA.h` | 던전 하나 = 에셋 하나(README 8.1). 층 구성 `Floors`(`FDungeonFloorDef`), 계단 클래스 `StairsClass`(비우면 `ADungeonStairsAct`), 귀환 지점 클래스 `ReturnClass`(비우면 `ADungeonReturnAct`), 출정 레벨 `DungeonLevel`. `GridPresetTable`(`FDungeonGridPresetRow`: 비중·격자 크기·입구·칸 수·굽음·고리·금 간 벽 수와 최소 우회 거리·필수 칸 거리·방 확률·선택 표식 수·적/발견물 확률), `MapSeed`(0이면 출정마다 무작위), `CellSize`, `Modules`(칸 역할별 모듈 클래스·비중·`bIsRoom`), `CrackedWallClass`, `MarkTable`(`FDungeonMarkRow`), `EnemyTable`·`DiscoveryTable`(`FDungeonSpawnRow`), `SpawnAreaRatio`·`SpawnHeight`, 지도 판매가 계수 `GoldPerVisitedCell`·`GoldPerSurveyedMark`·`GoldPerOpenedWall`, 재출정 때 부순 벽 유지 `bKeepOpenedWallsInMap`, `bRoomEnterOnRevisit`, 3지선다 후보 풀 `RuneChoicePool`과 출정당 전체 리롤 횟수 `RuneChoiceRerolls`(기본 2). `GetDisplayNameSafe`로 소프트 참조의 표시 이름(비면 에셋 이름)을 반환하며, 던전 이름을 코드에서 참조하지 않는다. |
+| `UDungeonDefinitionDA` | `Public/Data/DungeonDefinitionDA.h` | 던전 하나 = 에셋 하나(README 8.1). 층 구성 `Floors`(`FDungeonFloorDef`), 계단 클래스 `StairsClass`(비우면 `ADungeonStairsAct`), 귀환 지점 클래스 `ReturnClass`(비우면 `ADungeonReturnAct`), 출정 레벨 `DungeonLevel`. `GridPresetTable`(`FDungeonGridPresetRow`: 비중·격자 크기·입구·칸 수·굽음·고리·금 간 벽 수와 최소 우회 거리·필수 칸 거리·방 확률·선택 표식 수·적/발견물 확률), `MapSeed`(0이면 출정마다 무작위), `CellSize`, `Modules`(칸 역할별 모듈 클래스·비중·`bIsRoom`), `CrackedWallClass`, `MarkTable`(`FDungeonMarkRow`), `EnemyTable`·`DiscoveryTable`(`FDungeonSpawnRow`), `SpawnAreaRatio`·`SpawnHeight`, 지도 판매가 계수 `GoldPerVisitedCell`·`GoldPerSurveyedMark`·`GoldPerOpenedWall`, 재출정 때 부순 벽 유지 `bKeepOpenedWallsInMap`, `bRoomEnterOnRevisit`, 3지선다 후보 풀 `RuneChoicePool`과 출정당 전체 리롤 횟수 `RuneChoiceRerolls`(기본 2). `GetDisplayNameSafe`로 소프트 참조의 표시 이름(비면 에셋 이름)을 반환하며, 던전 이름을 코드에서 참조하지 않는다. 전투 보상 `CombatRewardChance`(기본 0.5)·`bCombatRewardRoomsOnly`(M2-4, `UEnemyEncounterSubsys`가 읽는다). |
 | `FDungeonLayout` | `Public/Data/DungeonLayout.h` | 생성된 지형. `GridSize` 크기의 `Cells`(인덱스 = Y × 너비 + X), 입구·필수 칸 좌표, 표식 배치. 칸(`FDungeonCell`)은 역할(`Entrance`·`Corridor`·`Chamber`·`Required`, 안 쓰면 `None`), 네 변의 경계(`Wall`·`Passage`·`CrackedWall`, 북 = +X, 동 = +Y), 모듈 인덱스, `bIsRoom`, 입구 거리, 표식 행 이름을 가진다. `ToAsciiString`·`ToSignatureString`으로 지형을 비교한다. |
 | `FDungeonMapRecord` | `Public/Data/DungeonLayout.h` | 이번 출정의 지도 기록. `MapSeed`, 층별 `Floors`(`FDungeonFloorRecord`: 들른 서로 다른 칸 `VisitedCells`, 조사한 표식 칸 `SurveyedMarks`, 부순 금 간 벽 `OpenedWalls`). 같은 칸·표식은 한 번만 들어간다. 판매가 = `GetTotalVisitedCells() × GoldPerVisitedCell + GetTotalSurveyedMarks() × GoldPerSurveyedMark + GetTotalOpenedWalls() × GoldPerOpenedWall (+ 의뢰 완료금)`. `GetTotalOpenedWalls`는 같은 벽을 양쪽 칸 기준으로 적은 기록을 하나로 센다. |
 | `URuneDefinitionDA` | `Public/Data/RuneDefinitionDA.h` | 룬 하나 = 에셋 하나. `DisplayName`·`Icon`·`RuneTag`(Rune.*)·`MaxStack`·`StackLevels`(중첩별 설명·부여 태그·지속 GE `GrantedEffects`·후속 어빌리티 `GrantedAbilities`)·`HookEffects`(`FRuneHookEffect`: 훅 태그, 최소/최대 중첩, GE(선택), 대상 Self/HookTarget, 대상·주인 태그 조건, SetByCaller 수치(ScalableFloat, 레벨 = 중첩), `bScaleByEventMagnitude`, 동적 에셋 태그, 효과 액터 `SpawnEffectActor`·`SpawnAt`). 룬 ID = 에셋 이름. |
@@ -379,16 +446,17 @@ UAttributeSet
 
 | 분류 | 태그 |
 | :--- | :--- |
-| 상태 | `State.Dead`, `State.Dodging`, `State.AimLocked`, `State.Shielded`, `State.StaggerResist` |
+| 상태 | `State.Dead`, `State.Dodging`, `State.AimLocked`, `State.Shielded`, `State.StaggerResist`, `State.Staggered`, `State.Invincible` |
 | 상태이상 | `Status.Burn`, `Status.Stun`, `Status.Slow`, `Status.Knockback`, `Status.BloodCharge` |
 | 진영 | `Team.Player`, `Team.Enemy` (`ACombatChar::DefaultOwnedTags`) |
 | 능력치 이벤트 | `Event.Stat.Damaged`, `Event.Stat.ShieldBroken`, `Event.Stat.Overheal` (룬 최초 발동 훅이 아니다) |
-| 어빌리티 | `Ability.Combo`, `Ability.Dodge` |
+| 어빌리티 | `Ability.Combo`, `Ability.Dodge`, `Ability.EnemyAttack` |
 | 쿨다운 | `Cooldown.Dodge` |
 | 입력·콤보 이벤트 | `Event.Input.Attack`, `Event.Combo.Hit`, `Event.Combo.Next` |
+| 피격 쪽 이벤트 | `Event.Hit.Finisher` (피니시 타에 맞은 액터에 보낸다. 룬 최초 발동 훅이 아니다) |
 | 룬 최초 발동 훅 | `Event.Rune.BasicHit`, `Event.Rune.ComboFinisherHit`, `Event.Rune.RoomEnter`, `Event.Rune.EnemyKill` |
 | 룬 식별 | `Rune`, `Rune.Break`, `Rune.Guard`, `Rune.Fire`, `Rune.Gust`, `Rune.Lightning`, `Rune.Vampire` (로직에서 특정 룬을 고르는 데 쓰지 않는다) |
-| 효과 표지 | `Effect.CrackedWall.Break` |
+| 효과 표지 | `Effect.CrackedWall.Break`, `Effect.Hit.NoReact`(피격 반응 없음, 지속 피해 GE 에셋), `Effect.Hit.Finisher`(피니시 피해 스펙의 동적 태그) |
 | SetByCaller | `SetByCaller.Damage`, `SetByCaller.Magnitude`, `SetByCaller.DamageMultiplier`, `SetByCaller.Duration` |
 
 ### 능력치 초기화 테이블
@@ -397,7 +465,9 @@ UAttributeSet
 
 ### 알려진 제한
 
-- 콤보 판정은 자기 자신만 제외한다. 팀 구분이 없어서 적끼리도 맞을 수 있다. 적을 만드는 M2-4에서 팀 필터를 추가한다.
-- 룬: `Event.Rune.EnemyKill`을 보내는 쪽이 아직 없다(적 M2-4). 룬 6종의 1~3중첩과 3지선다는 M2-1에서 본문(T009~T011)·에셋(T012~T013)까지 붙었다. 불꽃 3중첩·흡혈 처치 회복은 처치 훅(M2-4)이 생겨야 동작한다. 기절·넉백·경직 저항이 적 행동을 멈추는 처리는 M2-4. 귀환 시 임시 룬 비우기는 M1-4에 연결했고, 해금률 누적 등 나머지 정산은 M2-6.
-- 던전: 적이 아직 없다. 귀환·보관·재출정은 M1-4에서 붙였고 저장은 M2-6에서 붙인다. 내비게이션 메시는 아직 없다(M2-4 적 AI에서 동적 내비메시를 정한다).
+- 적(M2-4): 구조만 있고 본문은 T014~T016(Codex), 에셋은 T017~T018(Gemini)이다. 그 전까지 팀 필터·처치 훅·피격 반응·적 AI·전투 보상·드롭은 동작하지 않는다(빈 함수).
+- 적: 층을 옮겼다 돌아오면 같은 `RunSeed` 배치로 적이 다시 스폰된다(처치 기억 없음). 전투 보상은 칸당 한 번만이라 반복 이득은 없다. 필요하면 층 기록에 처치한 배치 인덱스를 남긴다.
+- 플레이어 사망: 체력 0이면 `State.Dead`만 붙고 구출·정산은 M2-6이다.
+- 룬: 룬 6종의 1~3중첩과 3지선다는 M2-1에서 본문(T009~T011)·에셋(T012~T013)까지 붙었다. 불꽃 3중첩·흡혈 처치 회복은 처치 훅(T015)이 붙으면 동작한다. 귀환 시 임시 룬 비우기는 M1-4에 연결했고, 해금률 누적 등 나머지 정산은 M2-6.
+- 던전: 귀환·보관·재출정은 M1-4에서 붙였고 저장은 M2-6에서 붙인다. 내비메시 범위 볼륨은 T017에서 던전·테스트 레벨에 놓는다.
 - 무기 메시 부착(`UWeaponDefinitionDA::Mesh`, `AttachSocketName`)은 데이터만 있고 부착 코드는 아직 없다. 망치 메시가 생기면 추가한다.

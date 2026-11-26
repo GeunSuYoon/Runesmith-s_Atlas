@@ -14,6 +14,8 @@ namespace RATags
 	RA_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_AimLocked);
 	RA_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Shielded);
 	RA_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_StaggerResist);
+	RA_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Staggered);
+	RA_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Invincible);
 
 	// 상태이상
 	RA_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Status_Burn);
@@ -29,6 +31,7 @@ namespace RATags
 	// 어빌리티
 	RA_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ability_Combo);
 	RA_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ability_Dodge);
+	RA_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ability_EnemyAttack);
 
 	// 쿨다운
 	RA_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Cooldown_Dodge);
@@ -37,6 +40,9 @@ namespace RATags
 	RA_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_Input_Attack);
 	RA_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_Combo_Hit);
 	RA_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_Combo_Next);
+
+	// 피격 쪽 이벤트 (맞은 액터에 보낸다). 룬 최초 발동 훅이 아니다.
+	RA_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_Hit_Finisher);
 
 	// 룬 최초 발동 훅 (README 8.1)
 	RA_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_Rune_BasicHit);
@@ -60,6 +66,8 @@ namespace RATags
 
 	// 효과 표지 (GE 스펙의 동적 에셋 태그). 받는 쪽이 자신의 이벤트로 후속 처리한다.
 	RA_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Effect_CrackedWall_Break);
+	RA_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Effect_Hit_NoReact);
+	RA_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Effect_Hit_Finisher);
 
 	// SetByCaller 수치 전달
 	RA_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(SetByCaller_Damage);

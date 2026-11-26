@@ -1,0 +1,71 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "GAS/Ability/EnemyAttackGA.h"
+#include "EnemyChargeGA.generated.h"
+
+/**
+ * 적 직선 돌진 (M2-4, 본문 T016). 광산 벌레(웅크린 뒤 돌진), 광산 박쥐(돌진 + 타격 시 회복), 광산 거미(짧은 몸통 박치기).
+ * 보스 직선 돌진(M3-1)도 이 클래스 BP로 만든다.
+ *
+ * 동작 계약 (StartAttack)
+ * 1. 준비: WindupTime 동안 제자리(이동 입력 없음). 준비 중에 방향을 다시 잡지 않는다(활성화 순간 방향 고정).
+ *    bShowWindupTelegraph면 OnChargeWindup(BP: 웅크림·경고 표시).
+ * 2. 돌진: ChargeDistance / ChargeDuration 속도로 AttackDirection을 따라 이동한다.
+ *    캐릭터 이동 컴포넌트의 RootMotionSource_ConstantForce(Duration = ChargeDuration, 수평, 중력 유지)로 움직이고,
+ *    매 틱(AbilityTask 또는 0.02초 타이머) 캡슐 반지름 + ContactRadiusBonus 구 오버랩으로 닿은 대상에 ApplyHitToTarget
+ *    (대상마다 한 번). bStopOnFirstHit면 첫 대상을 맞히면 돌진을 끝낸다.
+ *    정면 WallCheckDistance 앞이 WorldStatic으로 막히면 멈춘다.
+ * 3. 돌진이 끝나면(시간·명중·벽) 루트 모션을 지우고 RecoveryTime 뒤 FinishAttack.
+ * 취소되면(경직·기절) 루트 모션을 바로 지운다.
+ */
+UCLASS(Abstract, Blueprintable)
+class RA_API UEnemyChargeGA : public UEnemyAttackGA
+{
+	GENERATED_BODY()
+
+protected:
+	virtual void StartAttack() override;
+	virtual void EndAbility(const FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo,
+		const FGameplayAbilityActivationInfo ActivationInfo, bool bReplicateEndAbility, bool bWasCancelled) override;
+
+	void BeginCharge();
+	void TickCharge();
+	void EndCharge();
+
+	UFUNCTION(BlueprintImplementableEvent, Category = "Enemy Attack")
+	void OnChargeWindup();
+
+	UFUNCTION(BlueprintImplementableEvent, Category = "Enemy Attack")
+	void OnChargeStarted();
+
+	/** 돌진 거리(cm) */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Enemy Attack|Charge", meta = (ClampMin = "0"))
+	float ChargeDistance = 600.f;
+
+	/** 돌진 시간(초) */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Enemy Attack|Charge", meta = (ClampMin = "0.01"))
+	float ChargeDuration = 0.4f;
+
+	/** 접촉 판정 반지름 = 캡슐 반지름 + 이 값(cm) */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Enemy Attack|Charge", meta = (ClampMin = "0"))
+	float ContactRadiusBonus = 20.f;
+
+	/** 첫 대상을 맞히면 돌진을 멈춘다 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Enemy Attack|Charge")
+	bool bStopOnFirstHit = true;
+
+	/** 정면 벽 확인 거리(cm) */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Enemy Attack|Charge", meta = (ClampMin = "0"))
+	float WallCheckDistance = 60.f;
+
+	/** 준비 동안 OnChargeWindup을 부른다 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Enemy Attack|Charge")
+	bool bShowWindupTelegraph = true;
+
+private:
+	FTimerHandle ChargeTickTimer;
+	double ChargeEndTime = 0.0;
+	uint16 RootMotionSourceId = 0;
+	bool bCharging = false;
+};

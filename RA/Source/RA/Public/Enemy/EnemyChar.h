@@ -2,18 +2,37 @@
 
 #include "CoreMinimal.h"
 #include "Character/CombatChar.h"
+#include "GameplayTagContainer.h"
 #include "EnemyChar.generated.h"
 
+class UBehaviorTree;
+class UDataTable;
+class ALootDropAct;
+
 /**
- * 적 공용 기반 (M2-4). 적 한 종 = 이 클래스를 상속한 블루프린트(BP_Enemy<이름>Char) 하나.
- * 능력치·어빌리티·무기는 ACombatChar의 데이터(InitStatsTable, StartupAbilities, EquippedWeapon)로 정한다.
- * 종류별 차이는 데이터와 블루프린트 기본값에 두고, 코드에서 특정 적 이름을 참조하지 않는다.
+ * 적 공용 기반 (M2-4, 본문 T015). 적 한 종 = 이 클래스를 상속한 블루프린트(BP_Enemy<이름>Char) 하나.
+ * 능력치(InitStatsTable)·공격 어빌리티(StartupAbilities = UEnemyAttackGA 계열 BP)·피격 반응(HitReactComp)·
+ * AI(BehaviorTree + AI 수치)·드롭(DropTable)을 모두 BP 기본값과 데이터로 정한다. 코드에서 특정 적 이름을 참조하지 않는다.
+ * AIControllerClass 기본값 = AEnemyAIC, AutoPossessAI = PlacedInWorldOrSpawned. DefaultOwnedTags에 Team.Enemy를 넣는다(BP).
  *
- * 동작 계약 (M2-4에서 구현):
- * - HandleDeath: 이동·충돌을 끄고 OnEnemyDied(BP 연출)를 부른 뒤 DeathLifeSpan 후 제거한다.
- *   처치 룬 훅 Event.Rune.EnemyKill은 마지막으로 피해를 준 쪽(룬 주인)에게
- *   Instigator = 룬 주인, Target = 이 적으로 보낸다. (Architecture.md "훅 Payload")
- * - 부산물 드롭과 AI(AIController·StateTree)는 M2-4에서 데이터로 연결한다.
+ * 동작 계약
+ * - BeginPlay: UEnemyEncounterSubsys::RegisterEnemy(this). 주인 ASC에 ActionBlockedTags 각 태그의
+ *   RegisterGameplayTagEvent(NewOrRemoved)를 걸어, 하나라도 붙으면 OnActionBlocked: Ability.EnemyAttack 어빌리티 취소 +
+ *   AI 이동 정지(AAIController::StopMovement). 행동 재개는 BT(UEnemyTargetBTS의 CanAct 키)가 한다.
+ * - CanAct(): 살아 있고 ActionBlockedTags 중 하나도 없으면 true. BT 서비스·공격 GA가 쓴다.
+ * - CombatTarget: UEnemyTargetBTS가 정하는 현재 목표(플레이어 폰). 공격 GA가 방향을 잡는 데 쓴다.
+ * - HandleDeath (ACombatChar가 체력 0일 때 한 번 부른다):
+ *   1) Super::HandleDeath → 모든 어빌리티 취소, AI 정지(BrainComponent StopLogic, StopMovement), 이동 끄기(DisableMovement),
+ *      캡슐 충돌을 Pawn·Visibility에 무시로 바꾼다(플레이어 길을 막지 않게).
+ *   2) OnEnemyDied(BP 연출).
+ *   3) 처치 훅: Killer = GetLastDamageInstigator(). Killer에 ASC가 있고 같은 진영이 아니면
+ *      Event.Rune.EnemyKill을 Killer에게 보낸다(Instigator = Killer, Target = 이 적, EventMagnitude = 0). 룬 훅 Payload 규칙 그대로.
+ *   4) 드롭: SpawnDrops() — DropTable(FEnemyDropRow) 각 행을 Chance로 판정, Count = [MinCount, MaxCount],
+ *      DropActorClass(비면 ALootDropAct)를 발밑에서 DropScatterRadius 안에 스폰해 InitializeDrop(ItemId, Count).
+ *      난수는 FMath(부산물 개수는 지도·시드와 무관).
+ *   5) UEnemyEncounterSubsys::NotifyEnemyDied(this, Killer).
+ *   6) DeathLifeSpan > 0이면 SetLifeSpan(DeathLifeSpan).
+ * - EndPlay: 죽지 않고 사라지면(층 이동으로 지워짐) UEnemyEncounterSubsys::UnregisterEnemy(this) — 정리로 치지 않는다.
  */
 UCLASS(abstract)
 class RA_API AEnemyChar : public ACombatChar
@@ -23,7 +42,25 @@ class RA_API AEnemyChar : public ACombatChar
 public:
 	AEnemyChar();
 
+	/** 행동할 수 있는지 (살아 있고 ActionBlockedTags 없음) */
+	UFUNCTION(BlueprintPure, Category = "Enemy")
+	bool CanAct() const;
+
+	UFUNCTION(BlueprintPure, Category = "Enemy|AI")
+	AActor* GetCombatTarget() const { return CombatTarget.Get(); }
+
+	UFUNCTION(BlueprintCallable, Category = "Enemy|AI")
+	void SetCombatTarget(AActor* NewTarget) { CombatTarget = NewTarget; }
+
+	UBehaviorTree* GetBehaviorTree() const { return BehaviorTree; }
+	float GetDetectRadius() const { return DetectRadius; }
+	float GetLoseTargetRadius() const { return LoseTargetRadius; }
+	float GetAttackRange() const { return AttackRange; }
+	bool RequiresLineOfSight() const { return bRequireLineOfSight; }
+
 protected:
+	virtual void BeginPlay() override;
+	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 	virtual void HandleDeath() override;
 
 	/** 사망 연출용 블루프린트 이벤트. HandleDeath에서 한 번 호출된다. */
@@ -33,4 +70,48 @@ protected:
 	/** 사망 후 액터를 지우기까지의 시간(초). 0 이하면 지우지 않는다. */
 	UPROPERTY(EditDefaultsOnly, Category = "Enemy", meta = (ClampMin = "0"))
 	float DeathLifeSpan = 3.0f;
+
+	/** 이 태그 중 하나라도 있으면 AI 행동·공격을 멈춘다 (기본 State.Staggered, Status.Stun, Status.Knockback, State.Dead) */
+	UPROPERTY(EditDefaultsOnly, Category = "Enemy|AI")
+	FGameplayTagContainer ActionBlockedTags;
+
+	/** AEnemyAIC가 빙의할 때 실행할 비헤이비어 트리 */
+	UPROPERTY(EditDefaultsOnly, Category = "Enemy|AI")
+	TObjectPtr<UBehaviorTree> BehaviorTree;
+
+	/** 플레이어를 감지하는 거리(cm) */
+	UPROPERTY(EditDefaultsOnly, Category = "Enemy|AI", meta = (ClampMin = "0"))
+	float DetectRadius = 1200.f;
+
+	/** 감지한 목표를 놓치는 거리(cm). DetectRadius보다 크게 둔다 */
+	UPROPERTY(EditDefaultsOnly, Category = "Enemy|AI", meta = (ClampMin = "0"))
+	float LoseTargetRadius = 1800.f;
+
+	/** 공격을 시작하는 거리(cm, 캡슐 중심 간 수평 거리) */
+	UPROPERTY(EditDefaultsOnly, Category = "Enemy|AI", meta = (ClampMin = "0"))
+	float AttackRange = 200.f;
+
+	/** 감지에 시야(Visibility 채널 라인 트레이스)가 필요한지 */
+	UPROPERTY(EditDefaultsOnly, Category = "Enemy|AI")
+	bool bRequireLineOfSight = true;
+
+	/** 부산물 드롭 테이블 (행 구조 FEnemyDropRow). 비우면 드롭 없음 */
+	UPROPERTY(EditDefaultsOnly, Category = "Enemy|Drop", meta = (RequiredAssetDataTags = "RowStructure=/Script/RA.EnemyDropRow"))
+	TObjectPtr<UDataTable> DropTable;
+
+	/** 드롭 액터 클래스. 비우면 ALootDropAct */
+	UPROPERTY(EditDefaultsOnly, Category = "Enemy|Drop")
+	TSubclassOf<ALootDropAct> DropActorClass;
+
+	/** 드롭이 흩어지는 반경(cm) */
+	UPROPERTY(EditDefaultsOnly, Category = "Enemy|Drop", meta = (ClampMin = "0"))
+	float DropScatterRadius = 80.f;
+
+private:
+	void OnActionBlockedTagChanged(const FGameplayTag Tag, int32 NewCount);
+	void OnActionBlocked();
+	void SpawnDrops();
+
+	TWeakObjectPtr<AActor> CombatTarget;
+	bool bRegisteredToEncounter = false;
 };

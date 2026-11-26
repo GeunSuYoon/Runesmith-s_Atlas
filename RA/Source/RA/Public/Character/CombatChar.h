@@ -12,6 +12,7 @@ class UGameplayAbility;
 class UGameplayEffect;
 class UDataTable;
 class UWeaponDefinitionDA;
+class UHitReactComp;
 struct FOnAttributeChangeData;
 
 /**
@@ -39,6 +40,18 @@ public:
 
 	UFUNCTION(BlueprintCallable, Category = "Combat")
 	void SetEquippedWeapon(UWeaponDefinitionDA* NewWeapon) { EquippedWeapon = NewWeapon; }
+
+	/** 피격 반응(경직·밀림·몽타주·히트 스톱·무적·깜빡임). 수치는 BP 기본값의 이 컴포넌트 설정 (M2-4) */
+	UHitReactComp* GetHitReactComp() const { return HitReactComp; }
+
+	/**
+	 * 마지막으로 체력을 깎은 피해의 공격자 (M2-4, 본문 T014).
+	 * OnHealthChanged에서 새 값이 이전 값보다 작고 Data.GEModData가 있으면
+	 * Data.GEModData->EffectSpec.GetContext().GetOriginalInstigator()로 갱신한다. HandleDeath보다 먼저 갱신된다.
+	 * 룬 효과 액터·지속 피해도 주인 ASC로 GE를 걸어서 Instigator = 룬 주인이다.
+	 */
+	UFUNCTION(BlueprintPure, Category = "Combat")
+	AActor* GetLastDamageInstigator() const { return LastDamageInstigator.Get(); }
 
 protected:
 	virtual void BeginPlay() override;
@@ -80,4 +93,9 @@ private:
 
 	UPROPERTY()
 	TObjectPtr<UStatAttrSet> StatAttrSet;
+
+	UPROPERTY(VisibleAnywhere, Category = "Combat")
+	TObjectPtr<UHitReactComp> HitReactComp;
+
+	TWeakObjectPtr<AActor> LastDamageInstigator;
 };
