@@ -1,11 +1,17 @@
 #include "AI/EnemyTargetBTS.h"
 
+#include "AbilitySystemBlueprintLibrary.h"
+#include "AbilitySystemComponent.h"
 #include "AIController.h"
+#include "BehaviorTree/BehaviorTreeComponent.h"
 #include "BehaviorTree/BlackboardComponent.h"
 #include "BehaviorTree/Blackboard/BlackboardKeyType_Bool.h"
 #include "BehaviorTree/Blackboard/BlackboardKeyType_Float.h"
 #include "BehaviorTree/Blackboard/BlackboardKeyType_Object.h"
 #include "Enemy/EnemyChar.h"
+#include "Engine/World.h"
+#include "GAS/RAGameplayTags.h"
+#include "Kismet/GameplayStatics.h"
 
 UEnemyTargetBTS::UEnemyTargetBTS()
 {
@@ -29,5 +35,66 @@ void UEnemyTargetBTS::TickNode(UBehaviorTreeComponent& OwnerComp, uint8* NodeMem
 {
 	Super::TickNode(OwnerComp, NodeMemory, DeltaSeconds);
 
-	// T015: 헤더 동작 계약 1~4
+	AAIController* AI = OwnerComp.GetAIOwner();
+	AEnemyChar* Enemy = AI ? Cast<AEnemyChar>(AI->GetPawn()) : nullptr;
+	UBlackboardComponent* Blackboard = OwnerComp.GetBlackboardComponent();
+	if (!Enemy || !Blackboard)
+	{
+		return;
+	}
+
+	APawn* Player = UGameplayStatics::GetPlayerPawn(Enemy, 0);
+	AActor* Target = nullptr;
+	float TargetDistance = TNumericLimits<float>::Max();
+	if (IsValid(Player))
+	{
+		const UAbilitySystemComponent* PlayerASC = UAbilitySystemBlueprintLibrary::GetAbilitySystemComponent(Player);
+		if (!PlayerASC || !PlayerASC->HasMatchingGameplayTag(RATags::State_Dead))
+		{
+			const float Distance = FVector::Dist2D(Enemy->GetActorLocation(), Player->GetActorLocation());
+			const bool bTracking = Enemy->GetCombatTarget() == Player;
+			const float Radius = bTracking ? Enemy->GetLoseTargetRadius() : Enemy->GetDetectRadius();
+			if (Distance <= Radius)
+			{
+				bool bVisible = true;
+				if (!bTracking && Enemy->RequiresLineOfSight())
+				{
+					FVector Eyes;
+					FRotator ViewRotation;
+					Enemy->GetActorEyesViewPoint(Eyes, ViewRotation);
+					FCollisionQueryParams QueryParams(SCENE_QUERY_STAT(EnemyTargetLOS), false, Enemy);
+					QueryParams.AddIgnoredActor(Player);
+					bVisible = !Enemy->GetWorld()->LineTraceTestByChannel(Eyes, Player->GetActorLocation(), ECC_Visibility, QueryParams);
+				}
+				if (bVisible)
+				{
+					Target = Player;
+					TargetDistance = Distance;
+				}
+			}
+		}
+	}
+
+	const UAbilitySystemComponent* EnemyASC = Enemy->GetAbilitySystemComponent();
+	const bool bCanAct = Enemy->CanAct();
+	const bool bIsAttacking = EnemyASC && EnemyASC->HasMatchingGameplayTag(RATags::Ability_EnemyAttack);
+	Enemy->SetCombatTarget(Target);
+
+	Blackboard->PauseObserverNotifications();
+	Blackboard->SetValueAsObject(TargetActorKey.SelectedKeyName, Target);
+	Blackboard->SetValueAsFloat(TargetDistanceKey.SelectedKeyName, TargetDistance);
+	Blackboard->SetValueAsBool(InAttackRangeKey.SelectedKeyName, Target && TargetDistance <= Enemy->GetAttackRange());
+	Blackboard->SetValueAsBool(CanActKey.SelectedKeyName, bCanAct);
+	Blackboard->SetValueAsBool(IsAttackingKey.SelectedKeyName, bIsAttacking);
+
+	if (bCanAct && !bIsAttacking && Target)
+	{
+		AI->SetFocus(Target, EAIFocusPriority::Gameplay);
+	}
+	else
+	{
+		AI->ClearFocus(EAIFocusPriority::Gameplay);
+	}
+
+	Blackboard->ResumeObserverNotifications(true);
 }
