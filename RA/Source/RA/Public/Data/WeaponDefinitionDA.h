@@ -37,6 +37,28 @@ struct FWeaponComboStep
 	/** 3타 피니시 여부. true면 룬 훅 OnComboFinisherHit, false면 OnBasicHit을 보낸다. */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Combo")
 	bool bIsFinisher = false;
+
+	// ---- 타격감 (이 타가 진영이 있는 적에게 하나라도 맞았을 때 휘두름당 한 번) ----
+
+	/** 히트 스톱 길이(실제 시간, 초). 0이면 없음. UHitStopSubsys::RequestHitStop */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Combo|Impact", meta = (ClampMin = "0"))
+	float ImpactHitStopDuration = 0.f;
+
+	/** 히트 스톱 동안 전역 시간 배율 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Combo|Impact", meta = (ClampMin = "0.01", ClampMax = "1"))
+	float ImpactHitStopTimeDilation = 0.1f;
+
+	/** 카메라 줌: 카메라 붐 길이를 이 비율만큼 당긴다(0.1 = 10% 가까이). 0이면 없음. APlayerChar::PlayImpactZoom */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Combo|Impact", meta = (ClampMin = "0", ClampMax = "0.9"))
+	float ImpactCameraZoomRatio = 0.f;
+
+	/** 줌이 당겨지는 시간(실제 시간, 초) */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Combo|Impact", meta = (ClampMin = "0"))
+	float ImpactCameraZoomInTime = 0.05f;
+
+	/** 당긴 줌이 원래대로 돌아오는 시간(실제 시간, 초) */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Combo|Impact", meta = (ClampMin = "0"))
+	float ImpactCameraZoomOutTime = 0.25f;
 };
 
 /**

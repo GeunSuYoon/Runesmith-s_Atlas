@@ -2,18 +2,40 @@
 
 #include "Components/SphereComponent.h"
 #include "Components/StaticMeshComponent.h"
+#include "Engine/StaticMesh.h"
+#include "Materials/MaterialInterface.h"
+#include "UObject/ConstructorHelpers.h"
 
 ALootDropAct::ALootDropAct()
 {
 	PrimaryActorTick.bCanEverTick = false;
 
 	PickupSphere = CreateDefaultSubobject<USphereComponent>(TEXT("PickupSphere"));
-	RootComponent = PickupSphere;
+	SetRootComponent(PickupSphere);
+	PickupSphere->InitSphereRadius(PickupRadius);
+	PickupSphere->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+	PickupSphere->SetCollisionResponseToAllChannels(ECR_Ignore);
+	PickupSphere->SetCollisionResponseToChannel(ECC_Pawn, ECR_Overlap);
+	PickupSphere->SetGenerateOverlapEvents(true);
+	PickupSphere->SetCanEverAffectNavigation(false);
 
 	Mesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Mesh"));
 	Mesh->SetupAttachment(PickupSphere);
+	Mesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	Mesh->SetGenerateOverlapEvents(false);
+	Mesh->SetRelativeScale3D(FVector(0.2));
+	Mesh->SetRelativeLocation(FVector(0.0, 0.0, 10.0));
 
-	// T015: 충돌 설정, 엔진 구체 메시·색 (헤더 계약)
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> Sphere(TEXT("/Engine/BasicShapes/Sphere.Sphere"));
+	static ConstructorHelpers::FObjectFinder<UMaterialInterface> Material(TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial"));
+	if (Sphere.Succeeded())
+	{
+		Mesh->SetStaticMesh(Sphere.Object);
+	}
+	if (Material.Succeeded())
+	{
+		Mesh->SetMaterial(0, Material.Object);
+	}
 }
 
 void ALootDropAct::InitializeDrop(FPrimaryAssetId InItemId, int32 InCount)
@@ -27,5 +49,6 @@ void ALootDropAct::BeginPlay()
 {
 	Super::BeginPlay();
 
-	// T015: PopHeight 연출 (선택)
+	PickupSphere->SetSphereRadius(PickupRadius);
+	Mesh->SetVectorParameterValueOnMaterials(TEXT("Color"), FVector(DropColor.R, DropColor.G, DropColor.B));
 }

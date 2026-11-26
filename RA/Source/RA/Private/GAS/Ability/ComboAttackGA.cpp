@@ -10,8 +10,11 @@
 #include "Data/WeaponDefinitionDA.h"
 #include "DrawDebugHelpers.h"
 #include "Engine/World.h"
+#include "GAS/RACombatUtils.h"
 #include "GAS/RAGameplayTags.h"
 #include "GAS/StatAttrSet.h"
+#include "Player/PlayerChar.h"
+#include "Subsystem/HitStopSubsys.h"
 
 UComboAttackGA::UComboAttackGA()
 {
@@ -237,6 +240,7 @@ void UComboAttackGA::PerformHit(const FWeaponComboStep& Step)
 
 	const FGameplayTag RuneHookTag = Step.bIsFinisher ? RATags::Event_Rune_ComboFinisherHit : RATags::Event_Rune_BasicHit;
 	TSet<AActor*> AlreadyHit;
+	bool bHitCombatant = false;
 
 	for (const FHitResult& Hit : Hits)
 	{
@@ -246,24 +250,33 @@ void UComboAttackGA::PerformHit(const FWeaponComboStep& Step)
 			continue;
 		}
 
-		const ACombatChar* TargetChar = Cast<ACombatChar>(Target);
-		if (TargetChar && TargetChar->IsDead())
-		{
-			continue;
-		}
-
 		UAbilitySystemComponent* TargetASC = UAbilitySystemBlueprintLibrary::GetAbilitySystemComponent(Target);
-		if (!TargetASC)
+		if (!RACombat::IsValidAttackTarget(SourceASC, TargetASC, bIgnoreSameTeam))
 		{
 			continue;
 		}
 		AlreadyHit.Add(Target);
+		// 진영이 있는 대상(적)에 맞았을 때만 타격감을 준다. 금 간 벽 같은 진영 없는 대상은 제외.
+		bHitCombatant |= TargetASC->HasMatchingGameplayTag(RATags::Team_Enemy) || TargetASC->HasMatchingGameplayTag(RATags::Team_Player);
 
 		FGameplayEffectSpecHandle Spec = MakeOutgoingGameplayEffectSpec(Weapon->DamageEffect, GetAbilityLevel());
 		if (Spec.IsValid())
 		{
 			Spec.Data->SetSetByCallerMagnitude(RATags::SetByCaller_DamageMultiplier, Step.DamageMultiplier);
+			if (Step.bIsFinisher)
+			{
+				Spec.Data->AddDynamicAssetTag(RATags::Effect_Hit_Finisher);
+			}
 			SourceASC->ApplyGameplayEffectSpecToTarget(*Spec.Data.Get(), TargetASC);
+
+			if (Step.bIsFinisher && IsValid(Target))
+			{
+				FGameplayEventData FinisherPayload;
+				FinisherPayload.EventTag = RATags::Event_Hit_Finisher;
+				FinisherPayload.Instigator = Avatar;
+				FinisherPayload.Target = Target;
+				UAbilitySystemBlueprintLibrary::SendGameplayEventToActor(Target, RATags::Event_Hit_Finisher, FinisherPayload);
+			}
 		}
 
 		FGameplayEventData HookPayload;
@@ -272,6 +285,25 @@ void UComboAttackGA::PerformHit(const FWeaponComboStep& Step)
 		HookPayload.Target = Target;
 		HookPayload.EventMagnitude = Step.DamageMultiplier;
 		UAbilitySystemBlueprintLibrary::SendGameplayEventToActor(Avatar, RuneHookTag, HookPayload);
+	}
+
+	// 타격감: 휘두름당 한 번.
+	if (bHitCombatant && IsValid(Avatar))
+	{
+		if (Step.ImpactHitStopDuration > 0.f)
+		{
+			if (UHitStopSubsys* HitStop = Avatar->GetWorld()->GetSubsystem<UHitStopSubsys>())
+			{
+				HitStop->RequestHitStop(Step.ImpactHitStopDuration, Step.ImpactHitStopTimeDilation);
+			}
+		}
+		if (Step.ImpactCameraZoomRatio > 0.f)
+		{
+			if (APlayerChar* PlayerChar = Cast<APlayerChar>(Avatar))
+			{
+				PlayerChar->PlayImpactZoom(Step.ImpactCameraZoomRatio, Step.ImpactCameraZoomInTime, Step.ImpactCameraZoomOutTime);
+			}
+		}
 	}
 }
 
