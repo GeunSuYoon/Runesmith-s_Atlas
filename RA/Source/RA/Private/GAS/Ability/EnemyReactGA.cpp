@@ -13,6 +13,26 @@ UEnemyReactGA::UEnemyReactGA()
 void UEnemyReactGA::ActivateAbility(const FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo,
 	const FGameplayAbilityActivationInfo ActivationInfo, const FGameplayEventData* TriggerEventData)
 {
-	// T016: 헤더 동작 계약
+	if (MaxActivations > 0 && ActivationCount >= MaxActivations)
+	{
+		EndAbility(Handle, ActorInfo, ActivationInfo, true, false);
+		return;
+	}
+
+	if (SelfEffect)
+	{
+		const FGameplayEffectSpecHandle Spec = MakeOutgoingGameplayEffectSpec(SelfEffect, GetAbilityLevel());
+		if (Spec.IsValid())
+		{
+			for (const TPair<FGameplayTag, float>& Magnitude : SelfEffectSetByCallers)
+			{
+				Spec.Data->SetSetByCallerMagnitude(Magnitude.Key, Magnitude.Value);
+			}
+			ApplyGameplayEffectSpecToOwner(Handle, ActorInfo, ActivationInfo, Spec);
+		}
+	}
+
+	++ActivationCount;
+	OnReacted(TriggerEventData ? const_cast<AActor*>(TriggerEventData->Instigator.Get()) : nullptr);
 	EndAbility(Handle, ActorInfo, ActivationInfo, true, false);
 }

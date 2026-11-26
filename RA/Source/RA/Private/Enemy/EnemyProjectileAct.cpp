@@ -14,30 +14,101 @@ AEnemyProjectileAct::AEnemyProjectileAct()
 	Mesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Mesh"));
 	Mesh->SetupAttachment(Collision);
 
-	// T016: 충돌 설정, 기본 메시 (헤더 계약)
+	Collision->InitSphereRadius(CollisionRadius);
+	Collision->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+	Collision->SetCollisionObjectType(ECC_WorldDynamic);
+	Collision->SetCollisionResponseToAllChannels(ECR_Ignore);
+	Collision->SetCollisionResponseToChannel(ECC_Pawn, ECR_Overlap);
+	Collision->SetCollisionResponseToChannel(ECC_WorldDynamic, ECR_Overlap);
+	Collision->SetCollisionResponseToChannel(ECC_WorldStatic, ECR_Block);
+	Collision->SetGenerateOverlapEvents(true);
+	Mesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 }
 
 void AEnemyProjectileAct::BeginPlay()
 {
 	Super::BeginPlay();
 
-	// T016: 겹침 바인딩, LifeSpan
+	if (IsActorBeingDestroyed())
+	{
+		return;
+	}
+
+	Collision->SetSphereRadius(CollisionRadius, false);
+	Collision->OnComponentBeginOverlap.AddDynamic(this, &AEnemyProjectileAct::OnCollisionOverlap);
+	if (Speed > 0.f && MaxDistance > 0.f)
+	{
+		constexpr float LifeSpanGraceSeconds = 1.f;
+		SetLifeSpan(MaxDistance / Speed + LifeSpanGraceSeconds);
+	}
+	else
+	{
+		Destroy();
+	}
 }
 
 void AEnemyProjectileAct::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
 
-	// T016: sweep 이동, 거리 확인
+	const float StepDistance = FMath::Min(Speed * DeltaSeconds, MaxDistance - TraveledDistance);
+	if (StepDistance <= 0.f)
+	{
+		return;
+	}
+
+	const FVector Start = GetActorLocation();
+	FHitResult Hit;
+	SetActorLocation(Start + GetActorForwardVector() * StepDistance, true, &Hit);
+	if (IsActorBeingDestroyed())
+	{
+		return;
+	}
+
+	if (Hit.bBlockingHit)
+	{
+		OnProjectileBlocked(Hit);
+		Destroy();
+		return;
+	}
+
+	TraveledDistance += StepDistance;
+	if (TraveledDistance >= MaxDistance)
+	{
+		Destroy();
+	}
 }
 
 void AEnemyProjectileAct::InitializeProjectile(UEnemyProjectileGA* InSourceAbility)
 {
 	SourceAbility = InSourceAbility;
+	Collision->IgnoreActorWhenMoving(GetInstigator(), true);
 }
 
 void AEnemyProjectileAct::OnCollisionOverlap(UPrimitiveComponent* OverlappedComp, AActor* OtherActor, UPrimitiveComponent* OtherComp,
 	int32 OtherBodyIndex, bool bFromSweep, const FHitResult& SweepResult)
 {
-	// T016: 헤더 계약 "겹침/막힘 처리"
+	UEnemyProjectileGA* Ability = SourceAbility.Get();
+	if (IsActorBeingDestroyed() || !Ability || !IsValid(OtherActor) || OtherActor == GetInstigator()
+		|| Collision->GetMoveIgnoreActors().Contains(OtherActor))
+	{
+		return;
+	}
+
+	// Ignore this actor during callbacks and subsequent sweeps if the hit is accepted.
+	Collision->IgnoreActorWhenMoving(OtherActor, true);
+	if (!Ability->HandleProjectileHit(OtherActor))
+	{
+		Collision->IgnoreActorWhenMoving(OtherActor, false);
+		return;
+	}
+
+	if (!IsActorBeingDestroyed())
+	{
+		OnProjectileHit(OtherActor);
+		if (bDestroyOnHit)
+		{
+			Destroy();
+		}
+	}
 }
