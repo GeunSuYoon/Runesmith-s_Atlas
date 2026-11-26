@@ -13,6 +13,7 @@ DEFINE_LOG_CATEGORY_STATIC(LogRuneChoice, Log, All);
 void URuneChoiceSubsys::Deinitialize()
 {
 	PendingRequest = {};
+	PendingPool = nullptr;
 	bHasPendingRequest = false;
 	bChoiceStreamInitialized = false;
 	OnRuneChoiceRequested.Clear();
@@ -35,26 +36,7 @@ bool URuneChoiceSubsys::RequestRuneChoice(APawn* Chooser, const URuneChoicePoolD
 
 	EnsureChoiceStream();
 	TArray<URuneDefinitionDA*> DrawnChoices;
-
-	// 같은 Source가 건너뛰었던 후보가 있으면 새로 뽑지 않고 그대로 연다.
-	TArray<TWeakObjectPtr<URuneDefinitionDA>> Remembered;
-	if (Pool->bRememberSkippedChoices && Source && SkippedChoices.RemoveAndCopyValue(Source, Remembered))
-	{
-		const TMap<FName, int32>& Stacks = RuneCombat->GetRuneStacks();
-		for (const TWeakObjectPtr<URuneDefinitionDA>& WeakRune : Remembered)
-		{
-			URuneDefinitionDA* Rune = WeakRune.Get();
-			if (!Rune || (Pool->bExcludeMaxStacked && Stacks.FindRef(Rune->GetRuneId()) >= FMath::Max(Rune->MaxStack, 1)))
-			{
-				continue;
-			}
-			DrawnChoices.Add(Rune);
-		}
-	}
-	if (DrawnChoices.IsEmpty())
-	{
-		Pool->DrawChoices(RuneCombat->GetRuneStacks(), ChoiceStream, DrawnChoices);
-	}
+	Pool->DrawChoices(RuneCombat->GetRuneStacks(), ChoiceStream, DrawnChoices);
 	if (DrawnChoices.IsEmpty())
 	{
 		return false;
@@ -63,8 +45,9 @@ bool URuneChoiceSubsys::RequestRuneChoice(APawn* Chooser, const URuneChoicePoolD
 	PendingRequest.Chooser = Chooser;
 	PendingRequest.Source = Source;
 	PendingRequest.Choices.Append(DrawnChoices);
-	PendingRequest.bCanSkip = Pool->bCanSkip;
-	bPendingRemembersSkipped = Pool->bRememberSkippedChoices;
+	PendingRequest.RerollsRemaining = GetRerollsRemaining();
+	PendingRequest.RerollsMax = GetRerollsMax();
+	PendingPool = Pool;
 	bHasPendingRequest = true;
 
 	UE_LOG(LogRuneChoice, Log, TEXT("%s 룬 선택 요청: %s, 후보 %d개"), *GetNameSafe(Chooser), *GetNameSafe(Source), DrawnChoices.Num());
@@ -99,9 +82,9 @@ bool URuneChoiceSubsys::ConfirmRuneChoice(int32 ChoiceIndex)
 	UObject* Source = PendingRequest.Source.Get();
 	// 스택 갱신 중 GAS 콜백이 들어와도 같은 요청을 두 번 처리하지 않는다.
 	PendingRequest.Choices.Reset();
-	PendingRequest.bCanSkip = false;
 	RuneCombat->AddRunTempRune(Chosen);
 	PendingRequest = {};
+	PendingPool = nullptr;
 	bHasPendingRequest = false;
 
 	UE_LOG(LogRuneChoice, Log, TEXT("%s 룬 선택 확정: %s, 요청 %s"), *GetNameSafe(Chooser), *GetNameSafe(Chosen), *GetNameSafe(Source));
@@ -109,29 +92,48 @@ bool URuneChoiceSubsys::ConfirmRuneChoice(int32 ChoiceIndex)
 	return true;
 }
 
-bool URuneChoiceSubsys::SkipRuneChoice()
+bool URuneChoiceSubsys::RerollRuneChoice()
 {
-	if (!bHasPendingRequest || !PendingRequest.bCanSkip)
+	const APawn* Chooser = PendingRequest.Chooser.Get();
+	const URuneCombatComp* RuneCombat = Chooser ? Chooser->FindComponentByClass<URuneCombatComp>() : nullptr;
+	if (!bHasPendingRequest || !PendingPool || !RuneCombat || GetRerollsRemaining() <= 0)
 	{
 		return false;
 	}
 
-	UObject* Source = PendingRequest.Source.Get();
-	UE_LOG(LogRuneChoice, Log, TEXT("%s 룬 선택 건너뜀: %s"), *GetNameSafe(PendingRequest.Chooser.Get()), *GetNameSafe(Source));
-	if (bPendingRemembersSkipped && Source)
+	EnsureChoiceStream();
+	TArray<URuneDefinitionDA*> Shown;
+	for (URuneDefinitionDA* Rune : PendingRequest.Choices)
 	{
-		TArray<TWeakObjectPtr<URuneDefinitionDA>>& Saved = SkippedChoices.FindOrAdd(Source);
-		Saved.Reset();
-		for (URuneDefinitionDA* Rune : PendingRequest.Choices)
-		{
-			Saved.Add(Rune);
-		}
+		Shown.Add(Rune);
 	}
-	PendingRequest = {};
-	bHasPendingRequest = false;
+	TArray<URuneDefinitionDA*> NewChoices;
+	PendingPool->DrawChoices(RuneCombat->GetRuneStacks(), ChoiceStream, NewChoices, Shown);
+	if (NewChoices.IsEmpty())
+	{
+		UE_LOG(LogRuneChoice, Log, TEXT("리롤 불가: 지금 후보 말고 뽑을 룬이 없습니다."));
+		return false;
+	}
 
-	OnRuneChoiceResolved.Broadcast(Source, nullptr);
+	++RerollsUsed;
+	PendingRequest.Choices.Reset();
+	PendingRequest.Choices.Append(NewChoices);
+	PendingRequest.RerollsRemaining = GetRerollsRemaining();
+	PendingRequest.RerollsMax = GetRerollsMax();
+	UE_LOG(LogRuneChoice, Log, TEXT("%s 룬 선택 리롤: 후보 %d개, 남은 리롤 %d"), *GetNameSafe(Chooser), NewChoices.Num(), PendingRequest.RerollsRemaining);
 	return true;
+}
+
+int32 URuneChoiceSubsys::GetRerollsRemaining() const
+{
+	return FMath::Max(GetRerollsMax() - RerollsUsed, 0);
+}
+
+int32 URuneChoiceSubsys::GetRerollsMax() const
+{
+	const UDungeonSubsys* Dungeon = GetWorld() ? GetWorld()->GetSubsystem<UDungeonSubsys>() : nullptr;
+	const UDungeonDefinitionDA* Definition = Dungeon ? Dungeon->GetDefinition() : nullptr;
+	return Definition ? FMath::Max(Definition->RuneChoiceRerolls, 0) : 0;
 }
 
 void URuneChoiceSubsys::EnsureChoiceStream()

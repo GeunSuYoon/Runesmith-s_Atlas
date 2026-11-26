@@ -3,6 +3,7 @@
 #include "Component/RuneCombatComp.h"
 #include "Components/Button.h"
 #include "Components/PanelWidget.h"
+#include "Components/TextBlock.h"
 #include "Data/RuneDefinitionDA.h"
 #include "Engine/World.h"
 #include "GameFramework/Pawn.h"
@@ -10,9 +11,17 @@
 
 void URuneChoiceWdgt::SetRequest(const FRuneChoiceRequest& Request)
 {
-	if (SkipButton)
+	if (RerollCountValue)
 	{
-		SkipButton->SetVisibility(Request.bCanSkip ? ESlateVisibility::Visible : ESlateVisibility::Collapsed);
+		RerollCountValue->SetText(FText::AsNumber(Request.RerollsRemaining));
+	}
+	if (RerollMaxValue)
+	{
+		RerollMaxValue->SetText(FText::AsNumber(Request.RerollsMax));
+	}
+	if (RerollButton)
+	{
+		RerollButton->SetIsEnabled(Request.RerollsRemaining > 0);
 	}
 	if (!ChoiceContainer || !EntryWidgetClass)
 	{
@@ -54,28 +63,27 @@ void URuneChoiceWdgt::NativeConstruct()
 {
 	Super::NativeConstruct();
 
-	if (SkipButton)
+	if (RerollButton)
 	{
-		SkipButton->OnClicked.AddUniqueDynamic(this, &URuneChoiceWdgt::HandleSkipClicked);
+		RerollButton->OnClicked.AddUniqueDynamic(this, &URuneChoiceWdgt::HandleRerollClicked);
 	}
 }
 
 void URuneChoiceWdgt::NativeDestruct()
 {
-	if (SkipButton)
+	if (RerollButton)
 	{
-		SkipButton->OnClicked.RemoveDynamic(this, &URuneChoiceWdgt::HandleSkipClicked);
+		RerollButton->OnClicked.RemoveDynamic(this, &URuneChoiceWdgt::HandleRerollClicked);
 	}
 	Super::NativeDestruct();
 }
 
-void URuneChoiceWdgt::HandleSkipClicked()
+void URuneChoiceWdgt::HandleRerollClicked()
 {
-	if (UWorld* World = GetWorld())
+	UWorld* World = GetWorld();
+	URuneChoiceSubsys* RuneChoice = World ? World->GetSubsystem<URuneChoiceSubsys>() : nullptr;
+	if (RuneChoice && RuneChoice->RerollRuneChoice())
 	{
-		if (URuneChoiceSubsys* RuneChoice = World->GetSubsystem<URuneChoiceSubsys>())
-		{
-			RuneChoice->SkipRuneChoice();
-		}
+		SetRequest(RuneChoice->GetPendingRequest());
 	}
 }

@@ -20,7 +20,7 @@ class URuneDefinitionDA;
  * - Interact: 풀 = OverridePool, 없으면 UDungeonSubsys 현재 던전 정의의 RuneChoicePool.
  *   URuneChoiceSubsys::RequestRuneChoice(폰, 풀, this)가 true면 OnRuneChoiceResolved를 구독한다.
  * - 결과: Source == this일 때만 처리한다. Chosen이 있으면 bUsed = true, 메시 색을 UsedColor로, OnShrineUsed(Chosen) 호출.
- *   Chosen이 nullptr(건너뜀)이면 다시 쓸 수 있게 둔다. 어느 쪽이든 구독을 해제한다.
+ *   (건너뛰기가 없어져 Chosen은 항상 있다. 혹시 nullptr이면 다시 쓸 수 있게 둔다.) 어느 쪽이든 구독을 해제한다.
  * - 색: 메시 머티리얼의 "Color" 벡터 파라미터에 ReadyColor/UsedColor를 넣는다(ADungeonMarkAct와 같은 방식).
  */
 UCLASS(Blueprintable)

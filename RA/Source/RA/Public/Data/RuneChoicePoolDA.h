@@ -37,8 +37,10 @@ public:
 	 * - 같은 룬이 여러 항목에 있으면 비중을 더해 한 후보로 본다.
 	 * - 남은 후보가 ChoiceCount보다 적으면 남은 만큼만 돌려준다.
 	 * @param CurrentStacks 룬 ID → 현재 중첩 (URuneCombatComp::GetRuneStacks)
+	 * @param ExcludeRunes  후보에서 뺄 룬 (리롤 때 지금 보이는 후보)
 	 */
-	void DrawChoices(const TMap<FName, int32>& CurrentStacks, FRandomStream& Stream, TArray<URuneDefinitionDA*>& OutChoices) const;
+	void DrawChoices(const TMap<FName, int32>& CurrentStacks, FRandomStream& Stream, TArray<URuneDefinitionDA*>& OutChoices,
+		const TArray<URuneDefinitionDA*>& ExcludeRunes = {}) const;
 
 	/** 후보 목록 */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Rune Choice")
@@ -52,14 +54,4 @@ public:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Rune Choice")
 	bool bExcludeMaxStacked = true;
 
-	/** true면 고르지 않고 닫을 수 있다(성소는 다시 쓸 수 있게 남는다) */
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Rune Choice")
-	bool bCanSkip = true;
-
-	/**
-	 * true면 건너뛴 3지선다의 후보를 요청한 쪽(Source, 예: 룬 성소)마다 기억했다가, 같은 쪽이 다시 열면 같은 후보를 보여 준다
-	 * (건너뛰고 다시 열어 새로 뽑는 것을 막는다). 그사이 최대 중첩이 된 후보는 bExcludeMaxStacked면 빼고, 다 빠지면 새로 뽑는다.
-	 */
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Rune Choice", meta = (EditCondition = "bCanSkip"))
-	bool bRememberSkippedChoices = true;
 };

@@ -296,4 +296,11 @@ public:
 	 */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Rune Choice")
 	TObjectPtr<URuneChoicePoolDA> RuneChoicePool;
+
+	/**
+	 * 한 출정(던전 레벨에 들어가서 나올 때까지) 동안 쓸 수 있는 3지선다 전체 리롤 횟수. 성소·전투 보상이 함께 쓴다.
+	 * 리롤하면 지금 보이는 후보를 빼고 새로 뽑는다(URuneChoiceSubsys::RerollRuneChoice).
+	 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Rune Choice", meta = (ClampMin = "0"))
+	int32 RuneChoiceRerolls = 2;
 };

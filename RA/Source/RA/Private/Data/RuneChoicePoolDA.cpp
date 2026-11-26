@@ -2,7 +2,8 @@
 
 #include "Data/RuneDefinitionDA.h"
 
-void URuneChoicePoolDA::DrawChoices(const TMap<FName, int32>& CurrentStacks, FRandomStream& Stream, TArray<URuneDefinitionDA*>& OutChoices) const
+void URuneChoicePoolDA::DrawChoices(const TMap<FName, int32>& CurrentStacks, FRandomStream& Stream, TArray<URuneDefinitionDA*>& OutChoices,
+	const TArray<URuneDefinitionDA*>& ExcludeRunes) const
 {
 	OutChoices.Reset();
 
@@ -25,6 +26,10 @@ void URuneChoicePoolDA::DrawChoices(const TMap<FName, int32>& CurrentStacks, FRa
 
 		const FName RuneId = Rune->GetRuneId();
 		if (bExcludeMaxStacked && CurrentStacks.FindRef(RuneId) >= Rune->MaxStack)
+		{
+			continue;
+		}
+		if (ExcludeRunes.ContainsByPredicate([&RuneId](const URuneDefinitionDA* Excluded) { return Excluded && Excluded->GetRuneId() == RuneId; }))
 		{
 			continue;
 		}
