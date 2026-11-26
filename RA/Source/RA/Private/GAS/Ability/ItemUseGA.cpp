@@ -1,9 +1,7 @@
-﻿#include "GAS/Ability/ItemUseGA.h"
+#include "GAS/Ability/ItemUseGA.h"
 
 #include "Data/ItemDefinitionDA.h"
 #include "GAS/RAGameplayTags.h"
-
-// 본문: T020
 
 UItemUseGA::UItemUseGA()
 {
@@ -19,10 +17,20 @@ UItemUseGA::UItemUseGA()
 void UItemUseGA::ActivateAbility(const FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo,
 	const FGameplayAbilityActivationInfo ActivationInfo, const FGameplayEventData* TriggerEventData)
 {
-	EndAbility(Handle, ActorInfo, ActivationInfo, true, true);
+	if (!CommitAbility(Handle, ActorInfo, ActivationInfo))
+	{
+		EndAbility(Handle, ActorInfo, ActivationInfo, true, true);
+		return;
+	}
+	OnItemUsed();
+	UseItem();
+	if (bEndImmediately && IsActive())
+	{
+		EndAbility(Handle, ActorInfo, ActivationInfo, true, false);
+	}
 }
 
 const UItemDefinitionDA* UItemUseGA::GetItemDefinition() const
 {
-	return nullptr;
+	return Cast<UItemDefinitionDA>(GetCurrentSourceObject());
 }

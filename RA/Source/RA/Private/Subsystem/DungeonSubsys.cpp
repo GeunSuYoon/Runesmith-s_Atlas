@@ -970,8 +970,26 @@ bool UDungeonSubsys::SetEdge(FIntPoint Coord, EDungeonDir Dir, EDungeonEdge NewE
 
 int32 UDungeonSubsys::RevealCells(const TArray<FIntPoint>& Coords)
 {
-	// 본문: T020
-	return 0;
+	FDungeonFloorRecord* Record = GetCurrentFloorRecordMutable();
+	if (!Record)
+	{
+		return 0;
+	}
+	const int32 PreviousCount = Record->RevealedCells.Num();
+	for (const FIntPoint& Coord : Coords)
+	{
+		const FDungeonCell* Cell = Layout.FindCell(Coord);
+		if (Cell && Cell->IsActive())
+		{
+			Record->RevealedCells.AddUnique(Coord);
+		}
+	}
+	const int32 AddedCount = Record->RevealedCells.Num() - PreviousCount;
+	if (AddedCount > 0)
+	{
+		OnCellsRevealed.Broadcast();
+	}
+	return AddedCount;
 }
 
 bool UDungeonSubsys::SurveyMark(FIntPoint Coord)
