@@ -1,5 +1,6 @@
 #include "Subsystem/ExpeditionSubsys.h"
 
+#include "Component/InventoryComp.h"
 #include "Component/RuneCombatComp.h"
 #include "Data/DungeonDefinitionDA.h"
 #include "Data/ExpeditionDS.h"
@@ -155,8 +156,16 @@ bool UExpeditionSubsys::FinishExpedition(APawn* ReturningPawn, bool bSurvived)
 		}
 		PendingResult = {true, Dungeon->GetDefinition(), Dungeon->GetMapRecord(), ActiveLaunch.CarriedMap.MapId};
 	}
+	if (bSurvived && IsValid(ReturningPawn))
+	{
+		if (const UInventoryComp* Inventory = ReturningPawn->FindComponentByClass<UInventoryComp>())
+		{
+			PendingResult.Inventory = Inventory->GetSnapshot();
+		}
+	}
 	else if (!bSurvived)
 	{
+		// M2-6: SafePouch 보존
 		PendingResult = {};
 	}
 

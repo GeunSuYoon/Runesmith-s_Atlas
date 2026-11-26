@@ -171,10 +171,11 @@ int32 UDungeonMapGridWdgt::NativePaint(const FPaintArgs& Args, const FGeometry& 
 	FIntPoint PlayerCell;
 	const bool bHasPlayerCell = bViewingCurrentFloor && DungeonSubsys->GetPlayerCell(PlayerCell);
 
-	for (const FIntPoint& Coord : Record.VisitedCells)
+	for (const FDungeonCell& MapCell : Layout.Cells)
 	{
-		const FDungeonCell* Cell = Layout.FindCell(Coord);
-		if (!Cell)
+		const FIntPoint& Coord = MapCell.Coord;
+		const bool bVisited = Record.IsVisited(Coord);
+		if (!bVisited && !Record.IsRevealed(Coord))
 		{
 			continue;
 		}
@@ -183,11 +184,15 @@ int32 UDungeonMapGridWdgt::NativePaint(const FPaintArgs& Args, const FGeometry& 
 		// 통로와 금 간 벽
 		for (const EDungeonDir Dir : AllDirs)
 		{
-			const EDungeonEdge Edge = Cell->GetEdge(Dir);
+			const EDungeonEdge Edge = MapCell.GetEdge(Dir);
 			const FIntPoint NextCoord = Coord + FDungeonLayout::DirOffset(Dir);
-			const bool bNextVisited = Record.IsVisited(NextCoord);
-			// 둘 다 방문한 경계는 북·동쪽에서 한 번만 그린다.
-			if (bNextVisited && (Dir == EDungeonDir::South || Dir == EDungeonDir::West))
+			const bool bNextVisible = Record.IsVisited(NextCoord) || Record.IsRevealed(NextCoord);
+			if (!bVisited && !bNextVisible)
+			{
+				continue;
+			}
+			// 양쪽이 보이면 경계 하나를 한 번만 그린다.
+			if (bNextVisible && (Dir == EDungeonDir::South || Dir == EDungeonDir::West))
 			{
 				continue;
 			}
@@ -196,8 +201,8 @@ int32 UDungeonMapGridWdgt::NativePaint(const FPaintArgs& Args, const FGeometry& 
 			const bool bHorizontal = FMath::Abs(ScreenDirection.X) > 0.f;
 			if (Edge == EDungeonEdge::Passage)
 			{
-				// 방문한 이웃이면 중심끼리 잇고, 아니면 경계까지 짧게 뻗어 출구만 보인다.
-				const float Length = bNextVisited ? Pitch : Pitch * 0.5f;
+				// 보이는 이웃끼리는 중심을 잇고, 방문 칸에서 미탐지 칸으로는 출구만 그린다.
+				const float Length = bNextVisible ? Pitch : Pitch * 0.5f;
 				const FVector2f Mid = Center + ScreenDirection * (Length * 0.5f);
 				const FVector2f Size = bHorizontal ? FVector2f(Length, PassagePx) : FVector2f(PassagePx, Length);
 				Box(OutDrawElements, PassageLayer, AllottedGeometry, &WhiteBrush, Mid, Size, PassageColor);
@@ -218,35 +223,47 @@ int32 UDungeonMapGridWdgt::NativePaint(const FPaintArgs& Args, const FGeometry& 
 			const float HaloPx = CellSizePx + Pitch * CurrentCellHaloRatio * 2.f;
 			Box(OutDrawElements, CellLayer, AllottedGeometry, &WhiteBrush, Center, FVector2f(HaloPx, HaloPx), CurrentCellColor);
 		}
-		const FLinearColor* RoleColor = CellColors.Find(Cell->Role);
+		const FLinearColor* RoleColor = CellColors.Find(MapCell.Role);
+		FLinearColor Fill = RoleColor ? *RoleColor : DefaultCellColor;
+		if (!bVisited)
+		{
+			Fill.A *= RevealedCellOpacity;
+		}
 		Box(OutDrawElements, CellLayer + (bHasPlayerCell && Coord == PlayerCell ? 1 : 0), AllottedGeometry, &WhiteBrush,
-			Center, FVector2f(CellSizePx, CellSizePx), RoleColor ? *RoleColor : DefaultCellColor);
+			Center, FVector2f(CellSizePx, CellSizePx), Fill);
 	}
 
-	// 조사한 표식: 기호와 이름
+	// 조사한 표식은 이름까지, 미방문 탐지 칸은 기호만 표시한다.
 	const float IconPx = Pitch * MarkIconRatio;
-	for (const FIntPoint& Coord : Record.SurveyedMarks)
+	for (const FDungeonCell& MapCell : Layout.Cells)
 	{
-		const FDungeonCell* Cell = Layout.FindCell(Coord);
-		if (!Cell || Cell->MarkRowName.IsNone())
+		const FIntPoint& Coord = MapCell.Coord;
+		const bool bSurveyed = Record.IsSurveyed(Coord);
+		const bool bPreview = Record.IsRevealed(Coord) && !Record.IsVisited(Coord);
+		if (MapCell.MarkRowName.IsNone() || (!bSurveyed && !bPreview))
 		{
 			continue;
 		}
 
+		const float Opacity = bPreview ? RevealedCellOpacity : 1.f;
 		const FVector2f Center = CellCenter(Coord) - FVector2f(0.f, Pitch * 0.08f);
-		if (const FSlateBrush* IconBrush = GetMarkIconBrush(*DungeonSubsys, Cell->MarkRowName))
+		if (const FSlateBrush* IconBrush = GetMarkIconBrush(*DungeonSubsys, MapCell.MarkRowName))
 		{
-			Box(OutDrawElements, MarkLayer + 1, AllottedGeometry, IconBrush, Center, FVector2f(IconPx, IconPx), FLinearColor::White);
+			Box(OutDrawElements, MarkLayer + 1, AllottedGeometry, IconBrush, Center, FVector2f(IconPx, IconPx), FLinearColor::White.CopyWithNewOpacity(Opacity));
 		}
 		else
 		{
 			// 아이콘이 없으면 테두리 있는 사각 기호
-			Box(OutDrawElements, MarkLayer + 1, AllottedGeometry, &WhiteBrush, Center, FVector2f(IconPx, IconPx), FLinearColor::Black);
-			Box(OutDrawElements, MarkLayer + 2, AllottedGeometry, &WhiteBrush, Center, FVector2f(IconPx, IconPx) * 0.7f, MarkColor);
+			Box(OutDrawElements, MarkLayer + 1, AllottedGeometry, &WhiteBrush, Center, FVector2f(IconPx, IconPx), FLinearColor::Black.CopyWithNewOpacity(Opacity));
+			Box(OutDrawElements, MarkLayer + 2, AllottedGeometry, &WhiteBrush, Center, FVector2f(IconPx, IconPx) * 0.7f, MarkColor.CopyWithNewOpacity(MarkColor.A * Opacity));
 		}
 
-		const FDungeonMarkRow* Row = DungeonSubsys->FindMarkRow(Cell->MarkRowName);
-		const FString Name = (Row && !Row->DisplayName.IsEmpty()) ? Row->DisplayName.ToString() : Cell->MarkRowName.ToString();
+		if (bPreview)
+		{
+			continue;
+		}
+		const FDungeonMarkRow* Row = DungeonSubsys->FindMarkRow(MapCell.MarkRowName);
+		const FString Name = (Row && !Row->DisplayName.IsEmpty()) ? Row->DisplayName.ToString() : MapCell.MarkRowName.ToString();
 		TextCentered(OutDrawElements, TopLayer, AllottedGeometry, Name, LabelFont, Center + FVector2f(0.f, IconPx * 0.5f + (float)LabelFontSize), LabelColor);
 	}
 
