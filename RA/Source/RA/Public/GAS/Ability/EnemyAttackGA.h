@@ -41,8 +41,9 @@ struct RA_API FEnemyAttackEffect
  *   false면 false. 아니면 DamageEffect(SetByCaller.DamageMultiplier = DamageMultiplier) → TargetEffects 각각 → SelfEffectsOnHit 각각을
  *   이 어빌리티의 MakeOutgoingGameplayEffectSpec(레벨 = 어빌리티 레벨)으로 적용하고 OnAttackHit(BP, Target) 후 true.
  *   (박쥐 "타격 시 체력 1 회복" = SelfEffectsOnHit에 Healing 회복 GE + SetByCaller.Magnitude 1)
- * - 피해 계산은 UStatDamageEC(적 AttackPower × DamageMultiplier) 그대로다. 플레이어의 회피·무적이면 0이 되어 맞은 것으로 치지 않아도 된다
- *   (GE는 적용되지만 피해 0 → Event.Stat.Damaged가 오지 않는다).
+ * - 피해 계산은 UStatDamageEC(적 AttackPower × DamageMultiplier) 그대로다.
+ * - 대상이 State.Dodging·State.Invincible이면 false(맞지 않은 것): 피해·TargetEffects(감속 등)·SelfEffectsOnHit(회복 등)를 걸지 않고
+ *   HitActors에도 넣지 않는다. 돌진의 첫 명중 정지도 일어나지 않는다.
  */
 UCLASS(Abstract)
 class RA_API UEnemyAttackGA : public UGameplayAbility

@@ -131,6 +131,13 @@ bool UEnemyAttackGA::ApplyHitToTarget(AActor* Target)
 		return false;
 	}
 
+	// 회피·피격 후 무적인 대상은 맞지 않은 것으로 본다(UStatDamageEC와 같은 태그). 감속·흡수 효과도 걸지 않고,
+	// 명중 기록에도 넣지 않아 회피가 끝난 뒤에는 같은 공격에 다시 맞을 수 있다.
+	if (TargetASC->HasMatchingGameplayTag(RATags::State_Dodging) || TargetASC->HasMatchingGameplayTag(RATags::State_Invincible))
+	{
+		return false;
+	}
+
 	HitActors.Add(HitActor);
 	const int32 AbilityLevel = GetAbilityLevel();
 

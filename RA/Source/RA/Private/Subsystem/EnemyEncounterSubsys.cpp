@@ -116,7 +116,9 @@ void UEnemyEncounterSubsys::RollCombatReward(const FEnemyEncounterKey& Key)
 
 	if (!bRewardStreamInitialized)
 	{
-		RewardStream.Initialize(Dungeon->GetRunSeed());
+		// 3지선다 추첨(URuneChoiceSubsys)도 같은 RunSeed로 시작하므로, 두 난수열이 같은 수를 내지 않게 고정 솔트를 섞는다.
+		constexpr uint32 RewardStreamSalt = 0x45E7C0DEu;
+		RewardStream.Initialize(static_cast<int32>(HashCombine(static_cast<uint32>(Dungeon->GetRunSeed()), RewardStreamSalt)));
 		bRewardStreamInitialized = true;
 	}
 	if (RewardStream.FRand() < Definition->CombatRewardChance)

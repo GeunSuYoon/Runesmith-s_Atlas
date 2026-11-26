@@ -36,6 +36,23 @@ void AEnemyProjectileAct::BeginPlay()
 
 	Collision->SetSphereRadius(CollisionRadius, false);
 	Collision->OnComponentBeginOverlap.AddDynamic(this, &AEnemyProjectileAct::OnCollisionOverlap);
+
+	// 발사 순간 이미 겹쳐 있던 대상은 BeginOverlap이 다시 오지 않으므로 한 번 처리한다.
+	TArray<AActor*> InitialOverlaps;
+	Collision->GetOverlappingActors(InitialOverlaps);
+	for (AActor* Other : InitialOverlaps)
+	{
+		if (IsActorBeingDestroyed())
+		{
+			return;
+		}
+		OnCollisionOverlap(Collision, Other, nullptr, INDEX_NONE, false, FHitResult());
+	}
+	if (IsActorBeingDestroyed())
+	{
+		return;
+	}
+
 	if (Speed > 0.f && MaxDistance > 0.f)
 	{
 		constexpr float LifeSpanGraceSeconds = 1.f;
