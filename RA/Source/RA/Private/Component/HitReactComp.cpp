@@ -10,6 +10,7 @@
 #include "GameFramework/RootMotionSource.h"
 #include "GAS/RAGameplayTags.h"
 #include "GAS/StatAttrSet.h"
+#include "RA.h"
 #include "Subsystem/HitStopSubsys.h"
 #include "TimerManager.h"
 
@@ -58,8 +59,10 @@ void UHitReactComp::EndPlay(const EEndPlayReason::Type EndPlayReason)
 	if (UWorld* World = GetWorld())
 	{
 		World->GetTimerManager().ClearTimer(StaggerTimer);
+		World->GetTimerManager().ClearTimer(AttackBlockTimer);
 	}
 	EndStagger();
+	EndAttackBlock();
 	EndInvincible();
 	if (const ACharacter* Character = Cast<ACharacter>(GetOwner()))
 	{
@@ -80,7 +83,7 @@ void UHitReactComp::OnDamaged(const FGameplayEventData* Payload)
 		return;
 	}
 
-	if (!HitMontage && StaggerDuration <= 0.f && PushDistance <= 0.f
+	if (!HitMontage && StaggerDuration <= 0.f && AttackBlockDuration <= 0.f && PushDistance <= 0.f
 		&& HitStopDuration <= 0.f && InvincibleDuration <= 0.f)
 	{
 		return;
@@ -101,6 +104,7 @@ void UHitReactComp::OnDamaged(const FGameplayEventData* Payload)
 			}
 		}
 		StartStagger();
+		StartAttackBlock();
 		if (!ASC->HasAnyMatchingGameplayTags(SkipPushTags))
 		{
 			StartPush(Attacker);
@@ -147,6 +151,35 @@ void UHitReactComp::EndStagger()
 		if (UAbilitySystemComponent* ASC = GetOwnerASC())
 		{
 			ASC->SetLooseGameplayTagCount(RATags::State_Staggered, 0);
+		}
+	}
+}
+
+void UHitReactComp::StartAttackBlock()
+{
+	UAbilitySystemComponent* ASC = GetOwnerASC();
+	if (AttackBlockDuration <= 0.f || !ASC)
+	{
+		return;
+	}
+
+	GetWorld()->GetTimerManager().SetTimer(AttackBlockTimer, this, &UHitReactComp::EndAttackBlock, AttackBlockDuration);
+	UE_LOG(LogRA, Log, TEXT("[EnemyAI] %s hit recovery %.2fs"), *GetNameSafe(GetOwner()), AttackBlockDuration);
+	if (!bAttackBlockTagAdded)
+	{
+		bAttackBlockTagAdded = true;
+		ASC->SetLooseGameplayTagCount(RATags::State_HitRecovery, 1);
+	}
+}
+
+void UHitReactComp::EndAttackBlock()
+{
+	if (bAttackBlockTagAdded)
+	{
+		bAttackBlockTagAdded = false;
+		if (UAbilitySystemComponent* ASC = GetOwnerASC())
+		{
+			ASC->SetLooseGameplayTagCount(RATags::State_HitRecovery, 0);
 		}
 	}
 }

@@ -9,7 +9,8 @@
  * 보스 직선 돌진(M3-1)도 이 클래스 BP로 만든다.
  *
  * 동작 계약 (StartAttack)
- * 1. 준비: WindupTime 동안 제자리(이동 입력 없음). 준비 중에 방향을 다시 잡지 않는다(활성화 순간 방향 고정).
+ * 1. 준비: WindupTime 동안 이동 입력 없음. 준비 중 뒷걸음은 기반 클래스(UEnemyAttackGA "Windup")가 한다.
+ *    돌진 직전 EndWindup()(뒷걸음 정지 + bReaimAfterWindup이면 재조준).
  *    bShowWindupTelegraph면 OnChargeWindup(BP: 웅크림·경고 표시).
  * 2. 돌진: ChargeDistance / ChargeDuration 속도로 AttackDirection을 따라 이동한다.
  *    캐릭터 이동 컴포넌트의 RootMotionSource_ConstantForce(Duration = ChargeDuration, 수평, 중력 유지)로 움직이고,
@@ -26,6 +27,9 @@ class RA_API UEnemyChargeGA : public UEnemyAttackGA
 
 protected:
 	virtual void StartAttack() override;
+	virtual void ApplyEnemyData(const FEnemyDataRow& Data) override;
+	virtual bool GetTelegraphShape(float& OutStart, float& OutLength, float& OutWidth) const override;
+	virtual bool KeepTelegraphAfterWindup() const override { return true; }
 	virtual void EndAbility(const FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo,
 		const FGameplayAbilityActivationInfo ActivationInfo, bool bReplicateEndAbility, bool bWasCancelled) override;
 
@@ -58,6 +62,14 @@ protected:
 	/** 정면 벽 확인 거리(cm) */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Enemy Attack|Charge", meta = (ClampMin = "0"))
 	float WallCheckDistance = 60.f;
+
+	/** 켜면 돌진 거리를 목표까지 + ChargeOvershoot로 줄인다(최대 ChargeDistance, 속도는 그대로). 끄면 항상 ChargeDistance */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Enemy Attack|Charge")
+	bool bLimitChargeToTarget = true;
+
+	/** 목표를 지나쳐 더 달리는 거리(cm) */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Enemy Attack|Charge", meta = (ClampMin = "0"))
+	float ChargeOvershoot = 150.f;
 
 	/** 준비 동안 OnChargeWindup을 부른다 */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Enemy Attack|Charge")

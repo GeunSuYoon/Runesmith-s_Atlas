@@ -1,5 +1,6 @@
 #include "GAS/Ability/EnemyProjectileGA.h"
 
+#include "Data/EnemyDataRow.h"
 #include "Enemy/EnemyProjectileAct.h"
 #include "Engine/World.h"
 #include "GameFramework/Pawn.h"
@@ -12,11 +13,31 @@ bool UEnemyProjectileGA::HandleProjectileHit(AActor* Target)
 	return ApplyHitToTarget(Target);
 }
 
+void UEnemyProjectileGA::ApplyEnemyData(const FEnemyDataRow& Data)
+{
+	Super::ApplyEnemyData(Data);
+	ProjectileSpeedOverride = Data.ProjectileSpeed;
+	ProjectileMaxDistanceOverride = Data.ProjectileMaxDistance;
+}
+
+bool UEnemyProjectileGA::GetTelegraphShape(float& OutStart, float& OutLength, float& OutWidth) const
+{
+	const AEnemyProjectileAct* ProjectileCDO = ProjectileClass ? ProjectileClass->GetDefaultObject<AEnemyProjectileAct>() : nullptr;
+	if (!ProjectileCDO)
+	{
+		return false;
+	}
+	OutStart = SpawnForwardOffset;
+	OutLength = ProjectileMaxDistanceOverride > 0.f ? ProjectileMaxDistanceOverride : ProjectileCDO->GetMaxDistance();
+	OutWidth = ProjectileCDO->GetCollisionRadius() * 2.f;
+	return true;
+}
+
 void UEnemyProjectileGA::StartAttack()
 {
-	if (WindupTime > 0.f)
+	if (GetTimeBeforeAttack() > 0.f)
 	{
-		GetWorld()->GetTimerManager().SetTimer(PhaseTimer, this, &UEnemyProjectileGA::FireProjectile, WindupTime);
+		GetWorld()->GetTimerManager().SetTimer(PhaseTimer, this, &UEnemyProjectileGA::FireProjectile, GetTimeBeforeAttack());
 	}
 	else
 	{
@@ -26,6 +47,7 @@ void UEnemyProjectileGA::StartAttack()
 
 void UEnemyProjectileGA::FireProjectile()
 {
+	EndWindup();
 	APawn* Avatar = Cast<APawn>(GetAvatarActorFromActorInfo());
 	UWorld* World = GetWorld();
 	if (!IsValid(Avatar) || !World)
@@ -44,15 +66,16 @@ void UEnemyProjectileGA::FireProjectile()
 		if (Projectile)
 		{
 			Projectile->InitializeProjectile(this);
+			Projectile->OverrideFlight(ProjectileSpeedOverride, ProjectileMaxDistanceOverride);
 			Projectile->FinishSpawning(SpawnTransform);
 		}
 	}
 
 	if (IsActive())
 	{
-		if (RecoveryTime > 0.f)
+		if (GetTimeAfterAttack() > 0.f)
 		{
-			World->GetTimerManager().SetTimer(PhaseTimer, this, &UEnemyProjectileGA::FinishAttack, RecoveryTime);
+			World->GetTimerManager().SetTimer(PhaseTimer, this, &UEnemyProjectileGA::FinishAttack, GetTimeAfterAttack());
 		}
 		else
 		{

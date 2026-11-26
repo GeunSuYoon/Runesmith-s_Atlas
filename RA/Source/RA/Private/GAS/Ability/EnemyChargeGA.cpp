@@ -1,11 +1,13 @@
 #include "GAS/Ability/EnemyChargeGA.h"
 
 #include "Components/CapsuleComponent.h"
+#include "Data/EnemyDataRow.h"
 #include "Engine/OverlapResult.h"
 #include "Engine/World.h"
 #include "GameFramework/Character.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/RootMotionSource.h"
+#include "RA.h"
 #include "TimerManager.h"
 
 namespace
@@ -13,12 +15,37 @@ namespace
 	constexpr float ChargeContactCheckInterval = 0.02f;
 }
 
+void UEnemyChargeGA::ApplyEnemyData(const FEnemyDataRow& Data)
+{
+	Super::ApplyEnemyData(Data);
+	ChargeDistance = Data.ChargeDistance;
+	ChargeDuration = Data.ChargeDuration;
+	ChargeOvershoot = Data.ChargeOvershoot;
+}
+
+bool UEnemyChargeGA::GetTelegraphShape(float& OutStart, float& OutLength, float& OutWidth) const
+{
+	// 뒷걸음한 뒤 목표 너머까지 달리는 거리(돌진 때 다시 재지만 준비 중 표시는 이 예상치).
+	const ACharacter* Character = Cast<ACharacter>(GetAvatarActorFromActorInfo());
+	const AActor* Target = GetAttackTarget();
+	OutStart = 0.f;
+	OutLength = ChargeDistance;
+	if (bLimitChargeToTarget && Character && IsValid(Target))
+	{
+		const float Distance = FVector::Dist2D(Character->GetActorLocation(), Target->GetActorLocation());
+		OutLength = FMath::Min(ChargeDistance, Distance + GetPlannedBackstep() + ChargeOvershoot);
+	}
+	const float Radius = Character && Character->GetCapsuleComponent() ? Character->GetCapsuleComponent()->GetScaledCapsuleRadius() : 40.f;
+	OutWidth = (Radius + ContactRadiusBonus) * 2.f;
+	return true;
+}
+
 void UEnemyChargeGA::StartAttack()
 {
+	// 이동 입력만 비운다. 속도는 건드리지 않는다(준비 중 뒷걸음 루트 모션은 기반 클래스가 이미 걸었다).
 	if (ACharacter* Character = Cast<ACharacter>(GetAvatarActorFromActorInfo()))
 	{
 		Character->ConsumeMovementInputVector();
-		Character->GetCharacterMovement()->StopMovementImmediately();
 	}
 
 	if (bShowWindupTelegraph)
@@ -28,9 +55,9 @@ void UEnemyChargeGA::StartAttack()
 
 	if (IsActive())
 	{
-		if (WindupTime > 0.f)
+		if (GetTimeBeforeAttack() > 0.f)
 		{
-			GetWorld()->GetTimerManager().SetTimer(PhaseTimer, this, &UEnemyChargeGA::BeginCharge, WindupTime);
+			GetWorld()->GetTimerManager().SetTimer(PhaseTimer, this, &UEnemyChargeGA::BeginCharge, GetTimeBeforeAttack());
 		}
 		else
 		{
@@ -54,6 +81,7 @@ void UEnemyChargeGA::EndAbility(const FGameplayAbilitySpecHandle Handle, const F
 
 void UEnemyChargeGA::BeginCharge()
 {
+	EndWindup();
 	ACharacter* Character = Cast<ACharacter>(GetAvatarActorFromActorInfo());
 	UCharacterMovementComponent* Movement = Character ? Character->GetCharacterMovement() : nullptr;
 	UWorld* World = GetWorld();
@@ -63,11 +91,25 @@ void UEnemyChargeGA::BeginCharge()
 		return;
 	}
 
+	// 속도는 ChargeDistance / ChargeDuration으로 고정하고, 거리는 목표 너머 ChargeOvershoot까지만(최대 ChargeDistance) 간다.
+	const float Speed = ChargeDistance / ChargeDuration;
+	float Length = ChargeDistance;
+	const AActor* Target = GetAttackTarget();
+	const float TargetDistance = IsValid(Target)
+		? FVector::Dist2D(Character->GetActorLocation(), Target->GetActorLocation()) : -1.f;
+	if (bLimitChargeToTarget && TargetDistance >= 0.f)
+	{
+		Length = FMath::Min(ChargeDistance, TargetDistance + ChargeOvershoot);
+	}
+	const float Duration = FMath::Max(Length / Speed, 0.05f);
+	UE_LOG(LogRA, Log, TEXT("[EnemyAI] %s charge: target %.0f, length %.0f (max %.0f)%s"), *Character->GetName(),
+		TargetDistance, Length, ChargeDistance, TargetDistance > ChargeDistance ? TEXT(" OUT OF REACH") : TEXT(""));
+
 	TSharedPtr<FRootMotionSource_ConstantForce> RootMotion = MakeShared<FRootMotionSource_ConstantForce>();
 	RootMotion->AccumulateMode = ERootMotionAccumulateMode::Override;
 	RootMotion->Settings.SetFlag(ERootMotionSourceSettingsFlags::IgnoreZAccumulate);
-	RootMotion->Force = GetAttackDirection() * (ChargeDistance / ChargeDuration);
-	RootMotion->Duration = ChargeDuration;
+	RootMotion->Force = GetAttackDirection() * Speed;
+	RootMotion->Duration = Duration;
 	RootMotion->FinishVelocityParams.Mode = ERootMotionFinishVelocityMode::SetVelocity;
 	RootMotion->FinishVelocityParams.SetVelocity = FVector::ZeroVector;
 	RootMotionSourceId = Movement->ApplyRootMotionSource(RootMotion);
@@ -78,7 +120,7 @@ void UEnemyChargeGA::BeginCharge()
 	}
 
 	bCharging = true;
-	ChargeEndTime = World->GetTimeSeconds() + ChargeDuration;
+	ChargeEndTime = World->GetTimeSeconds() + Duration;
 	OnChargeStarted();
 	if (!bCharging)
 	{
@@ -138,9 +180,9 @@ void UEnemyChargeGA::TickCharge()
 			Location + GetAttackDirection() * WallCheckDistance, FCollisionObjectQueryParams(ECC_WorldStatic), QueryParams)))
 	{
 		EndCharge();
-		if (RecoveryTime > 0.f)
+		if (GetTimeAfterAttack() > 0.f)
 		{
-			World->GetTimerManager().SetTimer(PhaseTimer, this, &UEnemyChargeGA::FinishAttack, RecoveryTime);
+			World->GetTimerManager().SetTimer(PhaseTimer, this, &UEnemyChargeGA::FinishAttack, GetTimeAfterAttack());
 		}
 		else
 		{
@@ -169,4 +211,5 @@ void UEnemyChargeGA::EndCharge()
 		}
 	}
 	RootMotionSourceId = static_cast<uint16>(ERootMotionSourceID::Invalid);
+	HideTelegraph();
 }

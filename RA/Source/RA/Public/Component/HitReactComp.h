@@ -55,6 +55,15 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Hit React")
 	bool IsInvincible() const;
 
+	/** 적 데이터 행(FEnemyDataRow)의 피격 반응 수치로 덮어쓴다(AEnemyChar::BeginPlay) */
+	void ApplyEnemyTuning(float InStaggerDuration, float InHitRecoveryDuration, float InPushDistance, float InPushDuration)
+	{
+		StaggerDuration = InStaggerDuration;
+		AttackBlockDuration = InHitRecoveryDuration;
+		PushDistance = InPushDistance;
+		PushDuration = FMath::Max(InPushDuration, 0.01f);
+	}
+
 protected:
 	virtual void BeginPlay() override;
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
@@ -73,6 +82,14 @@ protected:
 	/** 경직이 걸릴 때 취소할 어빌리티 태그 (적: Ability.EnemyAttack) */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Hit React|Stagger")
 	FGameplayTagContainer CancelAbilityTags;
+
+	/**
+	 * 피격 후 역경직 시간(초, 행동 금지). 0이면 없음. 맞을 때마다(슈퍼 아머가 아닐 때) State.HitRecovery를 붙이고 이 시간 뒤 뗀다
+	 * (다시 맞으면 새로 잰다). 적은 이 태그가 AEnemyChar::ActionBlockedTags에 있어 이동·공격을 모두 멈추고, 끝나면 BT가 행동을 다시 시작한다.
+	 * StaggerDuration(경직: 진행 중 공격 취소·짧은 정지)보다 길게 두면 맞은 뒤 반격까지 틈이 생긴다.
+	 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Hit React|Stagger", meta = (ClampMin = "0", DisplayName = "Hit Recovery Duration"))
+	float AttackBlockDuration = 0.f;
 
 	/** 밀리는 거리(cm). 0이면 밀리지 않는다 */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Hit React|Push", meta = (ClampMin = "0"))
@@ -119,6 +136,8 @@ private:
 
 	void StartStagger();
 	void EndStagger();
+	void StartAttackBlock();
+	void EndAttackBlock();
 	void StartPush(const AActor* Attacker);
 	void StartInvincible();
 	void EndInvincible();
@@ -128,6 +147,8 @@ private:
 
 	FDelegateHandle DamagedHandle;
 	FTimerHandle StaggerTimer;
+	FTimerHandle AttackBlockTimer;
+	bool bAttackBlockTagAdded = false;
 	FTimerHandle InvincibleTimer;
 	FTimerHandle BlinkTimer;
 	bool bStaggerTagAdded = false;

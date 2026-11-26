@@ -28,6 +28,8 @@ public:
 
 protected:
 	virtual void StartAttack() override;
+	virtual void ApplyEnemyData(const FEnemyDataRow& Data) override;
+	virtual bool GetTelegraphShape(float& OutStart, float& OutLength, float& OutWidth) const override;
 
 	void FireProjectile();
 
@@ -39,4 +41,11 @@ protected:
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Enemy Attack|Projectile")
 	float SpawnHeight = 0.f;
+
+	/** 0보다 크면 발사한 투사체의 속도·최대 거리를 덮어쓴다(적 데이터 행 ProjectileSpeed·ProjectileMaxDistance). 0이면 투사체 BP 값 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Enemy Attack|Projectile", meta = (ClampMin = "0"))
+	float ProjectileSpeedOverride = 0.f;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Enemy Attack|Projectile", meta = (ClampMin = "0"))
+	float ProjectileMaxDistanceOverride = 0.f;
 };

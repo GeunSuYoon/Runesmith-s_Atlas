@@ -26,7 +26,9 @@ enum class EEnemyRepositionMode : uint8
  *   실패하면 Distance를 절반씩 줄여 최대 3번 다시 시도하고, 모두 실패하면 Failed.
  * - 성공하면 ResultLocationKey(Vector)에 쓰고 Succeeded.
  * - 노드 메모리에 지난 방향 부호를 둔다.
- * 수치는 BT 에셋의 노드 Details에서 바꾼다(종마다 BT 에셋이 다르다).
+ * 거리·각도: bUseEnemyValues(기본 true)이고 폰이 AEnemyChar면 적 데이터를 쓴다 — Orbit은 GetOrbitDistance·GetOrbitAngleStep,
+ *   KeepDistance는 GetKeepDistance(모두 던전 EnemyPositioningScale 반영). 아니면 이 노드의 Distance·AngleStep을 쓴다.
+ *   같은 BT를 여러 적이 나눠 써도 적마다·던전마다 다른 거리로 움직인다.
  */
 UCLASS()
 class RA_API UEnemyRepositionBTT : public UBTTaskNode
@@ -43,11 +45,15 @@ protected:
 	UPROPERTY(EditAnywhere, Category = "Reposition")
 	EEnemyRepositionMode Mode = EEnemyRepositionMode::Orbit;
 
-	/** 목표에서 떨어질 거리(cm) */
+	/** 켜면 거리·각도를 적 데이터(AEnemyChar Positioning)에서 읽는다. 끄거나 적이 아니면 아래 Distance·AngleStep */
+	UPROPERTY(EditAnywhere, Category = "Reposition")
+	bool bUseEnemyValues = true;
+
+	/** 목표에서 떨어질 거리(cm). bUseEnemyValues가 꺼져 있을 때만 쓴다 */
 	UPROPERTY(EditAnywhere, Category = "Reposition", meta = (ClampMin = "0"))
 	float Distance = 350.f;
 
-	/** Orbit 한 번에 도는 각도(도) */
+	/** Orbit 한 번에 도는 각도(도). bUseEnemyValues가 꺼져 있을 때만 쓴다 */
 	UPROPERTY(EditAnywhere, Category = "Reposition", meta = (EditCondition = "Mode == EEnemyRepositionMode::Orbit"))
 	float AngleStep = 60.f;
 

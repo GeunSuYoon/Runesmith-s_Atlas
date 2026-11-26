@@ -2,12 +2,14 @@
 
 #include "CoreMinimal.h"
 #include "Character/CombatChar.h"
+#include "Engine/DataTable.h"
 #include "GameplayTagContainer.h"
 #include "EnemyChar.generated.h"
 
 class UBehaviorTree;
 class UDataTable;
 class ALootDropAct;
+struct FEnemyDataRow;
 
 /**
  * 적 공용 기반 (M2-4, 본문 T015). 적 한 종 = 이 클래스를 상속한 블루프린트(BP_Enemy<이름>Char) 하나.
@@ -58,6 +60,23 @@ public:
 	float GetAttackRange() const { return AttackRange; }
 	bool RequiresLineOfSight() const { return bRequireLineOfSight; }
 
+	/**
+	 * 거리 조절 수치 (BT 노드가 읽는다). 모두 이 적의 BP 값 × 현재 던전 정의의 EnemyPositioningScale(던전 없으면 1)이다.
+	 * - RetreatDistance: 목표가 이보다 가까우면 UEnemyTargetBTS가 TooClose 키를 켠다(0이면 물러나지 않음).
+	 * - KeepDistance: UEnemyRepositionBTT(KeepDistance)가 물러날 거리.
+	 * - OrbitDistance·OrbitAngleStep: UEnemyRepositionBTT(Orbit)의 둘레 반경과 한 번에 도는 각도(각도는 배율 없음).
+	 */
+	float GetRetreatDistance() const { return RetreatDistance * GetPositioningScale(); }
+	float GetKeepDistance() const { return KeepDistance * GetPositioningScale(); }
+	float GetOrbitDistance() const { return OrbitDistance * GetPositioningScale(); }
+	float GetOrbitAngleStep() const { return OrbitAngleStep; }
+
+	/** 현재 던전 정의의 EnemyPositioningScale (던전이 없으면 1) */
+	float GetPositioningScale() const;
+
+	/** EnemyData가 가리키는 행. 비었거나 행이 없으면 nullptr(BP 기본값을 그대로 쓴다) */
+	const FEnemyDataRow* GetEnemyData() const;
+
 protected:
 	virtual void BeginPlay() override;
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
@@ -66,6 +85,14 @@ protected:
 	/** 사망 연출용 블루프린트 이벤트. HandleDeath에서 한 번 호출된다. */
 	UFUNCTION(BlueprintImplementableEvent, Category = "Enemy")
 	void OnEnemyDied();
+
+	/**
+	 * 이 적의 수치 행(FEnemyDataRow, 2026-11-26 사용자 결정). 지정하면 BeginPlay에서 능력치(MaxHealth·AttackPower·DamageReduction·MoveSpeed,
+	 * Health = MaxHealth)·AI 거리·피격 반응을 이 행으로 덮어쓰고, 공격 GA도 활성화마다 이 행의 공격 수치를 쓴다.
+	 * 수치는 CSV(Content/RA/Data/<던전>/EnemyData.csv) → DataTable Reimport로 고친다. 비우면 BP 기본값과 InitStatsTable을 쓴다.
+	 */
+	UPROPERTY(EditDefaultsOnly, Category = "Enemy|Data", meta = (RowType = "/Script/RA.EnemyDataRow"))
+	FDataTableRowHandle EnemyData;
 
 	/** 사망 후 액터를 지우기까지의 시간(초). 0 이하면 지우지 않는다. */
 	UPROPERTY(EditDefaultsOnly, Category = "Enemy", meta = (ClampMin = "0"))
@@ -95,6 +122,22 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "Enemy|AI")
 	bool bRequireLineOfSight = true;
 
+	/** 목표가 이 거리(cm)보다 가까우면 물러난다(BB TooClose). 0이면 물러나지 않는다. 거리 유지형(BT_Enemy_Ranged)이 쓴다 */
+	UPROPERTY(EditDefaultsOnly, Category = "Enemy|AI|Positioning", meta = (ClampMin = "0"))
+	float RetreatDistance = 0.f;
+
+	/** 물러날 때 목표에서 떨어질 거리(cm). UEnemyRepositionBTT KeepDistance */
+	UPROPERTY(EditDefaultsOnly, Category = "Enemy|AI|Positioning", meta = (ClampMin = "0"))
+	float KeepDistance = 400.f;
+
+	/** 목표 둘레를 도는 반경(cm). 사거리(AttackRange) 안에 두면 쿨다운 동안 돌다가 공격한다. UEnemyRepositionBTT Orbit */
+	UPROPERTY(EditDefaultsOnly, Category = "Enemy|AI|Positioning", meta = (ClampMin = "0"))
+	float OrbitDistance = 200.f;
+
+	/** 둘레를 한 번에 도는 각도(도). UEnemyRepositionBTT Orbit */
+	UPROPERTY(EditDefaultsOnly, Category = "Enemy|AI|Positioning")
+	float OrbitAngleStep = 60.f;
+
 	/** 부산물 드롭 테이블 (행 구조 FEnemyDropRow). 비우면 드롭 없음 */
 	UPROPERTY(EditDefaultsOnly, Category = "Enemy|Drop", meta = (RequiredAssetDataTags = "RowStructure=/Script/RA.EnemyDropRow"))
 	TObjectPtr<UDataTable> DropTable;
@@ -108,6 +151,9 @@ protected:
 	float DropScatterRadius = 80.f;
 
 private:
+	/** EnemyData 행을 능력치·AI·피격 반응에 적용한다(BeginPlay) */
+	void ApplyEnemyData();
+
 	void OnActionBlockedTagChanged(const FGameplayTag Tag, int32 NewCount);
 	void OnActionBlocked();
 	void SpawnDrops();
