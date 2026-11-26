@@ -151,7 +151,15 @@ struct RA_API FDungeonFloorRecord
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Dungeon")
 	TArray<FDungeonEdgeKey> OpenedWalls;
 
+	/**
+	 * 탐지 조명탄(M2-5)으로 드러낸 칸. 지도에 칸 윤곽과 표식 기호를 흐리게 그린다(방문한 칸과 구분).
+	 * 판매가에는 들어가지 않는다(방문·조사만 센다). 보관 지도에도 남는다.
+	 */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Dungeon")
+	TArray<FIntPoint> RevealedCells;
+
 	bool IsVisited(const FIntPoint& Coord) const { return VisitedCells.Contains(Coord); }
+	bool IsRevealed(const FIntPoint& Coord) const { return RevealedCells.Contains(Coord); }
 	bool IsSurveyed(const FIntPoint& Coord) const { return SurveyedMarks.Contains(Coord); }
 };
 

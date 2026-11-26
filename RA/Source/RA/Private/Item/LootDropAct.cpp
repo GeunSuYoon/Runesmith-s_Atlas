@@ -52,3 +52,19 @@ void ALootDropAct::BeginPlay()
 	PickupSphere->SetSphereRadius(PickupRadius);
 	Mesh->SetVectorParameterValueOnMaterials(TEXT("Color"), FVector(DropColor.R, DropColor.G, DropColor.B));
 }
+
+// 획득 본문: T019
+
+void ALootDropAct::SetCount(int32 NewCount)
+{
+	Count = NewCount;
+}
+
+bool ALootDropAct::CanInteract_Implementation(APawn* InstigatorPawn) const
+{
+	return false;
+}
+
+void ALootDropAct::Interact_Implementation(APawn* InstigatorPawn)
+{
+}

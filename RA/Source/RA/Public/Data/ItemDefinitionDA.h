@@ -1,0 +1,83 @@
+﻿#pragma once
+
+#include "CoreMinimal.h"
+#include "Engine/DataAsset.h"
+#include "ItemDefinitionDA.generated.h"
+
+class UGameplayAbility;
+class UTexture2D;
+
+/** 아이템 분류 (README 6.1 거점 보관함 탭·6.2 경제 루프). 정산·보관함 탭이 이 값으로 나눈다 */
+UENUM(BlueprintType)
+enum class EItemCategory : uint8
+{
+	/** 적 부산물: 귀환하면 자동 판매(SellPrice) */
+	Byproduct,
+	/** 제작 재료(강철 주괴·질긴 가죽·룬 원석) */
+	Material,
+	/** 소비 아이템: 퀵슬롯으로 쓴다(UseAbility) */
+	Consumable,
+	/** 무기·방어구 제작서 */
+	Recipe,
+};
+
+/**
+ * 아이템 하나 = 에셋 하나 (M2-5, README 8.1). 에셋 타입 "Item"(DefaultGame.ini PrimaryAssetTypesToScan).
+ * 이름은 DA_Item_<이름>. 드롭 테이블(FEnemyDropRow::ItemId)·배낭(FItemStack)은 PrimaryAssetId "Item:DA_Item_<이름>"으로 가리킨다.
+ * 코드에 아이템 이름이 없다. 새 부산물·소비템은 이 에셋만 더하면 된다.
+ *
+ * 무기·방어구는 등급·소켓 같은 인스턴스 값이 있어 이 에셋에 넣지 않는다(M2-2 FWeaponInstance 등).
+ */
+UCLASS(BlueprintType)
+class RA_API UItemDefinitionDA : public UPrimaryDataAsset
+{
+	GENERATED_BODY()
+
+public:
+	virtual FPrimaryAssetId GetPrimaryAssetId() const override;
+
+	/**
+	 * ItemId로 정의를 찾는다(에셋 매니저 경로 → 동기 로드). 무효·없으면 nullptr.
+	 * 배낭 칸 수가 적고 아이템 에셋이 작아 동기 로드로 충분하다.
+	 */
+	static UItemDefinitionDA* Resolve(const FPrimaryAssetId& ItemId);
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Item")
+	FText DisplayName;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Item", meta = (MultiLine = "true"))
+	FText Description;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Item")
+	TObjectPtr<UTexture2D> Icon;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Item")
+	EItemCategory Category = EItemCategory::Byproduct;
+
+	/** 배낭 칸 하나에 쌓이는 최대 개수 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Item", meta = (ClampMin = "1"))
+	int32 MaxStack = 5;
+
+	/** 한 출정에 배낭·안전 주머니를 합쳐 들 수 있는 최대 개수. 0이면 제한 없음 (README 4.3: 조명탄·귀환 부적 1개) */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Item", meta = (ClampMin = "0"))
+	int32 MaxPerExpedition = 0;
+
+	/** 판매가(골드, 개당). 부산물은 귀환 때 자동 판매(M2-6), 그 밖은 상점 판매(M2-3) */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Economy", meta = (ClampMin = "0"))
+	int32 SellPrice = 0;
+
+	/** 상점 구매가(골드, 개당). 0이면 상점에서 팔지 않는다(M2-3) */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Economy", meta = (ClampMin = "0"))
+	int32 BuyPrice = 0;
+
+	/** 퀵슬롯 번호(1~3, README 3장 `1`·`2`·`3`). 0이면 퀵슬롯으로 쓰지 않는다 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Use", meta = (ClampMin = "0", ClampMax = "9"))
+	int32 QuickSlot = 0;
+
+	/**
+	 * 쓸 때 활성화하는 어빌리티(UItemUseGA 계열 BP). 비우면 쓸 수 없다.
+	 * UInventoryComp가 SourceObject = 이 정의로 부여해 활성화하고, 활성화에 성공하면 1개를 소모한다.
+	 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Use")
+	TSubclassOf<UGameplayAbility> UseAbility;
+};

@@ -1,4 +1,4 @@
-#include "Widget/DungeonMapWdgt.h"
+﻿#include "Widget/DungeonMapWdgt.h"
 
 #include "Engine/World.h"
 #include "Subsystem/DungeonSubsys.h"
@@ -9,7 +9,8 @@ void UDungeonMapWdgt::NativeConstruct()
 {
 	Super::NativeConstruct();
 
-	SetVisibility(ESlateVisibility::HitTestInvisible);
+	// 자신은 클릭을 막지 않고 자식(배낭 칸·버튼, M2-5)은 클릭을 받는다.
+	SetVisibility(ESlateVisibility::SelfHitTestInvisible);
 	if (UDungeonSubsys* DungeonSubsys = GetDungeonSubsys())
 	{
 		DungeonSubsys->OnDungeonBuilt.AddUniqueDynamic(this, &UDungeonMapWdgt::HandleDungeonBuilt);
@@ -17,6 +18,7 @@ void UDungeonMapWdgt::NativeConstruct()
 		DungeonSubsys->OnCellEntered.AddUniqueDynamic(this, &UDungeonMapWdgt::HandleCellEntered);
 		DungeonSubsys->OnEdgeChanged.AddUniqueDynamic(this, &UDungeonMapWdgt::HandleEdgeChanged);
 		DungeonSubsys->OnMarkSurveyed.AddUniqueDynamic(this, &UDungeonMapWdgt::HandleMarkSurveyed);
+		DungeonSubsys->OnCellsRevealed.AddUniqueDynamic(this, &UDungeonMapWdgt::HandleCellsRevealed);
 	}
 	SetViewedFloorInternal(INDEX_NONE);
 	RefreshInfo();
@@ -31,6 +33,7 @@ void UDungeonMapWdgt::NativeDestruct()
 		DungeonSubsys->OnCellEntered.RemoveDynamic(this, &UDungeonMapWdgt::HandleCellEntered);
 		DungeonSubsys->OnEdgeChanged.RemoveDynamic(this, &UDungeonMapWdgt::HandleEdgeChanged);
 		DungeonSubsys->OnMarkSurveyed.RemoveDynamic(this, &UDungeonMapWdgt::HandleMarkSurveyed);
+		DungeonSubsys->OnCellsRevealed.RemoveDynamic(this, &UDungeonMapWdgt::HandleCellsRevealed);
 	}
 	Super::NativeDestruct();
 }
@@ -114,6 +117,11 @@ void UDungeonMapWdgt::HandleEdgeChanged(FIntPoint Coord, EDungeonDir Dir, EDunge
 }
 
 void UDungeonMapWdgt::HandleMarkSurveyed(FIntPoint Coord, FName MarkRowName)
+{
+	RefreshInfo();
+}
+
+void UDungeonMapWdgt::HandleCellsRevealed()
 {
 	RefreshInfo();
 }

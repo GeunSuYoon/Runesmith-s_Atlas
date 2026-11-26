@@ -1,4 +1,4 @@
-#include "GAS/RAGameplayTags.h"
+﻿#include "GAS/RAGameplayTags.h"
 
 namespace RATags
 {
@@ -49,6 +49,7 @@ namespace RATags
 
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Event_Hit_Finisher, "Event.Hit.Finisher", "피니시 타에 맞았다. UComboAttackGA가 맞은 액터에 보낸다 (룬 훅 아님)");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Ability_EnemyAttack, "Ability.EnemyAttack", "적 공격 어빌리티(UEnemyAttackGA) 진행 중. 경직·기절 때 취소된다");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Ability_Item, "Ability.Item", "소비 아이템 사용 어빌리티(UItemUseGA) 진행 중");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(State_Staggered, "State.Staggered", "피격 경직. UHitReactComp가 붙이고 뗀다. 적 AI 행동과 공격이 멈춘다");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(State_Invincible, "State.Invincible", "피격 후 무적. UStatDamageEC가 피해를 0으로 한다");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(State_HitRecovery, "State.HitRecovery", "피격 후 역경직(행동 금지). UHitReactComp가 붙이고 뗀다. 적은 이동·공격을 멈추고(AEnemyChar ActionBlockedTags), 끝나면 BT가 행동을 다시 시작한다");

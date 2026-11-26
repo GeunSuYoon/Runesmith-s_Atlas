@@ -11,6 +11,9 @@ class UInputAction;
 class UUserWidget;
 class URuneChoiceWdgt;
 class URuneDefinitionDA;
+class UInventoryComp;
+class UInventoryReplaceWdgt;
+class ALootDropAct;
 struct FInputActionValue;
 
 /**
@@ -30,6 +33,13 @@ struct FInputActionValue;
  *   커서를 보이게 하고 입력 모드를 FInputModeGameAndUI(포커스 = 그 위젯)로, bPauseWhileRuneChoice면 게임을 멈춘다.
  *   끝나면(Resolved) 위젯을 내리고 멈춤을 풀고 입력 모드를 BeginPlay와 같은 게임 입력(ApplyGameInputMode)으로 되돌린다.
  *   위젯이 떠 있는 동안 공격·회피·조사 입력은 무시한다.
+ * - 배낭 (M2-5, 본문 T021):
+ *   - 지도(Tab)가 떠 있는 동안 공격 입력은 무시한다(배낭 칸 클릭이 공격으로 나가지 않게). 이동·회피는 그대로.
+ *   - 퀵슬롯: QuickSlotActions[i](IA_QuickSlot1~3) → 폰 UInventoryComp::UseQuickSlot(i + 1). 3지선다·교체 팝업이 떠 있으면 무시.
+ *   - 교체 팝업: OnPossess·BeginPlay에서 폰의 UInventoryComp::OnPickupBlocked를 구독(폰이 바뀌면 다시)하고, 오면
+ *     ReplaceWidgetClass(WBP_Inventory_Replace)를 만들어 ReplaceWidgetZOrder로 띄우고 Open(인벤토리, Drop).
+ *     이미 떠 있으면 무시. 3지선다와 같은 입력 모드·커서 처리, bPauseWhileReplace면 게임을 멈춘다.
+ *     OnReplaceClosed에서 내리고 멈춤·입력 모드를 되돌린다. 떠 있는 동안 공격·회피·조사·퀵슬롯 입력은 무시한다.
  * 입력 에셋과 조준 설정은 블루프린트 기본값에서 지정한다.
  */
 UCLASS(abstract)
@@ -123,6 +133,22 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "UI")
 	bool bPauseWhileRuneChoice = true;
 
+	/** 소비 아이템 퀵슬롯 (IA_QuickSlot1~3). 0번 = 퀵슬롯 1 (README 3장 `1`·`2`·`3`) */
+	UPROPERTY(EditDefaultsOnly, Category = "Input")
+	TArray<TObjectPtr<UInputAction>> QuickSlotActions;
+
+	/** 배낭이 가득 찼을 때 교체 팝업 (WBP_Inventory_Replace, 부모 UInventoryReplaceWdgt) */
+	UPROPERTY(EditDefaultsOnly, Category = "UI")
+	TSubclassOf<UInventoryReplaceWdgt> ReplaceWidgetClass;
+
+	UPROPERTY(EditDefaultsOnly, Category = "UI")
+	int32 ReplaceWidgetZOrder = 20;
+
+	/** true면 교체 팝업이 떠 있는 동안 게임을 멈춘다 */
+	UPROPERTY(EditDefaultsOnly, Category = "UI")
+	bool bPauseWhileReplace = true;
+
+	virtual void OnPossess(APawn* InPawn) override;
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
 private:
@@ -137,6 +163,24 @@ private:
 
 	UPROPERTY(Transient)
 	TObjectPtr<URuneChoiceWdgt> RuneChoiceWidget;
+
+	/** 폰의 인벤토리 OnPickupBlocked 구독(이전 폰 구독은 해제) */
+	void BindInventory(APawn* InPawn);
+
+	UFUNCTION()
+	void HandlePickupBlocked(ALootDropAct* Drop);
+
+	void HandleReplaceClosed();
+
+	/** 교체 팝업이 떠 있는지 */
+	bool IsReplaceOpen() const;
+
+	void OnQuickSlot(int32 SlotNumber);
+
+	TWeakObjectPtr<UInventoryComp> BoundInventory;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UInventoryReplaceWdgt> ReplaceWidget;
 
 	void OnMove(const FInputActionValue& Value);
 	void OnDodge();

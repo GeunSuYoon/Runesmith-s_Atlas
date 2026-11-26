@@ -116,6 +116,13 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Dungeon")
 	bool SurveyMark(FIntPoint Coord);
 
+	/**
+	 * 현재 층의 칸들을 지도에 드러낸다(탐지 조명탄, M2-5, 본문 T020). 격자 밖·쓰지 않는 칸(Role None)·이미 드러낸 칸은 건너뛰고,
+	 * 새로 드러낸 칸을 FDungeonFloorRecord::RevealedCells에 더한다. 하나라도 더했으면 OnCellsRevealed를 보내고 그 수를 반환한다.
+	 */
+	UFUNCTION(BlueprintCallable, Category = "Dungeon")
+	int32 RevealCells(const TArray<FIntPoint>& Coords);
+
 	// ---- 조회 ----
 
 	UFUNCTION(BlueprintPure, Category = "Dungeon")
@@ -205,6 +212,10 @@ public:
 
 	UPROPERTY(BlueprintAssignable, Category = "Dungeon")
 	FDungeonMarkSurveyedSignature OnMarkSurveyed;
+
+	/** RevealCells로 칸을 새로 드러냈을 때 (지도 화면 갱신용) */
+	UPROPERTY(BlueprintAssignable, Category = "Dungeon")
+	FDungeonBuiltSignature OnCellsRevealed;
 
 	// UTickableWorldSubsystem
 	virtual void Tick(float DeltaTime) override;

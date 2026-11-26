@@ -1,4 +1,4 @@
-#pragma once
+﻿#pragma once
 
 #include "NativeGameplayTags.h"
 
@@ -33,6 +33,7 @@ namespace RATags
 	RA_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ability_Combo);
 	RA_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ability_Dodge);
 	RA_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ability_EnemyAttack);
+	RA_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ability_Item);
 
 	// 쿨다운
 	RA_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Cooldown_Dodge);

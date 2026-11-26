@@ -4,7 +4,10 @@
 #include "Blueprint/UserWidget.h"
 #include "AbilitySystemComponent.h"
 #include "Camera/PlayerCameraManager.h"
+#include "Component/InventoryComp.h"
 #include "Component/RuneCombatComp.h"
+#include "Item/LootDropAct.h"
+#include "Widget/InventoryReplaceWdgt.h"
 #include "Data/RuneDefinitionDA.h"
 #include "Engine/AssetManager.h"
 #include "Engine/Engine.h"
@@ -392,6 +395,34 @@ void ARAPC::ApplyGameInputMode()
 bool ARAPC::IsRuneChoiceOpen() const
 {
 	return RuneChoiceWidget != nullptr;
+}
+
+// ---- 배낭 (M2-5, 본문 T021) ----
+
+void ARAPC::OnPossess(APawn* InPawn)
+{
+	Super::OnPossess(InPawn);
+}
+
+void ARAPC::BindInventory(APawn* InPawn)
+{
+}
+
+void ARAPC::HandlePickupBlocked(ALootDropAct* Drop)
+{
+}
+
+void ARAPC::HandleReplaceClosed()
+{
+}
+
+bool ARAPC::IsReplaceOpen() const
+{
+	return ReplaceWidget != nullptr;
+}
+
+void ARAPC::OnQuickSlot(int32 SlotNumber)
+{
 }
 
 // ---- 테스트용 콘솔 명령 ----

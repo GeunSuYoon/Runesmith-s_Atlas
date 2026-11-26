@@ -1,20 +1,41 @@
-#pragma once
+﻿#pragma once
 
 #include "CoreMinimal.h"
 #include "Blueprint/UserWidget.h"
+#include "Data/InventoryData.h"
 #include "BackpackWdgt.generated.h"
 
+class UButton;
+class UInventoryComp;
+class UInventorySlotWdgt;
 class UPanelWidget;
 class UTextBlock;
 
 /**
- * 탐사 배낭 (README 6.1: 배낭 칸 + 안전 주머니). Tab 지도 화면 오른쪽에 놓인다(UDungeonMapWdgt::Backpack).
- * WBP_Backpack이 이 클래스를 부모로 컨테이너를 미리 만들어 두고, 칸 위젯(SlotWidgetClass)은 RefreshBackpack이 개수만큼 채운다.
+ * 탐사 배낭 (README 6.1: 배낭 칸 + 안전 주머니). 클릭으로 선택 → [버리기]·[사용], 드래그 앤 드롭으로 옮기기·버리기(2026-11-26 사용자 결정).
+ * Tab 지도 화면 오른쪽에 놓인다(UDungeonMapWdgt::Backpack).
+ * WBP_Backpack이 컨테이너·버튼을 미리 만들어 두고, 칸 위젯(SlotWidgetClass = WBP_Inventory_Slot)은 RefreshBackpack이 개수만큼 맞춘다.
+ * 매 프레임 갱신하지 않는다. UInventoryComp::OnInventoryChanged에서만 갱신하고, 칸 위젯은 다시 쓴다. 본문 T021(M2-5).
  *
- * 지금(M1): 칸 내용이 없다. 빈 칸 위젯만 BackpackSlotCount·SafePouchSlotCount 개 만든다.
- * M2-5: 배낭 내용(인벤토리)을 읽어 칸마다 채우고, 인벤토리 변경 델리게이트에서 RefreshBackpack을 부른다.
- *       칸 위젯 C++ 클래스(칸 하나 = 아이템 하나)와 채우는 함수는 그때 이 클래스에 더한다.
- * 매 프레임 갱신하지 않는다. 칸 위젯은 다시 쓰고, 개수가 달라질 때만 만들거나 지운다.
+ * 동작 계약
+ * - NativeConstruct: 소유 플레이어 폰의 UInventoryComp를 찾아 OnInventoryChanged를 구독하고 RefreshBackpack.
+ *   버튼(있으면) DiscardButton·MoveButton·UseButton OnClicked 구독. 폰이 없으면 빈 칸만(SlotCount 기본값) 만든다.
+ *   NativeDestruct에서 구독 해제.
+ * - RefreshBackpack: SlotContainer에 배낭 칸 수, SafePouchContainer에 안전 주머니 칸 수만큼 SyncSlotWidgets로 맞추고
+ *   칸마다 SetSlot(구역, 번호, 내용). 새로 만든 칸의 OnSlotClicked → 선택.
+ *   선택 칸이 비었거나 범위 밖이 되면 선택을 푼다. 그 뒤 RefreshSelection.
+ * - 칸 클릭: 같은 칸이면 선택 해제, 아니면 선택. RefreshSelection.
+ * - RefreshSelection: 칸마다 SetSelected. SelectedNameText·SelectedDescriptionText(있으면)에 선택 아이템 DisplayName·Description(없으면 비움).
+ *   버튼 보이기(Visible/Collapsed, 2026-11-26 사용자 결정):
+ *   - Discard·Move = 선택이 있을 때.
+ *   - Use = 선택 아이템 정의에 UseAbility가 있고 QuickSlot == 0일 때만(1·2·3 퀵슬롯에 올라간 소비템은 키로 쓰므로 버리기만 보인다).
+ *     그래서 퀵슬롯이 없는 소비템은 [버리기]와 [사용]이 함께 보이고, 그 밖의 아이템은 [버리기]만 보인다.
+ * - DiscardButton: 선택 칸 DiscardSlot(즉시 파기, 바닥에 떨어뜨리지 않는다). 선택을 푼다.
+ * - 끌기: 칸끼리는 UInventorySlotWdgt가 MoveSlot, 지도 쪽 버리기 구역(UInventoryDiscardZoneWdgt)에 놓으면 DiscardSlot.
+ *   둘 다 OnInventoryChanged로 이 화면이 다시 채워진다.
+ * - MoveButton: 선택 칸을 반대 구역으로 MoveSlot(반대 구역의 첫 빈 칸, 없으면 반대 구역 0번 칸과 맞바꿈). 선택을 옮긴 칸으로.
+ * - UseButton: 선택 칸 UseSlot.
+ * - PlaceholderText는 쓰지 않는다(있으면 Collapsed).
  */
 UCLASS(Abstract)
 class RA_API UBackpackWdgt : public UUserWidget
@@ -22,17 +43,12 @@ class RA_API UBackpackWdgt : public UUserWidget
 	GENERATED_BODY()
 
 public:
-	/**
-	 * 칸 위젯을 지금 상태로 맞춘다.
-	 * SlotContainer에 BackpackSlotCount개, SafePouchContainer(있으면)에 SafePouchSlotCount개를 SyncSlotWidgets로 맞춘다.
-	 * SlotWidgetClass가 비어 있으면 칸을 만들지 않는다. PlaceholderText(있으면)는 M2-5 전까지 보인다.
-	 */
 	UFUNCTION(BlueprintCallable, Category = "Backpack")
 	void RefreshBackpack();
 
 protected:
-	/** RefreshBackpack을 한 번 부른다. */
 	virtual void NativeConstruct() override;
+	virtual void NativeDestruct() override;
 
 	// ---- 위젯 트리 (WBP_Backpack에서 같은 이름으로 만든다) ----
 
@@ -44,34 +60,72 @@ protected:
 	UPROPERTY(meta = (BindWidgetOptional))
 	TObjectPtr<UPanelWidget> SafePouchContainer;
 
-	/** M2-5 전 안내 문구 */
+	/** M1 안내 문구 (M2-5부터 숨긴다) */
 	UPROPERTY(meta = (BindWidgetOptional))
 	TObjectPtr<UTextBlock> PlaceholderText;
 
+	UPROPERTY(meta = (BindWidgetOptional))
+	TObjectPtr<UTextBlock> SelectedNameText;
+
+	UPROPERTY(meta = (BindWidgetOptional))
+	TObjectPtr<UTextBlock> SelectedDescriptionText;
+
+	/** [버리기] 선택 칸 즉시 파기 */
+	UPROPERTY(meta = (BindWidgetOptional))
+	TObjectPtr<UButton> DiscardButton;
+
+	/** [주머니로/배낭으로] 선택 칸을 반대 구역으로 */
+	UPROPERTY(meta = (BindWidgetOptional))
+	TObjectPtr<UButton> MoveButton;
+
+	/** [사용] 선택 칸 사용 (퀵슬롯이 없는 소비템만) */
+	UPROPERTY(meta = (BindWidgetOptional))
+	TObjectPtr<UButton> UseButton;
+
 	// ---- 설정 ----
 
-	/** 칸 하나의 위젯 (WBP_Backpack_Slot). 비우면 칸을 만들지 않는다 */
+	/** 칸 하나의 위젯 (WBP_Inventory_Slot). 비우면 칸을 만들지 않는다 */
 	UPROPERTY(EditDefaultsOnly, Category = "Backpack")
-	TSubclassOf<UUserWidget> SlotWidgetClass;
+	TSubclassOf<UInventorySlotWdgt> SlotWidgetClass;
 
-	/** 배낭 칸 수 (README 6.1). M2-5에서 배낭 데이터가 생기면 그 값을 따른다 */
+	/** 인벤토리를 찾지 못했을 때(에디터 미리보기 등) 만들 빈 칸 수 */
 	UPROPERTY(EditDefaultsOnly, Category = "Backpack", meta = (ClampMin = "0"))
 	int32 BackpackSlotCount = 6;
 
-	/** 안전 주머니 칸 수 (README 6.1) */
 	UPROPERTY(EditDefaultsOnly, Category = "Backpack", meta = (ClampMin = "0"))
 	int32 SafePouchSlotCount = 1;
 
 private:
 	/**
-	 * Container의 칸 위젯 수를 Count에 맞춘다. 모자라면 SlotWidgetClass로 만들어 Container와 InOutSlots에 더하고,
-	 * 남으면 뒤에서부터 Container에서 빼고 InOutSlots에서 지운다. Container가 없으면 아무것도 하지 않는다.
+	 * Container의 칸 위젯 수를 Count에 맞춘다. 모자라면 SlotWidgetClass로 만들어 Container와 InOutSlots에 더하고
+	 * (클릭 델리게이트 구독), 남으면 뒤에서부터 Container에서 빼고 InOutSlots에서 지운다. Container가 없으면 아무것도 하지 않는다.
 	 */
-	void SyncSlotWidgets(UPanelWidget* Container, int32 Count, TArray<TObjectPtr<UUserWidget>>& InOutSlots);
+	void SyncSlotWidgets(UPanelWidget* Container, int32 Count, TArray<TObjectPtr<UInventorySlotWdgt>>& InOutSlots);
+
+	UFUNCTION()
+	void HandleInventoryChanged();
+
+	void HandleSlotClicked(UInventorySlotWdgt* SlotWidget);
+	void RefreshSelection();
+
+	UFUNCTION()
+	void HandleDiscardClicked();
+
+	UFUNCTION()
+	void HandleMoveClicked();
+
+	UFUNCTION()
+	void HandleUseClicked();
+
+	TWeakObjectPtr<UInventoryComp> InventoryComp;
+
+	bool bHasSelection = false;
+	EInventorySection SelectedSection = EInventorySection::Backpack;
+	int32 SelectedIndex = INDEX_NONE;
 
 	UPROPERTY(Transient)
-	TArray<TObjectPtr<UUserWidget>> BackpackSlots;
+	TArray<TObjectPtr<UInventorySlotWdgt>> BackpackSlots;
 
 	UPROPERTY(Transient)
-	TArray<TObjectPtr<UUserWidget>> SafePouchSlots;
+	TArray<TObjectPtr<UInventorySlotWdgt>> SafePouchSlots;
 };

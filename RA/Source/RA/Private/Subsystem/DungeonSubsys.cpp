@@ -968,6 +968,12 @@ bool UDungeonSubsys::SetEdge(FIntPoint Coord, EDungeonDir Dir, EDungeonEdge NewE
 	return true;
 }
 
+int32 UDungeonSubsys::RevealCells(const TArray<FIntPoint>& Coords)
+{
+	// 본문: T020
+	return 0;
+}
+
 bool UDungeonSubsys::SurveyMark(FIntPoint Coord)
 {
 	const FDungeonCell* Cell = Layout.FindCell(Coord);
