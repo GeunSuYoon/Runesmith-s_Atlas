@@ -82,6 +82,9 @@ protected:
 	UPROPERTY(EditAnywhere, Category = "Map|Color")
 	FLinearColor DefaultCellColor = FLinearColor(0.55f, 0.5f, 0.45f);
 
+	UPROPERTY(EditDefaultsOnly, Category = "Map|Color", meta = (ClampMin = "0", ClampMax = "1"))
+	float RevealedCellOpacity = 0.4f;
+
 	UPROPERTY(EditAnywhere, Category = "Map|Color")
 	FLinearColor PassageColor = FLinearColor(0.75f, 0.7f, 0.6f);
 
