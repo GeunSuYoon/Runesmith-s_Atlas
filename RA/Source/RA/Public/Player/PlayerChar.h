@@ -51,5 +51,21 @@ public:
 
 	URuneCombatComp* GetRuneCombatComp() const { return RuneCombatComp.Get(); }
 
+	/**
+	 * 타격감 카메라 줌. 카메라 붐 길이를 ZoomRatio만큼 InTime 동안 당겼다가 OutTime 동안 되돌린다(실제 시간, 히트 스톱 중에도 진행).
+	 * 진행 중에 다시 부르면 원래 길이를 기준으로 처음부터 다시 한다. 수치는 무기 데이터(FWeaponComboStep::ImpactCameraZoom*)에서 온다.
+	 */
+	void PlayImpactZoom(float ZoomRatio, float InTime, float OutTime);
+
+private:
+	void UpdateImpactZoom();
+
+	/** 줌을 시작하기 전 붐 길이 (진행 중일 때만 유효) */
+	float ZoomBaseArmLength = 0.f;
+	float ZoomRatio = 0.f;
+	float ZoomInTime = 0.f;
+	float ZoomOutTime = 0.f;
+	/** 줌 시작 실제 시각(FPlatformTime::Seconds). 0보다 작으면 줌 없음 */
+	double ZoomStartTime = -1.0;
 };
 

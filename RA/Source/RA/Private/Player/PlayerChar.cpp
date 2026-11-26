@@ -62,5 +62,50 @@ void APlayerChar::Tick(float DeltaSeconds)
 {
     Super::Tick(DeltaSeconds);
 
-	// stub
+	UpdateImpactZoom();
+}
+
+void APlayerChar::PlayImpactZoom(float InZoomRatio, float InTime, float OutTime)
+{
+	if (!CameraBoom || InZoomRatio <= 0.f)
+	{
+		return;
+	}
+
+	if (ZoomStartTime < 0.0)
+	{
+		ZoomBaseArmLength = CameraBoom->TargetArmLength;
+	}
+	ZoomRatio = FMath::Clamp(InZoomRatio, 0.f, 0.9f);
+	ZoomInTime = FMath::Max(InTime, 0.f);
+	ZoomOutTime = FMath::Max(OutTime, 0.f);
+	ZoomStartTime = FPlatformTime::Seconds();
+	UpdateImpactZoom();
+}
+
+void APlayerChar::UpdateImpactZoom()
+{
+	if (ZoomStartTime < 0.0 || !CameraBoom)
+	{
+		return;
+	}
+
+	// 히트 스톱(전역 시간 배율) 중에도 같은 속도로 움직이도록 실제 시간으로 잰다.
+	const float Elapsed = static_cast<float>(FPlatformTime::Seconds() - ZoomStartTime);
+	float Alpha = 0.f;
+	if (Elapsed < ZoomInTime)
+	{
+		Alpha = FMath::InterpEaseOut(0.f, 1.f, Elapsed / ZoomInTime, 2.f);
+	}
+	else if (Elapsed < ZoomInTime + ZoomOutTime)
+	{
+		Alpha = FMath::InterpEaseInOut(1.f, 0.f, (Elapsed - ZoomInTime) / ZoomOutTime, 2.f);
+	}
+	else
+	{
+		CameraBoom->TargetArmLength = ZoomBaseArmLength;
+		ZoomStartTime = -1.0;
+		return;
+	}
+	CameraBoom->TargetArmLength = ZoomBaseArmLength * (1.f - ZoomRatio * Alpha);
 }
