@@ -1,4 +1,4 @@
-#pragma once
+﻿#pragma once
 
 #include "CoreMinimal.h"
 #include "Blueprint/UserWidget.h"
@@ -23,7 +23,7 @@ class UDungeonSubsys;
  * - UDungeonSubsys::OnCellEntered·OnMarkSurveyed·OnEdgeChanged: RefreshInfo
  * - ShiftViewedFloor(ARAPC의 IA_MapFloor): 볼 층을 바꾸고 MapGrid->SetViewedFloor → RefreshInfo
  *
- * 클릭을 막지 않는다(NativeConstruct에서 HitTestInvisible). 문구·글꼴·배치는 모두 WBP 위젯 트리에서 바꾼다.
+ * 자신은 클릭을 막지 않고 자식(배낭 칸·버튼)만 클릭을 받는다(NativeConstruct에서 SelfHitTestInvisible, M2-5). OnCellsRevealed(조명탄)에도 RefreshInfo. 문구·글꼴·배치는 모두 WBP 위젯 트리에서 바꾼다.
  */
 UCLASS(Abstract)
 class RA_API UDungeonMapWdgt : public UUserWidget
@@ -109,6 +109,10 @@ private:
 
 	UFUNCTION()
 	void HandleMarkSurveyed(FIntPoint Coord, FName MarkRowName);
+
+	/** 탐지 조명탄으로 칸을 드러냈을 때 (M2-5) */
+	UFUNCTION()
+	void HandleCellsRevealed();
 
 	/** INDEX_NONE이면 현재 층을 따라간다 */
 	int32 ViewedFloor = INDEX_NONE;

@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "Data/DungeonLayout.h"
+#include "Data/InventoryData.h"
 #include "ExpeditionData.generated.h"
 
 class UDungeonDefinitionDA;
@@ -103,6 +104,10 @@ struct RA_API FExpeditionLaunch
 	/** 들고 간 보관 지도. CarriedMap.IsValid()가 false면 새 지도로 출정 (MapSeed는 던전 정의 값, 0이면 무작위) */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Expedition")
 	FStoredMap CarriedMap;
+
+	/** 출정 준비물(소비템 등). 던전에서 UInventoryComp::BeginPlay가 배낭에 넣는다. 거점 상점·보관함(M2-3)이 채운다 */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Expedition")
+	TArray<FItemStack> Loadout;
 };
 
 /** 무사 귀환 뒤 거점에서 판매/보관을 고르기 전까지 남아 있는 이번 출정의 지도 */
@@ -124,4 +129,8 @@ struct RA_API FExpeditionResult
 	/** 보관 지도를 들고 갔다면 그 지도의 ID. 다시 보관할 때 이 ID를 그대로 쓴다. 새 지도면 무효 */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Expedition")
 	FGuid SourceMapId;
+
+	/** 귀환한 순간의 배낭·안전 주머니 (M2-5에서 기록만 한다. 부산물 자동 판매·거점 자산 이동은 M2-6 정산) */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Expedition")
+	FInventorySnapshot Inventory;
 };

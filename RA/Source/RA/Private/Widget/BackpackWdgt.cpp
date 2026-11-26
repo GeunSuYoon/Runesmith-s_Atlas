@@ -1,7 +1,13 @@
-#include "Widget/BackpackWdgt.h"
+﻿#include "Widget/BackpackWdgt.h"
 
+#include "Component/InventoryComp.h"
+#include "Components/Button.h"
 #include "Components/PanelWidget.h"
 #include "Components/TextBlock.h"
+#include "Data/ItemDefinitionDA.h"
+#include "Widget/InventorySlotWdgt.h"
+
+// 본문: T021 (M1 동작: 빈 칸만 만든다)
 
 void UBackpackWdgt::NativeConstruct()
 {
@@ -9,17 +15,18 @@ void UBackpackWdgt::NativeConstruct()
 	RefreshBackpack();
 }
 
+void UBackpackWdgt::NativeDestruct()
+{
+	Super::NativeDestruct();
+}
+
 void UBackpackWdgt::RefreshBackpack()
 {
 	SyncSlotWidgets(SlotContainer, BackpackSlotCount, BackpackSlots);
 	SyncSlotWidgets(SafePouchContainer, SafePouchSlotCount, SafePouchSlots);
-	if (PlaceholderText)
-	{
-		PlaceholderText->SetVisibility(ESlateVisibility::HitTestInvisible);
-	}
 }
 
-void UBackpackWdgt::SyncSlotWidgets(UPanelWidget* Container, int32 Count, TArray<TObjectPtr<UUserWidget>>& InOutSlots)
+void UBackpackWdgt::SyncSlotWidgets(UPanelWidget* Container, int32 Count, TArray<TObjectPtr<UInventorySlotWdgt>>& InOutSlots)
 {
 	if (!Container)
 	{
@@ -35,11 +42,39 @@ void UBackpackWdgt::SyncSlotWidgets(UPanelWidget* Container, int32 Count, TArray
 
 	while (SlotWidgetClass && InOutSlots.Num() < Count)
 	{
-		UUserWidget* SlotWidget = CreateWidget<UUserWidget>(this, SlotWidgetClass);
+		UInventorySlotWdgt* SlotWidget = CreateWidget<UInventorySlotWdgt>(this, SlotWidgetClass);
 		if (!SlotWidget || !Container->AddChild(SlotWidget))
 		{
 			break;
 		}
 		InOutSlots.Add(SlotWidget);
 	}
+}
+
+void UBackpackWdgt::HandleInventoryChanged()
+{
+}
+
+void UBackpackWdgt::HandleSlotClicked(UInventorySlotWdgt* SlotWidget)
+{
+}
+
+void UBackpackWdgt::HandleSlotRightClicked(UInventorySlotWdgt* SlotWidget)
+{
+}
+
+void UBackpackWdgt::RefreshSelection()
+{
+}
+
+void UBackpackWdgt::HandleDiscardClicked()
+{
+}
+
+void UBackpackWdgt::HandleMoveClicked()
+{
+}
+
+void UBackpackWdgt::HandleUseClicked()
+{
 }

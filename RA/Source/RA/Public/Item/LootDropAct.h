@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
+#include "Interface/InteractIntf.h"
 #include "UObject/PrimaryAssetId.h"
 #include "LootDropAct.generated.h"
 
@@ -10,16 +11,20 @@ class USphereComponent;
 
 /**
  * 바닥에 떨어진 부산물 (M2-4, 본문 T015). 적이 죽을 때 AEnemyChar::SpawnDrops가 스폰한다.
- * 획득(배낭에 넣기)은 인벤토리(M2-5)에서 붙인다. 그때 IInteractIntf 또는 PickupSphere 겹침으로 획득하고,
- * 배낭이 가득 차면 교체 팝업(README 6.1)을 띄운다. 지금은 보이기만 하고 사라지지 않는다.
  *
  * 동작 계약
  * - 생성자: 루트 PickupSphere(겹침 전용, Pawn과 Overlap, PickupRadius), 그 아래 Mesh(충돌 없음, 엔진 구체 기본, DropColor).
  * - InitializeDrop(ItemId, Count): 값을 저장하고 OnDropInitialized(BP: 아이콘·메시 교체).
  * - BeginPlay: PopHeight > 0이면 PopDuration 동안 위로 살짝 튀었다 내려오는 연출(물리 없이 보간, 선택 구현).
+ * 획득 (M2-5, 본문 T019, README 6.1)
+ * - NotifyActorBeginOverlap: 겹친 폰에 UInventoryComp가 있으면 TryPickup(this). 다 들어가면 컴포넌트가 이 액터를 지운다.
+ *   배낭이 가득 차면 컴포넌트가 OnPickupBlocked(this)를 보내고(ARAPC가 교체 팝업을 띄운다) 이 액터는 남는다.
+ * - IInteractIntf: 다시 겹치지 않아도 E로 주울 수 있게 한다. CanInteract = 폰에 UInventoryComp가 있고 Count > 0.
+ *   Interact = TryPickup(this) (가득 차 있으면 다시 교체 팝업).
+ * - SetCount: 일부만 주웠을 때 남은 개수. 0 이하면 지운다.
  */
 UCLASS()
-class RA_API ALootDropAct : public AActor
+class RA_API ALootDropAct : public AActor, public IInteractIntf
 {
 	GENERATED_BODY()
 
@@ -29,6 +34,12 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Loot")
 	void InitializeDrop(FPrimaryAssetId InItemId, int32 InCount);
 
+	UFUNCTION(BlueprintCallable, Category = "Loot")
+	void SetCount(int32 NewCount);
+
+	virtual bool CanInteract_Implementation(APawn* InstigatorPawn) const override;
+	virtual void Interact_Implementation(APawn* InstigatorPawn) override;
+
 	UFUNCTION(BlueprintPure, Category = "Loot")
 	FPrimaryAssetId GetItemId() const { return ItemId; }
 
@@ -37,6 +48,7 @@ public:
 
 protected:
 	virtual void BeginPlay() override;
+	virtual void NotifyActorBeginOverlap(AActor* OtherActor) override;
 
 	/** 값이 정해진 뒤 (BP 연출) */
 	UFUNCTION(BlueprintImplementableEvent, Category = "Loot")
@@ -48,7 +60,7 @@ protected:
 	UPROPERTY(VisibleAnywhere, Category = "Loot")
 	TObjectPtr<UStaticMeshComponent> Mesh;
 
-	/** 획득 범위 반지름(cm, M2-5에서 쓴다) */
+	/** 획득 범위 반지름(cm) */
 	UPROPERTY(EditDefaultsOnly, Category = "Loot", meta = (ClampMin = "0"))
 	float PickupRadius = 80.f;
 

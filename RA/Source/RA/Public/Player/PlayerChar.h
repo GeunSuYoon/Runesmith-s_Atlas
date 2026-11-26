@@ -1,4 +1,4 @@
-// Copyright Epic Games, Inc. All Rights Reserved.
+﻿// Copyright Epic Games, Inc. All Rights Reserved.
 
 #pragma once
 
@@ -9,6 +9,7 @@
 class UCameraComponent;
 class USpringArmComponent;
 class URuneCombatComp;
+class UInventoryComp;
 
 /**
  *  A controllable top-down perspective character
@@ -32,6 +33,10 @@ private:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Components", meta = (AllowPrivateAccess = "true"))
 	TObjectPtr<URuneCombatComp> RuneCombatComp;
 
+	/** 탐사 배낭 + 안전 주머니 (M2-5) */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Components", meta = (AllowPrivateAccess = "true"))
+	TObjectPtr<UInventoryComp> InventoryComp;
+
 public:
 
 	/** Constructor */
@@ -50,6 +55,8 @@ public:
 	USpringArmComponent* GetCameraBoom() const { return CameraBoom.Get(); }
 
 	URuneCombatComp* GetRuneCombatComp() const { return RuneCombatComp.Get(); }
+
+	UInventoryComp* GetInventoryComp() const { return InventoryComp.Get(); }
 
 	/**
 	 * 타격감 카메라 줌. 카메라 붐 길이를 ZoomRatio만큼 InTime 동안 당겼다가 OutTime 동안 되돌린다(실제 시간, 히트 스톱 중에도 진행).
