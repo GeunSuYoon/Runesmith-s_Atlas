@@ -1,5 +1,7 @@
 #include "Item/LootDropAct.h"
 
+#include "Component/InventoryComp.h"
+#include "GameFramework/Pawn.h"
 #include "Components/SphereComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
@@ -53,18 +55,32 @@ void ALootDropAct::BeginPlay()
 	Mesh->SetVectorParameterValueOnMaterials(TEXT("Color"), FVector(DropColor.R, DropColor.G, DropColor.B));
 }
 
-// 획득 본문: T019
-
 void ALootDropAct::SetCount(int32 NewCount)
 {
+	if (IsActorBeingDestroyed())
+	{
+		return;
+	}
 	Count = NewCount;
+	if (Count <= 0)
+	{
+		Destroy();
+	}
 }
 
 bool ALootDropAct::CanInteract_Implementation(APawn* InstigatorPawn) const
 {
-	return false;
+	return !IsActorBeingDestroyed() && Count > 0 && IsValid(InstigatorPawn)
+		&& InstigatorPawn->FindComponentByClass<UInventoryComp>() != nullptr;
 }
 
 void ALootDropAct::Interact_Implementation(APawn* InstigatorPawn)
 {
+	if (!IsActorBeingDestroyed() && Count > 0 && IsValid(InstigatorPawn))
+	{
+		if (UInventoryComp* Inventory = InstigatorPawn->FindComponentByClass<UInventoryComp>())
+		{
+			Inventory->TryPickup(this);
+		}
+	}
 }

@@ -1,6 +1,7 @@
-﻿#include "Data/ItemDefinitionDA.h"
+#include "Data/ItemDefinitionDA.h"
 
-// 본문: T019
+#include "Engine/AssetManager.h"
+#include "RA.h"
 
 FPrimaryAssetId UItemDefinitionDA::GetPrimaryAssetId() const
 {
@@ -9,5 +10,16 @@ FPrimaryAssetId UItemDefinitionDA::GetPrimaryAssetId() const
 
 UItemDefinitionDA* UItemDefinitionDA::Resolve(const FPrimaryAssetId& ItemId)
 {
-	return nullptr;
+	if (!ItemId.IsValid())
+	{
+		return nullptr;
+	}
+
+	const FSoftObjectPath Path = UAssetManager::Get().GetPrimaryAssetPath(ItemId);
+	UItemDefinitionDA* Definition = Path.IsValid() ? Cast<UItemDefinitionDA>(Path.TryLoad()) : nullptr;
+	if (!Definition)
+	{
+		UE_LOG(LogRA, Warning, TEXT("[Inventory] Missing item definition: %s"), *ItemId.ToString());
+	}
+	return Definition;
 }
