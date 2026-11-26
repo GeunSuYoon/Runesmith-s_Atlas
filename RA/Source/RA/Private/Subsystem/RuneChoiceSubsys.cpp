@@ -35,7 +35,26 @@ bool URuneChoiceSubsys::RequestRuneChoice(APawn* Chooser, const URuneChoicePoolD
 
 	EnsureChoiceStream();
 	TArray<URuneDefinitionDA*> DrawnChoices;
-	Pool->DrawChoices(RuneCombat->GetRuneStacks(), ChoiceStream, DrawnChoices);
+
+	// 같은 Source가 건너뛰었던 후보가 있으면 새로 뽑지 않고 그대로 연다.
+	TArray<TWeakObjectPtr<URuneDefinitionDA>> Remembered;
+	if (Pool->bRememberSkippedChoices && Source && SkippedChoices.RemoveAndCopyValue(Source, Remembered))
+	{
+		const TMap<FName, int32>& Stacks = RuneCombat->GetRuneStacks();
+		for (const TWeakObjectPtr<URuneDefinitionDA>& WeakRune : Remembered)
+		{
+			URuneDefinitionDA* Rune = WeakRune.Get();
+			if (!Rune || (Pool->bExcludeMaxStacked && Stacks.FindRef(Rune->GetRuneId()) >= FMath::Max(Rune->MaxStack, 1)))
+			{
+				continue;
+			}
+			DrawnChoices.Add(Rune);
+		}
+	}
+	if (DrawnChoices.IsEmpty())
+	{
+		Pool->DrawChoices(RuneCombat->GetRuneStacks(), ChoiceStream, DrawnChoices);
+	}
 	if (DrawnChoices.IsEmpty())
 	{
 		return false;
@@ -45,6 +64,7 @@ bool URuneChoiceSubsys::RequestRuneChoice(APawn* Chooser, const URuneChoicePoolD
 	PendingRequest.Source = Source;
 	PendingRequest.Choices.Append(DrawnChoices);
 	PendingRequest.bCanSkip = Pool->bCanSkip;
+	bPendingRemembersSkipped = Pool->bRememberSkippedChoices;
 	bHasPendingRequest = true;
 
 	UE_LOG(LogRuneChoice, Log, TEXT("%s 룬 선택 요청: %s, 후보 %d개"), *GetNameSafe(Chooser), *GetNameSafe(Source), DrawnChoices.Num());
@@ -98,6 +118,15 @@ bool URuneChoiceSubsys::SkipRuneChoice()
 
 	UObject* Source = PendingRequest.Source.Get();
 	UE_LOG(LogRuneChoice, Log, TEXT("%s 룬 선택 건너뜀: %s"), *GetNameSafe(PendingRequest.Chooser.Get()), *GetNameSafe(Source));
+	if (bPendingRemembersSkipped && Source)
+	{
+		TArray<TWeakObjectPtr<URuneDefinitionDA>>& Saved = SkippedChoices.FindOrAdd(Source);
+		Saved.Reset();
+		for (URuneDefinitionDA* Rune : PendingRequest.Choices)
+		{
+			Saved.Add(Rune);
+		}
+	}
 	PendingRequest = {};
 	bHasPendingRequest = false;
 

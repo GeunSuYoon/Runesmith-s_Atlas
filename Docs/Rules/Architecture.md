@@ -142,6 +142,7 @@ README 5장 6종의 1·2·3중첩을 **데이터 추가만으로** 표현하도�
 | 데이터 | 후보 풀 = `URuneChoicePoolDA`(항목별 비중, 후보 수 3, 최대 중첩 룬 제외, 건너뛰기 허용). 던전 정의 `RuneChoicePool`이 기본이고 성소는 `OverridePool`로 바꿀 수 있다. |
 | 시드 | 추첨 난수열은 `RunSeed`로 초기화한다(README 1장 "룬 성소 보상은 RunSeed"). |
 | 룬 성소 | `ARuneShrineAct`(`IInteractIntf`) 발견물. `DiscoveryTable` 행으로 배치된다. 고르면 사용 처리, 건너뛰면 다시 쓸 수 있다. |
+| 건너뛴 후보 기억 (2026-11-26, 사용자 결정) | 건너뛰고 다시 열어 새로 뽑는 것을 막는다. 풀의 `bRememberSkippedChoices`(기본 true)면 `URuneChoiceSubsys`가 건너뛴 후보를 Source(성소 등)별로 기억해, 같은 Source가 다시 열면 같은 후보를 보여 준다. 그사이 최대 중첩이 된 룬은 빼고, 다 빠지면 새로 뽑는다. |
 | 전투 보상 | 적(M2-4)이 `RequestCombatRewardChoice(폰, Source)`를 부른다. 언제 부를지(방 정리, 확률)는 M2-4에서 정한다. |
 | 소켓 | 무기 소켓 수 제한은 M2-2에서 `ConfirmRuneChoice`에 더한다. 지금은 제한 없이 더한다. |
 
@@ -305,7 +306,8 @@ UAttributeSet
 | `/Game/RA/Test/006_ExpeditionLoop/Lvl_Test_ExpeditionLoop` | (레벨) | `Lvl_Town` 복제. GameMode Override = `GM_Test_ExpeditionLoop` |
 | `/Game/RA/Test/007_UIWidgetRefresh/GM_Test_UIWidgetRefresh` | `ARAGM` | `Lvl_Test_UIWidgetRefresh` Override. `DefaultPawnClass` = None, `PlayerControllerClass` = `PC_Town`(재사용) |
 | `/Game/RA/Test/007_UIWidgetRefresh/Lvl_Test_UIWidgetRefresh` | (레벨) | `Lvl_Test_ExpeditionLoop` 복제. GameMode Override = `GM_Test_UIWidgetRefresh` |
-| `/Game/RA/Test/008_OpenedWallKeep/GM_Test_OpenedWallKeep` | `ARAGM` | `GM_Test_ExpeditionLoop` 복제. `Lvl_Test_OpenedWallKeep` Override. `DefaultPawnClass` = None, `PlayerControllerClass` = `PC_Town`(재사용) || `/Game/RA/Test/008_OpenedWallKeep/Lvl_Test_OpenedWallKeep` | (레벨) | `Lvl_Test_ExpeditionLoop` 복제. GameMode Override = `GM_Test_OpenedWallKeep`. 거점에서 출정 → 벽 파괴 → 보관 → 재출정 확인용 |
+| `/Game/RA/Test/008_OpenedWallKeep/GM_Test_OpenedWallKeep` | `ARAGM` | `GM_Test_ExpeditionLoop` 복제. `Lvl_Test_OpenedWallKeep` Override. `DefaultPawnClass` = None, `PlayerControllerClass` = `PC_Town`(재사용) |
+| `/Game/RA/Test/008_OpenedWallKeep/Lvl_Test_OpenedWallKeep` | (레벨) | `Lvl_Test_ExpeditionLoop` 복제. GameMode Override = `GM_Test_OpenedWallKeep`. 거점에서 출정 → 벽 파괴 → 보관 → 재출정 확인용 |
 | `/Game/RA/Test/009_RuneEffects/DT_Test_RuneEffects_DummyStats` | `UDataTable` (`AttributeMetaData`) | `DT_Test_PlayerMoveCombo_DummyStats` 복제. `StatAttrSet.MaxHealth`·`Health` = 2000 |
 | `/Game/RA/Test/009_RuneEffects/BP_Test_RuneEffects_Dummy` | `ACombatChar` | `BP_Test_PlayerMoveCombo_Dummy` 복제. `InitStatsTable` = `DT_Test_RuneEffects_DummyStats`, `DefaultOwnedTags` = `Team.Enemy`, 이동 속도 0 |
 | `/Game/RA/Test/009_RuneEffects/BP_Test_RuneEffects_Player` | `BP_PlayerChar` | `RuneCombatComp.BaseRunes` = `DA_Rune_Break` ×3 (Details에서 교체 시험용) |
@@ -367,7 +369,7 @@ UAttributeSet
 | `ARuneKnockbackAct` | `Public/Rune/RuneKnockbackAct.h` | 대상 캐릭터를 정면 방향으로 `Distance`/`Duration`만큼 sweep 이동(`Status.Knockback`). 다른 적에 막히면 `PawnHitEffect`를 둘에 주고 깊이 < `MaxChainDepth`면 부딪힌 적에 넉백을 이어 놓는다. 벽에 막히면 `WallHitEffect` × `WallHitDamageMultiplier`. |
 | `ARuneChainAct` | `Public/Rune/RuneChainAct.h` | 시작 대상 주변 `Radius` 안의 대상 `MaxTargets`명에게 `LinkInterval` 간격으로 `Effect`를 잇는다(`bHopFromLastTarget`면 사슬). `OnChainLink`로 BP 연출. |
 | `URuneFollowUpGA` | `Public/GAS/Ability/RuneFollowUpGA.h` | 룬 후속 효과 어빌리티(본문 T009). `FRuneStackLevel::GrantedAbilities`로 주인에게 주어지고 BP의 `AbilityTriggers`로 발동한다. `Delay`(대기, `DelayResetEventTags`로 재시작) → `SelfEffect` 적용 / `SpawnEffectActor` 놓기(SetByCaller × 트리거 크기). 발동 횟수 `MaxActivations`는 `ActivationResetEventTags`로 초기화. |
-| `URuneChoicePoolDA` | `Public/Data/RuneChoicePoolDA.h` | 3지선다 후보 풀(본문 T011). `Entries`(룬·비중), `ChoiceCount`(3), `bExcludeMaxStacked`, `bCanSkip`. `DrawChoices`는 비복원 가중 추첨. |
+| `URuneChoicePoolDA` | `Public/Data/RuneChoicePoolDA.h` | 3지선다 후보 풀(본문 T011). `Entries`(룬·비중), `ChoiceCount`(3), `bExcludeMaxStacked`, `bCanSkip`, `bRememberSkippedChoices`. `DrawChoices`는 비복원 가중 추첨. |
 | `URuneChoiceSubsys` | `Public/Subsystem/RuneChoiceSubsys.h` | 3지선다 진행(본문 T011). `RequestRuneChoice(폰, 풀, Source)`·`RequestCombatRewardChoice`(M2-4 진입점)·`ConfirmRuneChoice`(→ `AddRunTempRune`)·`SkipRuneChoice`, `OnRuneChoiceRequested`·`OnRuneChoiceResolved`. 추첨 난수열은 `RunSeed`로 초기화. 한 번에 하나만. |
 | `ARuneShrineAct` | `Public/Level/RuneShrineAct.h` | 룬 성소 발견물(`IInteractIntf`, 본문 T011). E → 풀(`OverridePool` 또는 던전 정의 `RuneChoicePool`)로 3지선다 요청 → 고르면 사용 처리(`UsedColor`, `OnShrineUsed`), 건너뛰면 다시 쓸 수 있다. |
 | `URuneChoiceWdgt` | `Public/Widget/RuneChoiceWdgt.h` | 3지선다 화면(`WBP_Rune_Choice`, 본문 T011). `BindWidget` `ChoiceContainer`, 선택 `SkipButton`. `SetRequest`가 후보 수만큼 `EntryWidgetClass` 항목을 맞춘다. 문구는 WBP. |
@@ -396,6 +398,6 @@ UAttributeSet
 ### 알려진 제한
 
 - 콤보 판정은 자기 자신만 제외한다. 팀 구분이 없어서 적끼리도 맞을 수 있다. 적을 만드는 M2-4에서 팀 필터를 추가한다.
-- 룬: `Event.Rune.EnemyKill`을 보내는 쪽이 아직 없다(적 M2-4). 룬 6종의 1~3중첩은 M2-1 구조(위 "룬 후속 효과")만 있고 본문(T009~T011)과 에셋(T012~T013)은 진행 중이다. 불꽃 3중첩·흡혈 처치 회복은 처치 훅(M2-4)이 생겨야 동작한다. 기절·넉백·경직 저항이 적 행동을 멈추는 처리는 M2-4. 귀환 시 임시 룬 비우기는 M1-4에 연결했고, 해금률 누적 등 나머지 정산은 M2-6.
+- 룬: `Event.Rune.EnemyKill`을 보내는 쪽이 아직 없다(적 M2-4). 룬 6종의 1~3중첩과 3지선다는 M2-1에서 본문(T009~T011)·에셋(T012~T013)까지 붙었다. 불꽃 3중첩·흡혈 처치 회복은 처치 훅(M2-4)이 생겨야 동작한다. 기절·넉백·경직 저항이 적 행동을 멈추는 처리는 M2-4. 귀환 시 임시 룬 비우기는 M1-4에 연결했고, 해금률 누적 등 나머지 정산은 M2-6.
 - 던전: 적이 아직 없다. 귀환·보관·재출정은 M1-4에서 붙였고 저장은 M2-6에서 붙인다. 내비게이션 메시는 아직 없다(M2-4 적 AI에서 동적 내비메시를 정한다).
 - 무기 메시 부착(`UWeaponDefinitionDA::Mesh`, `AttachSocketName`)은 데이터만 있고 부착 코드는 아직 없다. 망치 메시가 생기면 추가한다.

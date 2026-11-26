@@ -51,6 +51,8 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FRuneChoiceResolvedSignature, UObje
  *   요청을 비운 뒤 OnRuneChoiceResolved(Source, 룬)를 브로드캐스트한다. 범위 밖이면 false.
  *   (무기 소켓 수 제한은 M2-2에서 여기에 더한다.)
  * - SkipRuneChoice: bCanSkip일 때만. 요청을 비우고 OnRuneChoiceResolved(Source, nullptr).
+ *   풀의 bRememberSkippedChoices면 그 후보를 Source별로 기억하고, 같은 Source의 다음 RequestRuneChoice는 새로 뽑지 않고 그 후보를 연다
+ *   (그사이 최대 중첩이 된 룬은 bExcludeMaxStacked면 빼고, 남은 후보가 없으면 새로 뽑는다).
  * - Deinitialize·레벨 이동 때 진행 중인 요청은 버린다(브로드캐스트하지 않는다).
  */
 UCLASS()
@@ -99,6 +101,12 @@ private:
 	FRuneChoiceRequest PendingRequest;
 
 	bool bHasPendingRequest = false;
+
+	/** 지금 열린 요청에 쓴 풀의 bRememberSkippedChoices */
+	bool bPendingRemembersSkipped = false;
+
+	/** 건너뛴 요청의 후보 (Source → 후보). 같은 Source가 다시 열 때 쓰고 지운다. */
+	TMap<TWeakObjectPtr<UObject>, TArray<TWeakObjectPtr<URuneDefinitionDA>>> SkippedChoices;
 
 	FRandomStream ChoiceStream;
 

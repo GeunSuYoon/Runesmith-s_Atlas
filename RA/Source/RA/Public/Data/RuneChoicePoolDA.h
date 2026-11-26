@@ -55,4 +55,11 @@ public:
 	/** true면 고르지 않고 닫을 수 있다(성소는 다시 쓸 수 있게 남는다) */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Rune Choice")
 	bool bCanSkip = true;
+
+	/**
+	 * true면 건너뛴 3지선다의 후보를 요청한 쪽(Source, 예: 룬 성소)마다 기억했다가, 같은 쪽이 다시 열면 같은 후보를 보여 준다
+	 * (건너뛰고 다시 열어 새로 뽑는 것을 막는다). 그사이 최대 중첩이 된 후보는 bExcludeMaxStacked면 빼고, 다 빠지면 새로 뽑는다.
+	 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Rune Choice", meta = (EditCondition = "bCanSkip"))
+	bool bRememberSkippedChoices = true;
 };
