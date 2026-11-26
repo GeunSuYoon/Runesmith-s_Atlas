@@ -17,6 +17,7 @@
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/RootMotionSource.h"
 #include "RA.h"
+#include "Subsystem/EnemyTelegraphSubsys.h"
 #include "TimerManager.h"
 
 UEnemyAttackGA::UEnemyAttackGA()
@@ -94,8 +95,18 @@ void UEnemyAttackGA::ActivateAbility(const FGameplayAbilitySpecHandle Handle, co
 		}
 	}
 
+	bAimLocked = false;
+	LockedAttackLength = -1.f;
+	ActivationTime = GetWorld()->GetTimeSeconds();
 	StartWindupBackstep();
-	ShowTelegraph();
+	if (IsActive() && !bAimLocked)
+	{
+		// 뒷걸음이 있으면 StartWindupBackstep이 끝나는 시각에 타이머를 걸었다. 없으면 이미 멈춘 상태라 지금 고정한다.
+		if (!GetWorld()->GetTimerManager().IsTimerActive(AimLockTimer))
+		{
+			LockAimAndShowTelegraph();
+		}
+	}
 
 	if (IsActive())
 	{
@@ -124,6 +135,7 @@ void UEnemyAttackGA::EndAbility(const FGameplayAbilitySpecHandle Handle, const F
 	{
 		World->GetTimerManager().ClearTimer(PhaseTimer);
 		World->GetTimerManager().ClearTimer(AnimTimer);
+		World->GetTimerManager().ClearTimer(AimLockTimer);
 		LastEndTime = World->GetTimeSeconds();
 	}
 
@@ -198,6 +210,9 @@ void UEnemyAttackGA::StartWindupBackstep()
 	Backward->FinishVelocityParams.Mode = ERootMotionFinishVelocityMode::SetVelocity;
 	Backward->FinishVelocityParams.SetVelocity = FVector::ZeroVector;
 	BackstepSourceId = Movement->ApplyRootMotionSource(Backward);
+
+	// 뒷걸음이 끝나 멈추는 순간 조준을 고정하고 경로를 보여 준다.
+	GetWorld()->GetTimerManager().SetTimer(AimLockTimer, this, &UEnemyAttackGA::LockAimAndShowTelegraph, StepTime);
 }
 
 void UEnemyAttackGA::StopWindupBackstep()
@@ -233,28 +248,53 @@ void UEnemyAttackGA::ApplyEnemyData(const FEnemyDataRow& Data)
 	AttackAnimPlayRate = Data.AttackAnimPlayRate;
 }
 
-void UEnemyAttackGA::ShowTelegraph()
+void UEnemyAttackGA::LockAimAndShowTelegraph()
 {
-	HideTelegraph();
-	ACharacter* Avatar = Cast<ACharacter>(GetAvatarActorFromActorInfo());
-	float Start = 0.f;
-	float Length = 0.f;
-	float Width = 0.f;
-	if (!TelegraphClass || !Avatar || !GetTelegraphShape(Start, Length, Width) || Length <= 0.f)
+	if (bAimLocked || !IsActive())
 	{
 		return;
 	}
-
-	const float HalfHeight = Avatar->GetCapsuleComponent() ? Avatar->GetCapsuleComponent()->GetScaledCapsuleHalfHeight() : 0.f;
-	const FTransform SpawnTransform(Avatar->GetActorRotation(), Avatar->GetActorLocation() - FVector(0.f, 0.f, HalfHeight));
-	FActorSpawnParameters Params;
-	Params.Owner = Avatar;
-	Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
-	Telegraph = GetWorld()->SpawnActor<AEnemyTelegraphAct>(TelegraphClass, SpawnTransform, Params);
-	if (Telegraph)
+	bAimLocked = true;
+	UWorld* World = GetWorld();
+	if (World)
 	{
-		Telegraph->AttachToActor(Avatar, FAttachmentTransformRules::KeepWorldTransform);
-		Telegraph->SetShape(Start, Length, Width, GetTimeBeforeAttack());
+		World->GetTimerManager().ClearTimer(AimLockTimer);
+	}
+
+	StopWindupBackstep();
+	ACharacter* Avatar = Cast<ACharacter>(GetAvatarActorFromActorInfo());
+	if (!Avatar || !World)
+	{
+		return;
+	}
+	Avatar->GetCharacterMovement()->StopMovementImmediately();
+
+	// 멈춘 자리에서 목표의 지금 위치로 방향을 고정한다. 이후 공격은 이 방향·범위 그대로 나간다.
+	if (const AActor* Target = GetAttackTarget(); IsValid(Target))
+	{
+		SetAttackDirection(Target->GetActorLocation() - Avatar->GetActorLocation());
+	}
+
+	float Start = 0.f;
+	float Length = 0.f;
+	float Width = 0.f;
+	if (!GetTelegraphShape(Start, Length, Width) || Length <= 0.f)
+	{
+		return;
+	}
+	LockedAttackLength = Length;
+
+	// 판정까지 남은 시간(연출용) = 준비 전체 − 활성화 뒤 지난 시간.
+	const float Remaining = FMath::Max(GetTimeBeforeAttack() - static_cast<float>(World->GetTimeSeconds() - ActivationTime), 0.f);
+	UE_LOG(LogRA, Log, TEXT("[EnemyAI] %s %s aim locked: length %.0f, %.2fs before attack"), *Avatar->GetName(), *GetName(),
+		Length, Remaining);
+
+	HideTelegraph();
+	if (UEnemyTelegraphSubsys* Subsys = World->GetSubsystem<UEnemyTelegraphSubsys>())
+	{
+		const float HalfHeight = Avatar->GetCapsuleComponent() ? Avatar->GetCapsuleComponent()->GetScaledCapsuleHalfHeight() : 0.f;
+		Telegraph = Subsys->ShowTelegraph(TelegraphClass, Avatar, Avatar->GetActorLocation() - FVector(0.f, 0.f, HalfHeight),
+			GetAttackDirection(), Start, Length, Width, Remaining);
 	}
 }
 
@@ -262,13 +302,17 @@ void UEnemyAttackGA::HideTelegraph()
 {
 	if (Telegraph)
 	{
-		Telegraph->Destroy();
+		if (UEnemyTelegraphSubsys* Subsys = GetWorld() ? GetWorld()->GetSubsystem<UEnemyTelegraphSubsys>() : nullptr)
+		{
+			Subsys->HideTelegraph(Telegraph);
+		}
 		Telegraph = nullptr;
 	}
 }
 
 void UEnemyAttackGA::EndWindup()
 {
+	LockAimAndShowTelegraph();
 	if (!KeepTelegraphAfterWindup())
 	{
 		HideTelegraph();

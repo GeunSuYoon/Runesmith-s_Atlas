@@ -7,8 +7,9 @@
 class UStaticMeshComponent;
 
 /**
- * 적 공격 경로 표시 (2026-11-26 사용자 결정). 공격 준비 동안 바닥에 공격이 지나갈 직사각형 범위를 그린다.
- * UEnemyAttackGA가 활성화 순간 적 발밑에 스폰해 적에게 붙이고(적이 돌거나 물러나면 같이 움직인다),
+ * 적 공격 경로 표시 (2026-11-26 사용자 결정). 공격 직전 바닥에 공격이 지나갈 직사각형 범위를 그린다.
+ * UEnemyAttackGA가 움직임을 멈추고 조준을 고정하는 순간(뒷걸음이 끝날 때, 없으면 활성화 순간) UEnemyTelegraphSubsys로
+ * 적 발밑에 스폰한다. 적에게 붙이지 않아 적이 밀리거나 움직여도 범위는 그 자리에 남는다.
  * 공격 판정 순간(돌진은 돌진이 끝날 때) 지운다. 범위 = 파생 GA의 GetTelegraphShape(시작 거리·길이·폭).
  * 메시·머티리얼·색은 BP(BP_Enemy_Telegraph) 기본값에서 정한다. ShapeMesh는 MeshSize × MeshSize 평면을 기준으로 늘린다.
  */

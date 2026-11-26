@@ -78,6 +78,9 @@ protected:
 private:
 	FTimerHandle ChargeTickTimer;
 	double ChargeEndTime = 0.0;
+	/** 돌진 시작 위치와 계획 거리(진단 로그용: 실제로 달린 거리·멈춘 이유) */
+	FVector ChargeStartLocation = FVector::ZeroVector;
+	float PlannedChargeLength = 0.f;
 	uint16 RootMotionSourceId = 0;
 	bool bCharging = false;
 };

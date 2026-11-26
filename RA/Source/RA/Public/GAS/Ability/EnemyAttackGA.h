@@ -91,7 +91,10 @@ protected:
 	 */
 	virtual void ApplyEnemyData(const FEnemyDataRow& Data);
 
-	/** 공격 경로 범위(적 앞쪽 Start부터 Length, 폭 Width, cm). 표시할 범위가 없으면 false */
+	/**
+	 * 공격 경로 범위(적 앞쪽 Start부터 Length, 폭 Width, cm). 표시할 범위가 없으면 false.
+	 * 조준을 고정하는 순간(뒷걸음이 끝나 멈춘 때) 한 번 부르며, 그 결과가 이번 공격의 범위가 된다(GetLockedAttackLength).
+	 */
 	virtual bool GetTelegraphShape(float& OutStart, float& OutLength, float& OutWidth) const { return false; }
 
 	/** true면 준비가 끝나도(EndWindup) 경로 표시를 남긴다(돌진: 돌진이 끝날 때 HideTelegraph) */
@@ -102,11 +105,17 @@ protected:
 	/** 이번 활성화에 정한 뒷걸음 거리(cm) */
 	float GetPlannedBackstep() const { return PlannedBackstep; }
 
+	/** 조준을 고정한 순간 GetTelegraphShape로 정한 길이(cm). 아직 고정 전이거나 범위가 없으면 음수 */
+	float GetLockedAttackLength() const { return LockedAttackLength; }
+
 	/** 공격 경로 표시 액터 클래스(BP_Enemy_Telegraph). 비우면 표시하지 않는다 */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Enemy Attack|Telegraph")
 	TSubclassOf<AEnemyTelegraphAct> TelegraphClass;
 
-	/** 준비(WindupTime)가 끝나는 순간 파생 클래스가 부른다: 뒷걸음을 멈추고, bReaimAfterWindup이면 목표의 지금 위치로 재조준 */
+	/**
+	 * 준비(WindupTime)가 끝나는 순간 파생 클래스가 부른다: 아직 조준을 고정하지 않았으면 지금 고정하고(LockAimAndShowTelegraph),
+	 * 뒷걸음을 멈추고, bReaimAfterWindup이면 목표의 지금 위치로 재조준한다.
+	 */
 	void EndWindup();
 
 	/**
@@ -150,7 +159,8 @@ protected:
 
 	/**
 	 * 켜면 준비가 끝나는 순간(돌진·발사·휘두르기 직전) 목표의 지금 위치로 다시 조준한다.
-	 * 기본 false: 공격 방향은 경로 표시가 나오는 순간(활성화 + 뒷걸음 방향 결정) 고정된다(2026-11-26 사용자 결정, 표시와 실제 공격이 같아야 한다).
+	 * 기본 false: 공격 방향은 경로 표시가 나오는 순간(뒷걸음이 끝나 멈춘 때, 뒷걸음이 없으면 활성화 순간) 고정된다
+	 * (2026-11-26 사용자 결정, 표시와 실제 공격이 같아야 한다).
 	 */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Enemy Attack|Windup")
 	bool bReaimAfterWindup = false;
@@ -218,12 +228,21 @@ protected:
 	FTimerHandle PhaseTimer;
 
 private:
-	void ShowTelegraph();
+	/**
+	 * 움직임을 멈춘 뒤 공격 직전(2026-11-26 사용자 결정): 목표의 지금 위치로 방향을 고정하고 GetTelegraphShape 범위를
+	 * UEnemyTelegraphSubsys로 그 자리에 스폰한다(적에게 붙이지 않는다). 뒷걸음이 있으면 뒷걸음이 끝날 때, 없으면 활성화 순간 부른다.
+	 * 한 활성화에 한 번만 동작한다.
+	 */
+	void LockAimAndShowTelegraph();
 
 	UPROPERTY(Transient)
 	TObjectPtr<AEnemyTelegraphAct> Telegraph;
 
 	float PlannedBackstep = 0.f;
+	float LockedAttackLength = -1.f;
+	bool bAimLocked = false;
+	double ActivationTime = 0.0;
+	FTimerHandle AimLockTimer;
 
 	void PlayAttackAnimation();
 	void StartWindupBackstep();
