@@ -56,4 +56,5 @@ namespace RATags
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(SetByCaller_Magnitude, "SetByCaller.Magnitude", "GE에 전달하는 일반 수치");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(SetByCaller_DamageMultiplier, "SetByCaller.DamageMultiplier", "피해 배율. 최종 피해 = 공격력 × 배율 × (1 - 피해 감소)");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(SetByCaller_Duration, "SetByCaller.Duration", "GE 지속 시간 (쿨다운 등)");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(SetByCaller_PushScale, "SetByCaller.PushScale", "피해 GE의 피격 밀림 배율. 밀리는 거리 = 대상 HitReactComp.PushDistance × 이 값 (없으면 1)");
 }

@@ -263,6 +263,7 @@ void UComboAttackGA::PerformHit(const FWeaponComboStep& Step)
 		if (Spec.IsValid())
 		{
 			Spec.Data->SetSetByCallerMagnitude(RATags::SetByCaller_DamageMultiplier, Step.DamageMultiplier);
+			Spec.Data->SetSetByCallerMagnitude(RATags::SetByCaller_PushScale, Step.PushScale);
 			if (Step.bIsFinisher)
 			{
 				Spec.Data->AddDynamicAssetTag(RATags::Effect_Hit_Finisher);

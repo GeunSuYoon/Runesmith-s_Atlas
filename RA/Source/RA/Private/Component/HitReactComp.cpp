@@ -9,6 +9,7 @@
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/RootMotionSource.h"
 #include "GAS/RAGameplayTags.h"
+#include "GAS/StatAttrSet.h"
 #include "Subsystem/HitStopSubsys.h"
 #include "TimerManager.h"
 
@@ -154,7 +155,11 @@ void UHitReactComp::StartPush(const AActor* Attacker)
 {
 	const ACharacter* Character = Cast<ACharacter>(GetOwner());
 	UCharacterMovementComponent* Movement = Character ? Character->GetCharacterMovement() : nullptr;
-	if (!Movement || PushDistance <= 0.f || PushDuration <= 0.f)
+	// 공격 쪽이 피해 GE에 SetByCaller.PushScale을 넣으면(무기 타별 배율) 기본 거리에 곱한다.
+	const UAbilitySystemComponent* ASC = GetOwnerASC();
+	const UStatAttrSet* Stats = ASC ? ASC->GetSet<UStatAttrSet>() : nullptr;
+	const float Distance = PushDistance * (Stats ? Stats->GetDamagePushScale() : 1.f);
+	if (!Movement || Distance <= 0.f || PushDuration <= 0.f)
 	{
 		return;
 	}
@@ -169,7 +174,7 @@ void UHitReactComp::StartPush(const AActor* Attacker)
 
 	TSharedRef<FRootMotionSource_ConstantForce> Push = MakeShared<FRootMotionSource_ConstantForce>();
 	Push->InstanceName = HitReactPushName;
-	Push->Force = Direction * (PushDistance / PushDuration);
+	Push->Force = Direction * (Distance / PushDuration);
 	Push->Duration = PushDuration;
 	Push->AccumulateMode = ERootMotionAccumulateMode::Override;
 	Push->FinishVelocityParams.Mode = ERootMotionFinishVelocityMode::SetVelocity;

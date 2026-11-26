@@ -97,7 +97,9 @@ void UStatAttrSet::PostGameplayEffectExecute(const FGameplayEffectModCallbackDat
 		AActor* InstigatorActor = Data.EffectSpec.GetContext().GetInstigator();
 		FGameplayTagContainer DamageEffectTags;
 		Data.EffectSpec.GetAllAssetTags(DamageEffectTags);
+		DamagePushScale = Data.EffectSpec.GetSetByCallerMagnitude(RATags::SetByCaller_PushScale, false, 1.f);
 		SendStatEvent(RATags::Event_Stat_Damaged, IncomingDamage, InstigatorActor, DamageEffectTags);
+		DamagePushScale = 1.f;
 		if (bShieldBroken)
 		{
 			// PostAttributeChange에서 초기화되기 전의 최고치를 보낸다.
