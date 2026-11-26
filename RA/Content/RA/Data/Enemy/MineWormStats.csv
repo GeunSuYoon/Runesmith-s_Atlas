@@ -1,0 +1,7 @@
+---,BaseValue,MinValue,MaxValue,DerivedAttributeInfo,bCanStack
+StatAttrSet.MaxHealth,60,0,1,"",False
+StatAttrSet.Health,60,0,1,"",False
+StatAttrSet.Shield,0,0,1,"",False
+StatAttrSet.AttackPower,11,0,1,"",False
+StatAttrSet.DamageReduction,0,0,1,"",False
+StatAttrSet.MoveSpeed,280,0,1,"",False
