@@ -1,6 +1,7 @@
 #include "Character/CombatChar.h"
 
 #include "AbilitySystemComponent.h"
+#include "Component/HitReactComp.h"
 #include "Abilities/GameplayAbility.h"
 #include "GameplayEffect.h"
 #include "GameFramework/CharacterMovementComponent.h"
@@ -13,6 +14,9 @@ ACombatChar::ACombatChar()
 
 	// 기본 서브오브젝트로 만든 AttributeSet은 같은 액터의 ASC에 자동 등록된다.
 	StatAttrSet = CreateDefaultSubobject<UStatAttrSet>(TEXT("StatAttrSet"));
+
+	// 기본 설정은 모두 0이라 BP에서 수치를 넣기 전에는 반응하지 않는다.
+	HitReactComp = CreateDefaultSubobject<UHitReactComp>(TEXT("HitReactComp"));
 }
 
 UAbilitySystemComponent* ACombatChar::GetAbilitySystemComponent() const
@@ -84,6 +88,8 @@ void ACombatChar::InitializeAbilitySystem()
 
 void ACombatChar::OnHealthChanged(const FOnAttributeChangeData& Data)
 {
+	// T014: 체력이 줄었고 Data.GEModData가 있으면 LastDamageInstigator 갱신 (헤더의 GetLastDamageInstigator 계약)
+
 	if (Data.NewValue <= 0.f && !IsDead())
 	{
 		AbilitySystemComp->AddLooseGameplayTag(RATags::State_Dead);

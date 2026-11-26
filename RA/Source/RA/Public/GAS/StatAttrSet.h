@@ -11,7 +11,9 @@
  *
  * 능력치 이벤트 (M2-1, PostGameplayEffectExecute에서 자기 액터(GetOwningActor)에 GameplayEvent로 보낸다)
  * - Event.Stat.Damaged: Damage로 최종 피해 > 0이 들어왔을 때. Instigator = GE 스펙 컨텍스트의 Instigator(공격자),
- *   Target = 자기 액터, EventMagnitude = 최종 피해량(방어막 흡수 포함)
+ *   Target = 자기 액터, EventMagnitude = 최종 피해량(방어막 흡수 포함),
+ *   InstigatorTags = 피해 GE 스펙의 에셋 태그 전부(Data.EffectSpec.GetAllAssetTags, 동적 태그 포함. M2-4).
+ *   UHitReactComp가 Effect.Hit.NoReact(지속 피해)를 거르는 데 쓴다.
  * - Event.Stat.ShieldBroken: 피해로 Shield가 0보다 큰 값에서 0이 되었을 때. EventMagnitude = PeakShield
  *   (마지막으로 0에서 올라간 뒤의 최고치). 보낸 뒤 PeakShield를 0으로 되돌린다.
  * - Event.Stat.Overheal: Healing이 최대 체력을 넘었을 때. EventMagnitude = 넘친 양
@@ -89,5 +91,6 @@ private:
 	void UpdateShieldedTag(float NewShield);
 
 	/** 자기 액터에 능력치 이벤트를 보낸다. */
-	void SendStatEvent(const FGameplayTag& EventTag, float Magnitude, AActor* InstigatorActor) const;
+	void SendStatEvent(const FGameplayTag& EventTag, float Magnitude, AActor* InstigatorActor,
+		const FGameplayTagContainer& InstigatorTags = FGameplayTagContainer()) const;
 };

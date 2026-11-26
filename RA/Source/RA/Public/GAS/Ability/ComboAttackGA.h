@@ -17,6 +17,10 @@ struct FWeaponComboStep;
  * 3. 몽타주의 UComboHitAN(Event.Combo.Hit) 시점에 현재 타의 범위로 판정하고 피해 GE를 적용한다.
  *    적중한 대상마다 룬 훅 이벤트(BasicHit 또는 ComboFinisherHit)를 자신에게 보낸다.
  *    훅 Payload: Instigator = 자신, Target = 맞은 액터, EventMagnitude = 그 타의 피해 배율(룬 추가 피해 계산용)
+ *    진영 (M2-4, 본문 T014): bIgnoreSameTeam이면 같은 진영·죽은 대상은 피해·룬 훅에서 뺀다.
+ *    피니시 (M2-4, 본문 T014): bIsFinisher 타는 피해 스펙에 동적 에셋 태그 Effect.Hit.Finisher를 붙이고,
+ *    맞은 액터에 GameplayEvent Event.Hit.Finisher(Instigator = 자신, Target = 맞은 액터)를 보낸다(룬 훅이 아닌 피격 쪽 이벤트,
+ *    예: 광석 딱정벌레 껍질 깨짐). 적은 이 GA 대신 UEnemyAttackGA 계열을 쓴다(입력 예약·애님 노티파이 없이 시간으로 판정).
  * 방향 고정 (모든 공격 공통): 활성화되는 순간 소유자에게 State.AimLocked를 붙여 클릭한 방향으로 고정한다.
  *    다음 타 예약 입력의 EventMagnitude(클릭 순간의 조준 Yaw)를 기억했다가 다음 타가 시작될 때 그 방향으로 돌린다.
  *    어빌리티가 끝나면(완료·취소) 뗀다.
@@ -50,6 +54,13 @@ protected:
 	 */
 	UPROPERTY(EditDefaultsOnly, Category = "Hit")
 	TArray<TEnumAsByte<ECollisionChannel>> HitObjectTypes;
+
+	/**
+	 * 같은 진영(Team.*) 대상을 판정에서 뺀다 (M2-4, 본문 T014). RACombat::IsValidAttackTarget(Source, Target, bIgnoreSameTeam)로 거른다.
+	 * 진영 태그가 없는 대상(금 간 벽 등)은 그대로 맞는다. 죽은 대상(State.Dead)도 뺀다.
+	 */
+	UPROPERTY(EditDefaultsOnly, Category = "Hit")
+	bool bIgnoreSameTeam = true;
 
 	/** 판정 범위를 디버그 선으로 그린다 */
 	UPROPERTY(EditDefaultsOnly, Category = "Debug")

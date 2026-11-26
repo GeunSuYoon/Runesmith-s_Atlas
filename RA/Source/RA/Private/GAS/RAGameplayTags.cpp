@@ -44,6 +44,13 @@ namespace RATags
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Rune_Vampire, "Rune.Vampire", "흡혈 룬 (식별용)");
 
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Effect_CrackedWall_Break, "Effect.CrackedWall.Break", "이 태그를 단 GE를 받은 금 간 벽은 부서진다");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Effect_Hit_NoReact, "Effect.Hit.NoReact", "이 피해 GE는 피격 반응(경직·몽타주·무적)을 일으키지 않는다 (지속 피해 등)");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Effect_Hit_Finisher, "Effect.Hit.Finisher", "피니시 타의 피해 GE 스펙. UComboAttackGA가 동적 에셋 태그로 붙인다");
+
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Event_Hit_Finisher, "Event.Hit.Finisher", "피니시 타에 맞았다. UComboAttackGA가 맞은 액터에 보낸다 (룬 훅 아님)");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Ability_EnemyAttack, "Ability.EnemyAttack", "적 공격 어빌리티(UEnemyAttackGA) 진행 중. 경직·기절 때 취소된다");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(State_Staggered, "State.Staggered", "피격 경직. UHitReactComp가 붙이고 뗀다. 적 AI 행동과 공격이 멈춘다");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(State_Invincible, "State.Invincible", "피격 후 무적. UStatDamageEC가 피해를 0으로 한다");
 
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(SetByCaller_Damage, "SetByCaller.Damage", "GE에 전달하는 피해량");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(SetByCaller_Magnitude, "SetByCaller.Magnitude", "GE에 전달하는 일반 수치");

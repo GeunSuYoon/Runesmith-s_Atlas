@@ -39,7 +39,9 @@ void UStatDamageEC::Execute_Implementation(const FGameplayEffectCustomExecutionP
 	EvalParams.SourceTags = Spec.CapturedSourceTags.GetAggregatedTags();
 	EvalParams.TargetTags = Spec.CapturedTargetTags.GetAggregatedTags();
 
-	if (EvalParams.TargetTags && EvalParams.TargetTags->HasTag(RATags::State_Dodging))
+	// 회피 중이거나 피격 후 무적(M2-4, UHitReactComp)이면 피해 0
+	if (EvalParams.TargetTags
+		&& (EvalParams.TargetTags->HasTag(RATags::State_Dodging) || EvalParams.TargetTags->HasTag(RATags::State_Invincible)))
 	{
 		return;
 	}

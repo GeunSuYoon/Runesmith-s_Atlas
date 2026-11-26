@@ -29,7 +29,8 @@ void UStatAttrSet::UpdateShieldedTag(float NewShield)
 	}
 }
 
-void UStatAttrSet::SendStatEvent(const FGameplayTag& EventTag, float Magnitude, AActor* InstigatorActor) const
+void UStatAttrSet::SendStatEvent(const FGameplayTag& EventTag, float Magnitude, AActor* InstigatorActor,
+	const FGameplayTagContainer& InstigatorTags) const
 {
 	if (AActor* Owner = GetOwningActor())
 	{
@@ -38,6 +39,7 @@ void UStatAttrSet::SendStatEvent(const FGameplayTag& EventTag, float Magnitude, 
 		Payload.Target = Owner;
 		Payload.Instigator = InstigatorActor;
 		Payload.EventMagnitude = Magnitude;
+		Payload.InstigatorTags = InstigatorTags;
 		UAbilitySystemBlueprintLibrary::SendGameplayEventToActor(Owner, EventTag, Payload);
 	}
 }
@@ -93,7 +95,9 @@ void UStatAttrSet::PostGameplayEffectExecute(const FGameplayEffectModCallbackDat
 			SetHealth(FMath::Clamp(GetHealth() - Remaining, 0.f, GetMaxHealth()));
 		}
 		AActor* InstigatorActor = Data.EffectSpec.GetContext().GetInstigator();
-		SendStatEvent(RATags::Event_Stat_Damaged, IncomingDamage, InstigatorActor);
+		FGameplayTagContainer DamageEffectTags;
+		Data.EffectSpec.GetAllAssetTags(DamageEffectTags);
+		SendStatEvent(RATags::Event_Stat_Damaged, IncomingDamage, InstigatorActor, DamageEffectTags);
 		if (bShieldBroken)
 		{
 			// PostAttributeChange에서 초기화되기 전의 최고치를 보낸다.
