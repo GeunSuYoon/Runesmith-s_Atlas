@@ -102,6 +102,18 @@ void AEnemyProjectileAct::InitializeProjectile(UEnemyProjectileGA* InSourceAbili
 	Collision->IgnoreActorWhenMoving(GetInstigator(), true);
 }
 
+void AEnemyProjectileAct::OverrideFlight(float InSpeed, float InMaxDistance)
+{
+	if (InSpeed > 0.f)
+	{
+		Speed = InSpeed;
+	}
+	if (InMaxDistance > 0.f)
+	{
+		MaxDistance = InMaxDistance;
+	}
+}
+
 void AEnemyProjectileAct::OnCollisionOverlap(UPrimitiveComponent* OverlappedComp, AActor* OtherActor, UPrimitiveComponent* OtherComp,
 	int32 OtherBodyIndex, bool bFromSweep, const FHitResult& SweepResult)
 {

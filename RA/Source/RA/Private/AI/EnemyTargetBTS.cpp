@@ -12,6 +12,7 @@
 #include "Engine/World.h"
 #include "GAS/RAGameplayTags.h"
 #include "Kismet/GameplayStatics.h"
+#include "RA.h"
 
 UEnemyTargetBTS::UEnemyTargetBTS()
 {
@@ -29,6 +30,8 @@ UEnemyTargetBTS::UEnemyTargetBTS()
 	CanActKey.AddBoolFilter(this, GET_MEMBER_NAME_CHECKED(UEnemyTargetBTS, CanActKey));
 	IsAttackingKey.SelectedKeyName = TEXT("IsAttacking");
 	IsAttackingKey.AddBoolFilter(this, GET_MEMBER_NAME_CHECKED(UEnemyTargetBTS, IsAttackingKey));
+	TooCloseKey.SelectedKeyName = TEXT("TooClose");
+	TooCloseKey.AddBoolFilter(this, GET_MEMBER_NAME_CHECKED(UEnemyTargetBTS, TooCloseKey));
 }
 
 void UEnemyTargetBTS::TickNode(UBehaviorTreeComponent& OwnerComp, uint8* NodeMemory, float DeltaSeconds)
@@ -86,6 +89,17 @@ void UEnemyTargetBTS::TickNode(UBehaviorTreeComponent& OwnerComp, uint8* NodeMem
 	Blackboard->SetValueAsBool(InAttackRangeKey.SelectedKeyName, Target && TargetDistance <= Enemy->GetAttackRange());
 	Blackboard->SetValueAsBool(CanActKey.SelectedKeyName, bCanAct);
 	Blackboard->SetValueAsBool(IsAttackingKey.SelectedKeyName, bIsAttacking);
+	if (Blackboard->GetKeyID(TooCloseKey.SelectedKeyName) != FBlackboard::InvalidKey)
+	{
+		const float RetreatDistance = Enemy->GetRetreatDistance();
+		const bool bTooClose = Target && RetreatDistance > 0.f && TargetDistance < RetreatDistance;
+		if (bTooClose != Blackboard->GetValueAsBool(TooCloseKey.SelectedKeyName))
+		{
+			UE_LOG(LogRA, Log, TEXT("[EnemyAI] %s TooClose %s (dist %.0f, retreat %.0f)"), *Enemy->GetName(),
+				bTooClose ? TEXT("ON") : TEXT("off"), TargetDistance, RetreatDistance);
+		}
+		Blackboard->SetValueAsBool(TooCloseKey.SelectedKeyName, bTooClose);
+	}
 
 	if (bCanAct && !bIsAttacking && Target)
 	{

@@ -34,6 +34,13 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Projectile")
 	void InitializeProjectile(UEnemyProjectileGA* InSourceAbility);
 
+	/** 발사 전에(FinishSpawning 전) 속도·최대 거리를 덮어쓴다. 0 이하 값은 무시 */
+	void OverrideFlight(float InSpeed, float InMaxDistance);
+
+	float GetSpeed() const { return Speed; }
+	float GetMaxDistance() const { return MaxDistance; }
+	float GetCollisionRadius() const { return CollisionRadius; }
+
 protected:
 	virtual void BeginPlay() override;
 

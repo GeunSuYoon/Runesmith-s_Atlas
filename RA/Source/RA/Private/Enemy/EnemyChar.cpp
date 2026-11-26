@@ -5,7 +5,12 @@
 #include "AI/EnemyAIC.h"
 #include "BrainComponent.h"
 #include "Components/CapsuleComponent.h"
+#include "Component/HitReactComp.h"
+#include "Data/DungeonDefinitionDA.h"
+#include "Data/EnemyDataRow.h"
+#include "GAS/StatAttrSet.h"
 #include "Data/EnemyDropRow.h"
+#include "Subsystem/DungeonSubsys.h"
 #include "Engine/World.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GAS/RACombatUtils.h"
@@ -22,6 +27,55 @@ AEnemyChar::AEnemyChar()
 	ActionBlockedTags.AddTag(RATags::Status_Stun);
 	ActionBlockedTags.AddTag(RATags::Status_Knockback);
 	ActionBlockedTags.AddTag(RATags::State_Dead);
+	ActionBlockedTags.AddTag(RATags::State_HitRecovery);
+}
+
+const FEnemyDataRow* AEnemyChar::GetEnemyData() const
+{
+	// EnemyData는 BP 기본값에서만 정하는 값이다. 레벨에 놓인 인스턴스가 예전 값(빈 테이블)을 들고 있어도
+	// 같은 행을 읽도록 항상 클래스 기본 객체의 값을 쓴다.
+	const AEnemyChar* Defaults = GetClass()->GetDefaultObject<AEnemyChar>();
+	const FDataTableRowHandle& Handle = Defaults && !Defaults->EnemyData.IsNull() ? Defaults->EnemyData : EnemyData;
+	return Handle.IsNull() ? nullptr : Handle.GetRow<FEnemyDataRow>(TEXT("AEnemyChar::EnemyData"));
+}
+
+void AEnemyChar::ApplyEnemyData()
+{
+	const FEnemyDataRow* Data = GetEnemyData();
+	if (!Data)
+	{
+		return;
+	}
+
+	DetectRadius = Data->DetectRadius;
+	LoseTargetRadius = Data->LoseTargetRadius;
+	AttackRange = Data->AttackRange;
+	RetreatDistance = Data->RetreatDistance;
+	KeepDistance = Data->KeepDistance;
+	OrbitDistance = Data->OrbitDistance;
+	OrbitAngleStep = Data->OrbitAngleStep;
+
+	if (UHitReactComp* HitReact = GetHitReactComp())
+	{
+		HitReact->ApplyEnemyTuning(Data->StaggerDuration, Data->HitRecoveryDuration, Data->PushDistance, Data->PushDuration);
+	}
+
+	if (UAbilitySystemComponent* ASC = GetAbilitySystemComponent())
+	{
+		ASC->SetNumericAttributeBase(UStatAttrSet::GetMaxHealthAttribute(), Data->MaxHealth);
+		ASC->SetNumericAttributeBase(UStatAttrSet::GetHealthAttribute(), Data->MaxHealth);
+		ASC->SetNumericAttributeBase(UStatAttrSet::GetAttackPowerAttribute(), Data->AttackPower);
+		ASC->SetNumericAttributeBase(UStatAttrSet::GetDamageReductionAttribute(), Data->DamageReduction);
+		ASC->SetNumericAttributeBase(UStatAttrSet::GetMoveSpeedAttribute(), Data->MoveSpeed);
+	}
+}
+
+float AEnemyChar::GetPositioningScale() const
+{
+	const UWorld* World = GetWorld();
+	const UDungeonSubsys* Dungeon = World ? World->GetSubsystem<UDungeonSubsys>() : nullptr;
+	const UDungeonDefinitionDA* Definition = Dungeon ? Dungeon->GetDefinition() : nullptr;
+	return Definition ? Definition->EnemyPositioningScale : 1.f;
 }
 
 bool AEnemyChar::CanAct() const
@@ -44,6 +98,8 @@ void AEnemyChar::BeginPlay()
 	{
 		return;
 	}
+
+	ApplyEnemyData();
 
 	UAbilitySystemComponent* ASC = GetAbilitySystemComponent();
 	for (const FGameplayTag& Tag : ActionBlockedTags)

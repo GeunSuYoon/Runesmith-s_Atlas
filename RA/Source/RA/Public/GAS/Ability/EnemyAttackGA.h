@@ -6,6 +6,9 @@
 #include "EnemyAttackGA.generated.h"
 
 class UAnimMontage;
+class UAnimSequenceBase;
+class AEnemyTelegraphAct;
+struct FEnemyDataRow;
 class UGameplayEffect;
 class UAbilitySystemComponent;
 
@@ -79,6 +82,89 @@ protected:
 	/** 활성화 순간 정한 공격 방향 (수평 단위 벡터) */
 	FVector GetAttackDirection() const { return AttackDirection; }
 
+	/** 공격 방향을 다시 정하고 그쪽으로 돌린다 (돌진 직전 재조준 등). 0 벡터면 무시 */
+	void SetAttackDirection(const FVector& NewDirection);
+
+	/**
+	 * 주인 적의 데이터 테이블 행(AEnemyChar::GetEnemyData)으로 공격 수치를 덮어쓴다. 활성화마다 부르며 행이 없으면 부르지 않는다.
+	 * 파생 클래스는 Super를 부른 뒤 자기 수치(돌진 거리·근접 범위·투사체 속도 등)를 덮어쓴다.
+	 */
+	virtual void ApplyEnemyData(const FEnemyDataRow& Data);
+
+	/**
+	 * 공격 경로 범위(적 앞쪽 Start부터 Length, 폭 Width, cm). 표시할 범위가 없으면 false.
+	 * 조준을 고정하는 순간(뒷걸음이 끝나 멈춘 때) 한 번 부르며, 그 결과가 이번 공격의 범위가 된다(GetLockedAttackLength).
+	 */
+	virtual bool GetTelegraphShape(float& OutStart, float& OutLength, float& OutWidth) const { return false; }
+
+	/** true면 준비가 끝나도(EndWindup) 경로 표시를 남긴다(돌진: 돌진이 끝날 때 HideTelegraph) */
+	virtual bool KeepTelegraphAfterWindup() const { return false; }
+
+	void HideTelegraph();
+
+	/** 이번 활성화에 정한 뒷걸음 거리(cm) */
+	float GetPlannedBackstep() const { return PlannedBackstep; }
+
+	/** 조준을 고정한 순간 GetTelegraphShape로 정한 길이(cm). 아직 고정 전이거나 범위가 없으면 음수 */
+	float GetLockedAttackLength() const { return LockedAttackLength; }
+
+	/** 공격 경로 표시 액터 클래스(BP_Enemy_Telegraph). 비우면 표시하지 않는다 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Enemy Attack|Telegraph")
+	TSubclassOf<AEnemyTelegraphAct> TelegraphClass;
+
+	/**
+	 * 준비(WindupTime)가 끝나는 순간 파생 클래스가 부른다: 아직 조준을 고정하지 않았으면 지금 고정하고(LockAimAndShowTelegraph),
+	 * 뒷걸음을 멈추고, bReaimAfterWindup이면 목표의 지금 위치로 재조준한다.
+	 */
+	void EndWindup();
+
+	/**
+	 * 준비 중 뒷걸음 (모든 적 공격 공통, "거리를 잰 뒤 공격"). 활성화 순간 목표까지 거리를 재서 한 번만 정한다:
+	 * 뒷걸음 = WindupBackstepDistance + (거리 < MinAttackStartDistance면 CloseBackstepDistance), 최대 MaxWindupBackstep.
+	 * BackstepTime(0이면 WindupTime 전체) 동안 목표 → 자신 방향으로 물러나며 목표를 바라보고(루트 모션, 벽에 막힌다),
+	 * 남은 준비 시간(WindupTime − BackstepTime)은 제자리에서 멈췄다가 공격한다(공격 전 딜레이). 공격 후 딜레이는 RecoveryTime.
+	 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Enemy Attack|Windup", meta = (ClampMin = "0"))
+	float WindupBackstepDistance = 0.f;
+
+	/** 목표가 이보다 가까우면 CloseBackstepDistance만큼 더 물러난 뒤 공격한다(cm). 0이면 없음 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Enemy Attack|Windup", meta = (ClampMin = "0"))
+	float MinAttackStartDistance = 0.f;
+
+	/** 목표가 MinAttackStartDistance보다 가까울 때 한 번 더 물러나는 고정 거리(cm) */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Enemy Attack|Windup", meta = (ClampMin = "0"))
+	float CloseBackstepDistance = 0.f;
+
+	/** 준비 동안 물러나는 최대 거리(cm) */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Enemy Attack|Windup", meta = (ClampMin = "0"))
+	float MaxWindupBackstep = 300.f;
+
+	/** 뒷걸음에 쓰는 시간(초). 0이거나 WindupTime보다 크면 WindupTime 전체. 남은 준비 시간은 멈춤 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Enemy Attack|Windup", meta = (ClampMin = "0"))
+	float BackstepTime = 0.f;
+
+	/** 공격 전 딜레이(초): 준비(WindupTime, 뒷걸음 포함)가 끝난 뒤 제자리에서 멈췄다가 공격한다 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Enemy Attack|Timing", meta = (ClampMin = "0"))
+	float PreAttackDelay = 0.f;
+
+	/** 공격 후 딜레이(초): RecoveryTime 뒤 이만큼 더 멈춘 다음 어빌리티가 끝난다(다음 행동까지의 틈) */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Enemy Attack|Timing", meta = (ClampMin = "0"))
+	float PostAttackDelay = 0.f;
+
+	/** 활성화부터 판정(돌진·발사·휘두르기)까지 = WindupTime + PreAttackDelay. 파생 클래스가 준비 타이머에 쓴다 */
+	float GetTimeBeforeAttack() const { return WindupTime + PreAttackDelay; }
+
+	/** 판정이 끝난 뒤 어빌리티 종료까지 = RecoveryTime + PostAttackDelay. 파생 클래스가 회복 타이머에 쓴다 */
+	float GetTimeAfterAttack() const { return RecoveryTime + PostAttackDelay; }
+
+	/**
+	 * 켜면 준비가 끝나는 순간(돌진·발사·휘두르기 직전) 목표의 지금 위치로 다시 조준한다.
+	 * 기본 false: 공격 방향은 경로 표시가 나오는 순간(뒷걸음이 끝나 멈춘 때, 뒷걸음이 없으면 활성화 순간) 고정된다
+	 * (2026-11-26 사용자 결정, 표시와 실제 공격이 같아야 한다).
+	 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Enemy Attack|Windup")
+	bool bReaimAfterWindup = false;
+
 	UFUNCTION(BlueprintImplementableEvent, Category = "Enemy Attack")
 	void OnAttackStarted();
 
@@ -113,9 +199,24 @@ protected:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Enemy Attack|Timing", meta = (ClampMin = "0"))
 	float Cooldown = 1.f;
 
-	/** 연출용 몽타주 (선택) */
+	/**
+	 * 공격 모션 (선택, 연출용). 몽타주면 그대로, 애니메이션 시퀀스면 AttackAnimSlot 슬롯의 동적 몽타주로 재생한다
+	 * (몽타주 에셋을 따로 만들지 않아도 된다). 활성화 뒤 AttackAnimDelay초에 AttackAnimPlayRate 배속으로 재생한다.
+	 * 판정은 시간(WindupTime 등)으로 하므로, 휘두르는 순간이 판정 시각에 오도록 지연·배속을 맞춘다.
+	 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Enemy Attack|Animation", meta = (DisplayName = "Attack Animation"))
+	TObjectPtr<UAnimSequenceBase> AttackMontage;
+
+	/** 시퀀스를 재생할 애님 그래프 슬롯 이름 */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Enemy Attack|Animation")
-	TObjectPtr<UAnimMontage> AttackMontage;
+	FName AttackAnimSlot = TEXT("DefaultSlot");
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Enemy Attack|Animation", meta = (ClampMin = "0.01"))
+	float AttackAnimPlayRate = 1.f;
+
+	/** 활성화 뒤 모션을 시작하기까지(초). 0이면 바로 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Enemy Attack|Animation", meta = (ClampMin = "0"))
+	float AttackAnimDelay = 0.f;
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Enemy Attack|Animation")
 	bool bStopMontageOnEnd = true;
@@ -127,6 +228,33 @@ protected:
 	FTimerHandle PhaseTimer;
 
 private:
+	/**
+	 * 움직임을 멈춘 뒤 공격 직전(2026-11-26 사용자 결정): 목표의 지금 위치로 방향을 고정하고 GetTelegraphShape 범위를
+	 * UEnemyTelegraphSubsys로 그 자리에 스폰한다(적에게 붙이지 않는다). 뒷걸음이 있으면 뒷걸음이 끝날 때, 없으면 활성화 순간 부른다.
+	 * 한 활성화에 한 번만 동작한다.
+	 */
+	void LockAimAndShowTelegraph();
+
+	UPROPERTY(Transient)
+	TObjectPtr<AEnemyTelegraphAct> Telegraph;
+
+	float PlannedBackstep = 0.f;
+	float LockedAttackLength = -1.f;
+	bool bAimLocked = false;
+	double ActivationTime = 0.0;
+	FTimerHandle AimLockTimer;
+
+	void PlayAttackAnimation();
+	void StartWindupBackstep();
+	void StopWindupBackstep();
+
+	uint16 BackstepSourceId = 0;
+
+	/** 지금 재생 중인 공격 몽타주(에셋 또는 동적 몽타주). 끝날 때 멈춘다 */
+	UPROPERTY(Transient)
+	TObjectPtr<UAnimMontage> PlayingMontage;
+
+	FTimerHandle AnimTimer;
 	FVector AttackDirection = FVector::ForwardVector;
 	double LastEndTime = -1.0e9;
 };

@@ -314,4 +314,11 @@ public:
 	/** 켜면 방(bIsRoom) 칸을 정리했을 때만 전투 보상을 판정한다 */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Rune Choice")
 	bool bCombatRewardRoomsOnly = false;
+
+	/**
+	 * 이 던전에서 적의 거리 조절 수치(AEnemyChar RetreatDistance·KeepDistance·OrbitDistance)에 곱하는 배율.
+	 * 어려운 던전일수록 크게 두면 원거리 적이 더 일찍·더 멀리 물러나고 둘레형 적이 더 넓게 돈다. 1 = 적 BP 값 그대로.
+	 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Enemy", meta = (ClampMin = "0"))
+	float EnemyPositioningScale = 1.f;
 };

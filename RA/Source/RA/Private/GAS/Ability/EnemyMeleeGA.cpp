@@ -1,14 +1,31 @@
 #include "GAS/Ability/EnemyMeleeGA.h"
 
+#include "Data/EnemyDataRow.h"
 #include "DrawDebugHelpers.h"
 #include "Engine/World.h"
 #include "TimerManager.h"
 
+void UEnemyMeleeGA::ApplyEnemyData(const FEnemyDataRow& Data)
+{
+	Super::ApplyEnemyData(Data);
+	HitRange = Data.MeleeHitRange;
+	HitRadius = Data.MeleeHitRadius;
+}
+
+bool UEnemyMeleeGA::GetTelegraphShape(float& OutStart, float& OutLength, float& OutWidth) const
+{
+	// 구 스윕 범위(시작점 앞뒤로 반지름만큼 더한 캡슐)를 직사각형으로 그린다.
+	OutStart = FMath::Max(HitForwardOffset - HitRadius, 0.f);
+	OutLength = HitForwardOffset + HitRange + HitRadius - OutStart;
+	OutWidth = HitRadius * 2.f;
+	return true;
+}
+
 void UEnemyMeleeGA::StartAttack()
 {
-	if (WindupTime > 0.f)
+	if (GetTimeBeforeAttack() > 0.f)
 	{
-		GetWorld()->GetTimerManager().SetTimer(PhaseTimer, this, &UEnemyMeleeGA::PerformHit, WindupTime);
+		GetWorld()->GetTimerManager().SetTimer(PhaseTimer, this, &UEnemyMeleeGA::PerformHit, GetTimeBeforeAttack());
 	}
 	else
 	{
@@ -18,6 +35,7 @@ void UEnemyMeleeGA::StartAttack()
 
 void UEnemyMeleeGA::PerformHit()
 {
+	EndWindup();
 	AActor* Avatar = GetAvatarActorFromActorInfo();
 	UWorld* World = GetWorld();
 	if (!IsValid(Avatar) || !World)
@@ -53,9 +71,9 @@ void UEnemyMeleeGA::PerformHit()
 
 	if (IsActive())
 	{
-		if (RecoveryTime > 0.f)
+		if (GetTimeAfterAttack() > 0.f)
 		{
-			World->GetTimerManager().SetTimer(PhaseTimer, this, &UEnemyMeleeGA::FinishAttack, RecoveryTime);
+			World->GetTimerManager().SetTimer(PhaseTimer, this, &UEnemyMeleeGA::FinishAttack, GetTimeAfterAttack());
 		}
 		else
 		{

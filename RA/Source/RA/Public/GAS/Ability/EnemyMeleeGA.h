@@ -20,6 +20,8 @@ class RA_API UEnemyMeleeGA : public UEnemyAttackGA
 
 protected:
 	virtual void StartAttack() override;
+	virtual void ApplyEnemyData(const FEnemyDataRow& Data) override;
+	virtual bool GetTelegraphShape(float& OutStart, float& OutLength, float& OutWidth) const override;
 
 	void PerformHit();
 

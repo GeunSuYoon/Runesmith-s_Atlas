@@ -51,6 +51,7 @@ namespace RATags
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Ability_EnemyAttack, "Ability.EnemyAttack", "적 공격 어빌리티(UEnemyAttackGA) 진행 중. 경직·기절 때 취소된다");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(State_Staggered, "State.Staggered", "피격 경직. UHitReactComp가 붙이고 뗀다. 적 AI 행동과 공격이 멈춘다");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(State_Invincible, "State.Invincible", "피격 후 무적. UStatDamageEC가 피해를 0으로 한다");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(State_HitRecovery, "State.HitRecovery", "피격 후 역경직(행동 금지). UHitReactComp가 붙이고 뗀다. 적은 이동·공격을 멈추고(AEnemyChar ActionBlockedTags), 끝나면 BT가 행동을 다시 시작한다");
 
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(SetByCaller_Damage, "SetByCaller.Damage", "GE에 전달하는 피해량");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(SetByCaller_Magnitude, "SetByCaller.Magnitude", "GE에 전달하는 일반 수치");

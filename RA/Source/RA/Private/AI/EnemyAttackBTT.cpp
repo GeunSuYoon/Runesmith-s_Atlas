@@ -4,6 +4,7 @@
 #include "AbilitySystemComponent.h"
 #include "AIController.h"
 #include "BehaviorTree/BehaviorTreeComponent.h"
+#include "BehaviorTree/BlackboardComponent.h"
 #include "Enemy/EnemyChar.h"
 #include "GAS/RAGameplayTags.h"
 
@@ -15,6 +16,8 @@ namespace
 	{
 		FDelegateHandle AbilityEndedHandle;
 		TWeakObjectPtr<UAbilitySystemComponent> ASC;
+		/** 활성화하지 못해(쿨다운) 매 틱 다시 시도하는 중 */
+		bool bWaitingForActivation = false;
 
 		void Unsubscribe()
 		{
@@ -33,7 +36,11 @@ UEnemyAttackBTT::UEnemyAttackBTT()
 {
 	NodeName = TEXT("Enemy Attack");
 	bNotifyTaskFinished = true;
+	bNotifyTick = true;
 	AbilityTag = RATags::Ability_EnemyAttack;
+
+	WaitWhileKey.SelectedKeyName = TEXT("InAttackRange");
+	WaitWhileKey.AddBoolFilter(this, GET_MEMBER_NAME_CHECKED(UEnemyAttackBTT, WaitWhileKey));
 }
 
 EBTNodeResult::Type UEnemyAttackBTT::ExecuteTask(UBehaviorTreeComponent& OwnerComp, uint8* NodeMemory)
@@ -41,6 +48,68 @@ EBTNodeResult::Type UEnemyAttackBTT::ExecuteTask(UBehaviorTreeComponent& OwnerCo
 	// BT memory offsets are four-byte aligned, while FDelegateHandle can require eight.
 	FEnemyAttackBTTMemory Memory;
 	FMemory::Memcpy(NodeMemory, &Memory, sizeof(Memory));
+
+	const EBTNodeResult::Type Result = TryStartAttack(OwnerComp, NodeMemory);
+	if (Result != EBTNodeResult::Failed || !bWaitUntilReady)
+	{
+		return Result;
+	}
+
+	const AAIController* AI = OwnerComp.GetAIOwner();
+	const AEnemyChar* Enemy = AI ? Cast<AEnemyChar>(AI->GetPawn()) : nullptr;
+	if (!Enemy || !Enemy->CanAct())
+	{
+		return EBTNodeResult::Failed;
+	}
+
+	// 쿨다운 등으로 지금은 못 쓴다: 제자리에서 기다리며 TickTask에서 다시 시도한다.
+	FMemory::Memcpy(&Memory, NodeMemory, sizeof(Memory));
+	Memory.bWaitingForActivation = true;
+	FMemory::Memcpy(NodeMemory, &Memory, sizeof(Memory));
+	return EBTNodeResult::InProgress;
+}
+
+void UEnemyAttackBTT::TickTask(UBehaviorTreeComponent& OwnerComp, uint8* NodeMemory, float DeltaSeconds)
+{
+	FEnemyAttackBTTMemory Memory;
+	FMemory::Memcpy(&Memory, NodeMemory, sizeof(Memory));
+	if (!Memory.bWaitingForActivation)
+	{
+		return;
+	}
+
+	const AAIController* AI = OwnerComp.GetAIOwner();
+	const AEnemyChar* Enemy = AI ? Cast<AEnemyChar>(AI->GetPawn()) : nullptr;
+	const UBlackboardComponent* Blackboard = OwnerComp.GetBlackboardComponent();
+	const bool bKeyHolds = !Blackboard || Blackboard->GetKeyID(WaitWhileKey.SelectedKeyName) == FBlackboard::InvalidKey
+		|| Blackboard->GetValueAsBool(WaitWhileKey.SelectedKeyName);
+	if (!Enemy || !Enemy->CanAct() || !bKeyHolds)
+	{
+		Memory.bWaitingForActivation = false;
+		FMemory::Memcpy(NodeMemory, &Memory, sizeof(Memory));
+		FinishLatentTask(OwnerComp, EBTNodeResult::Failed);
+		return;
+	}
+
+	const EBTNodeResult::Type Result = TryStartAttack(OwnerComp, NodeMemory);
+	if (Result == EBTNodeResult::Failed)
+	{
+		return;
+	}
+
+	FMemory::Memcpy(&Memory, NodeMemory, sizeof(Memory));
+	Memory.bWaitingForActivation = false;
+	FMemory::Memcpy(NodeMemory, &Memory, sizeof(Memory));
+	if (Result != EBTNodeResult::InProgress)
+	{
+		FinishLatentTask(OwnerComp, Result);
+	}
+}
+
+EBTNodeResult::Type UEnemyAttackBTT::TryStartAttack(UBehaviorTreeComponent& OwnerComp, uint8* NodeMemory)
+{
+	FEnemyAttackBTTMemory Memory;
+	FMemory::Memcpy(&Memory, NodeMemory, sizeof(Memory));
 	const AAIController* AI = OwnerComp.GetAIOwner();
 	const AEnemyChar* Enemy = AI ? Cast<AEnemyChar>(AI->GetPawn()) : nullptr;
 	if (!Enemy || !Enemy->CanAct() || !AbilityTag.IsValid())
