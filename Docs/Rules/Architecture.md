@@ -182,10 +182,11 @@ README 5장 6종의 1·2·3중첩을 **데이터 추가만으로** 표현하도�
 | 아이템 정의 | 아이템 하나 = `UItemDefinitionDA` 에셋 하나(`DA_Item_<이름>`, 에셋 타입 `Item`). 분류(`EItemCategory`: 부산물·재료·소비·제작서), 칸당 `MaxStack`, 출정당 `MaxPerExpedition`(조명탄·부적 1), `SellPrice`·`BuyPrice`, `QuickSlot`(1~3), `UseAbility`. 코드에 아이템 이름이 없다. 무기·방어구는 등급·소켓 인스턴스 값이 있어 따로 둔다(M2-2). |
 | 아이템 참조 | 배낭·드롭·준비물은 `FItemStack`(`FPrimaryAssetId` + 개수)로 저장한다. 저장(M2-6)에 에셋 포인터 없이 그대로 들어간다. 정의는 `UItemDefinitionDA::Resolve`(에셋 매니저 경로 → 동기 로드). 드롭 테이블 ID = `Item:DA_Item_<이름>`. |
 | 배낭 | `UInventoryComp`(`APlayerChar` 기본 서브오브젝트): 배낭 칸(기본 6) + 안전 주머니 칸(기본 1), 방어구 보너스 `SetSlotBonus`(M2-2). 같은 아이템은 `MaxStack`까지 한 칸. 주운 아이템은 배낭에만 자동으로 들어가고 안전 주머니로는 직접 옮긴다(README 6.1·6.3). 출정 동안만 쓰고, 레벨을 옮길 때 `GetSnapshot`을 `UExpeditionSubsys`가 받는다. |
-| 획득 | `ALootDropAct`에 폰이 겹치면 자동으로 줍는다. 가득 차면 `OnPickupBlocked` → `ARAPC`가 교체 팝업(`UInventoryReplaceWdgt`)을 띄운다. 취소하면 바닥에 남고 E(`IInteractIntf`)로 다시 주울 수 있다. 파기는 바닥에 떨어뜨리지 않고 즉시 지운다(README 6.1). |
+| 획득 | `ALootDropAct` 범위 안에서 E(`IInteractIntf`)로 줍는다(2026-11-26 사용자 결정, 밟아도 자동으로 줍지 않는다). 가득 차면 `OnPickupBlocked` → `ARAPC`가 교체 팝업(`UInventoryReplaceWdgt`)을 띄운다. 취소하면 바닥에 남고 다시 E로 주울 수 있다. |
+| 정리(드래그 앤 드롭) | 2026-11-26 사용자 결정(README 6.1 갱신). 배낭 칸(`UInventorySlotWdgt`, 버튼 없이 칸이 마우스를 직접 받음)을 끌면 `UInventorySlotDDO`(끈 칸의 구역·번호). 다른 칸에 놓으면 `MoveSlot`(배낭 ↔ 안전 주머니 포함), 지도 위 버리기 구역(`UInventoryDiscardZoneWdgt`, `WBP_Dungeon_Map`의 지도 Overlay에 덮음)에 놓으면 `DiscardSlot`(바닥에 떨어뜨리지 않고 즉시 파기). 그 밖에 놓으면 취소. 교체 팝업의 칸은 끌 수 없다. |
 | 소비템 | 퀵슬롯 `1`·`2`·`3`(`ARAPC::QuickSlotActions`) → `UseQuickSlot` → 아이템 정의의 `UseAbility`(`UItemUseGA` 계열 BP)를 SourceObject = 정의로 부여·활성화. **1개를 먼저 빼고 활성화**하고 실패하면 되돌린다(귀환 부적이 활성화 안에서 스냅샷을 찍기 때문). 쓸 수 없는 상황(던전이 아님 등)은 `CanActivateAbility`가 막는다. 회복 물약 = `UItemEffectGA`(자기 GE), 귀환 부적 = `UItemReturnGA`(`FinishExpedition(폰, true)`, 일반 귀환과 같은 보존), 조명탄 = `UItemFlareGA`(`UDungeonSubsys::RevealCells` → 지도에 흐리게, 판매가에는 안 들어감). |
 | 출정·귀환 | 준비물 `FExpeditionLaunch::Loadout`(상점·보관함 M2-3이 채운다) → 던전의 `UInventoryComp::BeginPlay`가 넣는다. 귀환하면 `FExpeditionResult::Inventory`에 기록만 하고, 부산물 자동 판매·거점 자산 이동·사망 시 안전 주머니 보존은 M2-6. |
-| 배낭 화면 | Tab 지도 오른쪽 `UBackpackWdgt`가 `OnInventoryChanged`에서만 갱신한다(칸 = `UInventorySlotWdgt`, 다시 쓴다). 칸 클릭 = 선택, 우클릭 = 파기, 버튼 [버리기]·[주머니 ↔ 배낭]·[사용]. 지도 화면은 자신은 `SelfHitTestInvisible`이라 배낭만 클릭을 받고, 지도가 떠 있는 동안 공격 입력은 무시한다(게임은 멈추지 않는다). 교체 팝업은 3지선다처럼 게임을 멈춘다(`bPauseWhileReplace`). |
+| 배낭 화면 | Tab 지도 오른쪽 `UBackpackWdgt`가 `OnInventoryChanged`에서만 갱신한다(칸 = `UInventorySlotWdgt`, 다시 쓴다). 칸 클릭 = 선택, 버튼 [주머니 ↔ 배낭]·[사용], 옮기기·버리기는 드래그 앤 드롭. 지도 화면은 자신은 `SelfHitTestInvisible`이라 배낭만 클릭을 받고, 지도가 떠 있는 동안 공격 입력은 무시한다(게임은 멈추지 않는다). 교체 팝업은 3지선다처럼 게임을 멈춘다(`bPauseWhileReplace`). |
 
 ---
 
@@ -244,6 +245,7 @@ UUserWidget
 ├ UBackpackWdgt (abstract, 탐사 배낭 화면, 본문 T021)               Widget/BackpackWdgt
 ├ UInventorySlotWdgt (abstract, 배낭 칸 하나)                       Widget/InventorySlotWdgt
 ├ UInventoryReplaceWdgt (abstract, 가득 찼을 때 교체 팝업)          Widget/InventoryReplaceWdgt
+├ UInventoryDiscardZoneWdgt (abstract, 끌어다 놓으면 버리는 구역)   Widget/InventoryDiscardZoneWdgt
 ├ UTownScreenWdgt (abstract, 거점 화면, 이벤트 갱신)                Widget/TownScreenWdgt
 ├ UTownStoredMapEntryWdgt (abstract, 보관 지도 한 장)               Widget/TownStoredMapEntryWdgt
 ├ UTownDepartEntryWdgt (abstract, 새 지도로 출정 항목)              Widget/TownDepartEntryWdgt
@@ -270,6 +272,9 @@ UGameplayAbility
 
 UGameplayEffectExecutionCalculation
 └ UStatDamageEC (공용 피해 계산)                     GAS/Effect/StatDamageEC
+
+UDragDropOperation
+└ UInventorySlotDDO (배낭 칸 끌기: 구역·번호)        Widget/InventorySlotDDO
 
 UPrimaryDataAsset
 ├ UWeaponDefinitionDA (무기 정의, 에셋 타입 Weapon)  Data/WeaponDefinitionDA
@@ -439,11 +444,12 @@ UAttributeSet
 | `UEnemyAttackGA` | `Public/GAS/Ability/EnemyAttackGA.h` | 적 공격 기반(본문 T016). `Ability.EnemyAttack`, 차단 태그 = 적 행동 정지 태그. 쿨다운(`Cooldown`), 활성화 순간 목표 방향 고정(`ClearFocus`), 연출 몽타주, `ApplyHitToTarget`(대상당 1회, 팀 필터 → 피해 GE `DamageMultiplier` → `TargetEffects` → `SelfEffectsOnHit`). 파생: `UEnemyMeleeGA`(준비 → 구 스윕 → 회복), `UEnemyChargeGA`(준비 → `RootMotionSource_ConstantForce` 돌진·접촉 판정·벽/첫 명중 정지 → 회복), `UEnemyProjectileGA`(준비 → `AEnemyProjectileAct` 발사 → 회복). 공격 모션 `Attack Animation`: 몽타주는 `Montage_Play`, 시퀀스는 `PlaySlotAnimationAsDynamicMontage`(`AttackAnimSlot` 기본 `DefaultSlot`), `AttackAnimDelay` 뒤 `AttackAnimPlayRate`로 재생하고 끝날 때 멈춘다. 준비 중 뒷걸음(모든 적 공격 공통, `Enemy Attack|Windup`): 활성화 순간 목표 거리를 재서 `WindupBackstepDistance` + (거리 < `MinAttackStartDistance`면 `CloseBackstepDistance`), 최대 `MaxWindupBackstep`만큼(한 번만 정함) `BackstepTime`(0이면 WindupTime 전체) 동안 목표 → 자신 방향으로 루트 모션으로 물러나며 목표를 바라보고, 뒷걸음이 끝나 멈추는 순간(뒷걸음이 없으면 활성화 순간) `LockAimAndShowTelegraph`가 목표의 지금 위치로 방향을 고정하고 `GetTelegraphShape` 범위(`GetLockedAttackLength`)를 `UEnemyTelegraphSubsys`로 표시한다(2026-11-26 사용자 결정: 멈춘 뒤 공격 직전에 보여 준다). 준비가 끝나는 순간(돌진·발사·휘두르기) 파생 클래스가 `EndWindup`(아직 고정 전이면 고정, 뒷걸음 정지, `bReaimAfterWindup`이면 재조준 — 기본 false)을 부른다. 돌진 거리는 고정 순간의 표시 길이를 그대로 쓴다. 로그 `[EnemyAI] ... aim locked`·`charge end`(달린 거리·멈춘 이유)·`charge interrupted`. 남은 준비 시간은 제자리 멈춤(공격 전 딜레이), 공격 후 딜레이는 `RecoveryTime`. 거미줄 거미는 5m보다 가까우면 쏘기 전에 0.5초 동안 2.5m 한 번 물러나 0.5초 멈췄다 쏜다("한 번 물러난 뒤 공격", 2026-11-26 사용자 결정). BT의 `TooClose` 물러나기는 거미줄 거미 `RetreatDistance` = 0으로 껐다(이중으로 물러나지 않게). |
 | `AEnemyProjectileAct` | `Public/Enemy/EnemyProjectileAct.h` | 적 투사체(본문 T016). 틱 sweep 직선 이동(`Speed`·`MaxDistance`), ASC 대상은 쏜 GA의 `HandleProjectileHit`(팀·중복 필터)로 판정, 벽에 막히면 제거. |
 | `UEnemyReactGA` | `Public/GAS/Ability/EnemyReactGA.h` | 적 이벤트 반응(본문 T016). BP `AbilityTriggers`로 발동 → `SelfEffect` 자기 적용(`MaxActivations`). 광석 딱정벌레: `Event.Hit.Finisher` → 껍질 제거 GE. |
-| `ALootDropAct` | `Public/Item/LootDropAct.h` | 바닥 부산물(본문 T015). `InitializeDrop(ItemId, Count)`, 겹침 구 `PickupSphere`, 기본 모습 구체. 획득(M2-5, 본문 T019): 폰이 겹치면 `UInventoryComp::TryPickup`, `IInteractIntf`로 E 다시 줍기, `SetCount`(일부만 주웠을 때). |
+| `ALootDropAct` | `Public/Item/LootDropAct.h` | 바닥 부산물(본문 T015). `InitializeDrop(ItemId, Count)`, 겹침 구 `PickupSphere`(E 범위), 기본 모습 구체. 획득(M2-5, 본문 T019): `IInteractIntf` E → `UInventoryComp::TryPickup`, `SetCount`(일부만 주웠을 때). |
 | `UItemDefinitionDA` | `Public/Data/ItemDefinitionDA.h` | 아이템 정의(M2-5, 에셋 타입 `Item`). 분류·스택·출정당 한도·판매/구매가·퀵슬롯·사용 어빌리티. `Resolve(ItemId)`(본문 T019). |
 | `UInventoryComp` | `Public/Component/InventoryComp.h` | 탐사 배낭·안전 주머니(M2-5, 본문 T019). `AddItem`·`TryPickup`·`ReplaceWithDrop`·`DiscardSlot`·`MoveSlot`·`UseQuickSlot`·`UseSlot`·`SetSlotBonus`·`GetSnapshot`, `OnInventoryChanged`·`OnPickupBlocked`. 칸 수는 `BaseBackpackSlots`·`BaseSafePouchSlots`(BP 기본값), 테스트용 `TestStartingItems`. 로그 `[Inventory]`. |
 | `UItemUseGA` | `Public/GAS/Ability/ItemUseGA.h` | 소비 아이템 사용 기반(M2-5, 본문 T020). `Ability.Item`, `State.Dead`면 막힘, SourceObject = 아이템 정의. 파생 `UItemEffectGA`(자기 GE + SetByCaller), `UItemReturnGA`(던전에서만, `FinishExpedition(폰, true)`), `UItemFlareGA`(던전에서만, `RevealRadius` 칸 `RevealCells` + 선택 빛 액터). |
-| `UInventorySlotWdgt` | `Public/Widget/InventorySlotWdgt.h` | 배낭 칸 하나(`WBP_Inventory_Slot`, 본문 T021). `SetSlot`(아이콘·개수), `SetSelected`, 좌클릭 `OnSlotClicked`·우클릭 `OnSlotRightClicked`. |
+| `UInventorySlotWdgt` | `Public/Widget/InventorySlotWdgt.h` | 배낭 칸 하나(`WBP_Inventory_Slot`, 본문 T021). `SetSlot`(아이콘·개수), `SetSelected`, 클릭 `OnSlotClicked`, 끌기 `UInventorySlotDDO`(`DragVisualClass`), 다른 칸을 놓으면 `MoveSlot`. `SetDragEnabled(false)`면 끌 수 없다. |
+| `UInventoryDiscardZoneWdgt` | `Public/Widget/InventoryDiscardZoneWdgt.h` | 버리기 구역(`WBP_Inventory_DiscardZone`, 본문 T021). 지도 Overlay에 덮어 두고, 칸을 놓으면 `DiscardSlot`. 끄는 동안 위에 있으면 `HighlightFrame` 표시. |
 | `UInventoryReplaceWdgt` | `Public/Widget/InventoryReplaceWdgt.h` | 가득 찼을 때 교체 팝업(`WBP_Inventory_Replace`, 본문 T021). `Open(인벤토리, Drop)` → 칸 클릭 = `ReplaceWithDrop`, 취소 = 바닥에 남김 → `OnReplaceClosed`. |
 | `FEnemyDataRow` | `Public/Data/EnemyDataRow.h` | 적 한 종의 수치 한 줄(능력치·AI 거리·피격 반응·공격 공통·뒷걸음·모션·돌진·근접·투사체). `AEnemyChar::EnemyData` → `ApplyEnemyData`(BeginPlay, `UHitReactComp::ApplyEnemyTuning`, 능력치는 `SetNumericAttributeBase`, Health = MaxHealth), 공격 GA `ApplyEnemyData`(활성화마다, 파생 클래스가 자기 수치를 더 덮어씀). 옛 광산 `DT_Dungeon_OldMine_EnemyData` ← `Data/01_OldMine/EnemyData.csv`. |
 | `AEnemyTelegraphAct` | `Public/Enemy/EnemyTelegraphAct.h` | 적 공격 경로 표시. `ShapeMesh`(BP: 엔진 Plane + `M_Enemy_Telegraph` 반투명 Unlit, `Color`·`Opacity`)를 `SetShape(시작, 길이, 폭, 남은 시간)`으로 늘린다. 공격 GA가 조준을 고정하는 순간 `UEnemyTelegraphSubsys`로 적 발밑 월드 위치에 스폰하고(붙이지 않음) 판정 순간(돌진은 돌진 끝) 지운다. BP 이벤트 `OnTelegraphShown`. |

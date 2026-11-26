@@ -179,6 +179,7 @@ AEnemyChar
 | `UObject` | `Obj` | `UItemActionObj` |
 | `UActorComponent` / `USceneComponent` 계열 | `Comp` | `URuneCombatComp`, `UInventoryComp` |
 | `UUserWidget` | `Wdgt` | `UInventorySlotWdgt`, `UMainWdgt` |
+| `UDragDropOperation` | `DDO` | `UInventorySlotDDO` |
 | `UInterface` | `Intf` | `UInteractIntf` / `IInteractIntf` |
 | `UPrimaryDataAsset` / `UDataAsset` | `DA` | `URuneDA`, `UWeaponDA` |
 | `FTableRowBase` | `Row` | `FRecipeRow`, `FEnemyAppearanceRow` |

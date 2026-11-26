@@ -60,11 +60,6 @@ void ALootDropAct::SetCount(int32 NewCount)
 	Count = NewCount;
 }
 
-void ALootDropAct::NotifyActorBeginOverlap(AActor* OtherActor)
-{
-	Super::NotifyActorBeginOverlap(OtherActor);
-}
-
 bool ALootDropAct::CanInteract_Implementation(APawn* InstigatorPawn) const
 {
 	return false;

@@ -16,11 +16,10 @@ class USphereComponent;
  * - 생성자: 루트 PickupSphere(겹침 전용, Pawn과 Overlap, PickupRadius), 그 아래 Mesh(충돌 없음, 엔진 구체 기본, DropColor).
  * - InitializeDrop(ItemId, Count): 값을 저장하고 OnDropInitialized(BP: 아이콘·메시 교체).
  * - BeginPlay: PopHeight > 0이면 PopDuration 동안 위로 살짝 튀었다 내려오는 연출(물리 없이 보간, 선택 구현).
- * 획득 (M2-5, 본문 T019, README 6.1)
- * - NotifyActorBeginOverlap: 겹친 폰에 UInventoryComp가 있으면 TryPickup(this). 다 들어가면 컴포넌트가 이 액터를 지운다.
+ * 획득 (M2-5, 본문 T019, README 6.1) — E로만 줍는다(2026-11-26 사용자 결정, 밟아도 자동으로 줍지 않는다)
+ * - IInteractIntf: PickupSphere 안에서 E(ARAPC가 겹친 IInteractIntf 중 가장 가까운 것). CanInteract = 폰에 UInventoryComp가 있고 Count > 0.
+ *   Interact = UInventoryComp::TryPickup(this). 다 들어가면 컴포넌트가 이 액터를 지운다.
  *   배낭이 가득 차면 컴포넌트가 OnPickupBlocked(this)를 보내고(ARAPC가 교체 팝업을 띄운다) 이 액터는 남는다.
- * - IInteractIntf: 다시 겹치지 않아도 E로 주울 수 있게 한다. CanInteract = 폰에 UInventoryComp가 있고 Count > 0.
- *   Interact = TryPickup(this) (가득 차 있으면 다시 교체 팝업).
  * - SetCount: 일부만 주웠을 때 남은 개수. 0 이하면 지운다.
  */
 UCLASS()
@@ -48,7 +47,6 @@ public:
 
 protected:
 	virtual void BeginPlay() override;
-	virtual void NotifyActorBeginOverlap(AActor* OtherActor) override;
 
 	/** 값이 정해진 뒤 (BP 연출) */
 	UFUNCTION(BlueprintImplementableEvent, Category = "Loot")

@@ -23,7 +23,7 @@
    - `DiscardSlot`·`MoveSlot`·`SetSlotBonus`·`GetSnapshot`·`CountItem`.
    - `UseQuickSlot`·`UseSlot`: 주인 ASC(`UAbilitySystemBlueprintLibrary::GetAbilitySystemComponent(GetOwner())`). `State.Dead`면 false. 아이템마다 `FGameplayAbilitySpec(UseAbility, 1, INDEX_NONE, 정의)`로 한 번만 `GiveAbility`(`GrantedUseAbilities`). **1개를 먼저 빼고** `TryActivateAbility(핸들)`, 실패하면 되돌린다. 성공하면 `OnInventoryChanged`.
    - 모든 변경은 `BroadcastChanged()` 한 번. 로그는 `LogRA`에 `[Inventory]` 접두사(넣음·파기·사용·실패 이유).
-3. `ALootDropAct` 획득: `NotifyActorBeginOverlap`(폰 → `UInventoryComp` 찾기 → `TryPickup(this)`), `CanInteract_Implementation`, `Interact_Implementation`, `SetCount`(0 이하면 `Destroy`). 이미 지워지는 중(`IsActorBeingDestroyed`)이면 아무것도 하지 않는다.
+3. `ALootDropAct` 획득(E로만 줍는다, 밟아도 줍지 않는다): `CanInteract_Implementation`(폰에 `UInventoryComp`가 있고 Count > 0), `Interact_Implementation`(→ `TryPickup(this)`), `SetCount`(0 이하면 `Destroy`). 이미 지워지는 중(`IsActorBeingDestroyed`)이면 아무것도 하지 않는다.
 4. `UExpeditionSubsys::FinishExpedition`: 폰에 `UInventoryComp`가 있으면 `GetSnapshot()`을 받아
    - 생존: `PendingResult.Inventory`에 그대로.
    - 사망: 지금은 아무것도 남기지 않는다(안전 주머니 보존은 M2-6). 이 분기에 `// M2-6: SafePouch 보존` 주석만 남긴다.
@@ -43,7 +43,7 @@
 - [ ] 프로젝트 파일 재생성 성공, `RAEditor Win64 Development` 빌드 성공 (AGENTS.md 6장)
 - [ ] 수치(칸 수·스택·한도)가 하드코딩되지 않음 (컴포넌트 기본값·아이템 정의)
 - [ ] 코드에 아이템 이름이 없음
-- [ ] (사용자 확인 필요) 테스트 013에서 부산물을 밟으면 배낭에 들어가고 같은 아이템은 `MaxStack`까지 한 칸에 쌓인다
+- [ ] (사용자 확인 필요) 테스트 013에서 부산물 옆에서 E를 누르면 배낭에 들어가고 같은 아이템은 `MaxStack`까지 한 칸에 쌓인다. 밟기만 하면 줍지 않는다
 - [ ] (사용자 확인 필요) 배낭이 가득 차면 `OnPickupBlocked`가 오고 바닥 아이템은 남는다(로그 `[Inventory]`)
 
 ## 에디터에서 해야 할 일

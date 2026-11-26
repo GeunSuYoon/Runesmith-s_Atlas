@@ -19,7 +19,7 @@ DECLARE_MULTICAST_DELEGATE(FOnInventoryReplaceClosed);
  *
  * 동작 계약
  * - Open(Inventory, Drop): 기억하고 NewItemNameText(있으면)에 Drop 아이템의 DisplayName(정의가 없으면 ItemId 이름)을 넣는다.
- *   SlotContainer에 배낭 칸 수만큼 SlotWidgetClass 칸을 맞추고(다시 쓰기) 배낭 내용으로 SetSlot, 칸 OnSlotClicked를 구독한다.
+ *   SlotContainer에 배낭 칸 수만큼 SlotWidgetClass 칸을 맞추고(다시 쓰기, SetDragEnabled(false)) 배낭 내용으로 SetSlot, 칸 OnSlotClicked를 구독한다.
  * - 칸 클릭: Inventory->ReplaceWithDrop(Backpack, 칸 번호, Drop) → Close.
  * - CancelButton: Close (아이템은 바닥에 남는다. 다시 E로 주울 수 있다).
  * - Close: OnReplaceClosed.Broadcast(). 위젯을 내리는 것은 ARAPC가 한다.

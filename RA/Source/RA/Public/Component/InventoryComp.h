@@ -15,7 +15,8 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnPickupBlocked, ALootDropAct*, Dro
 
 /**
  * 탐사 배낭 + 안전 주머니 (M2-5, README 4.3·6.1·6.3). APlayerChar에 붙는다. 본문 T019.
- * 칸 하나 = FItemStack 하나(같은 아이템은 MaxStack까지 한 칸에 쌓인다). 드래그 앤 드롭 없이 클릭으로 정리한다.
+ * 칸 하나 = FItemStack 하나(같은 아이템은 MaxStack까지 한 칸에 쌓인다). 줍기는 E(ALootDropAct), 정리는 배낭 화면의
+ * 드래그 앤 드롭(칸끼리 MoveSlot, 지도 쪽에 놓으면 DiscardSlot, 2026-11-26 사용자 결정).
  * 출정 동안만 쓰는 상태다. 레벨을 옮길 때 UExpeditionSubsys가 GetSnapshot으로 옮긴다(귀환 정산 M2-6).
  *
  * 동작 계약
@@ -28,7 +29,7 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnPickupBlocked, ALootDropAct*, Dro
  * - TryPickup(Drop): Drop의 아이템을 AddItem. 다 넣으면 Drop을 지우고 true. 일부만 넣으면 Drop의 개수를 줄이고 false.
  *   하나도 못 넣었는데 한도(MaxPerExpedition) 때문이 아니면 OnPickupBlocked(Drop)을 보내고 false.
  * - ReplaceWithDrop(Section, Index, Drop): 그 칸을 비우고(파기) Drop을 넣는다(TryPickup). 교체 팝업에서 고른 칸.
- * - DiscardSlot(Section, Index): 그 칸을 즉시 파기한다(바닥에 떨어뜨리지 않는다, README 6.1).
+ * - DiscardSlot(Section, Index): 그 칸을 즉시 파기한다(바닥에 떨어뜨리지 않는다, README 6.1). 배낭 화면에서 칸을 지도 쪽으로 끌어 놓을 때 부른다.
  * - MoveSlot(FromSection, FromIndex, ToSection, ToIndex): 두 칸을 맞바꾼다. 같은 아이템이면 To에 MaxStack까지 합치고 남은 것은 From에 둔다.
  * - UseQuickSlot(QuickSlot): 배낭 → 안전 주머니 순서로 QuickSlot이 같은 첫 칸을 UseSlot.
  * - UseSlot(Section, Index): 정의의 UseAbility를 주인 ASC에 SourceObject = 정의로 아이템마다 한 번만 부여(GrantedUseAbilities 캐시)하고

@@ -12,21 +12,22 @@ class UPanelWidget;
 class UTextBlock;
 
 /**
- * 탐사 배낭 (README 6.1: 배낭 칸 + 안전 주머니, 클릭으로 정리). Tab 지도 화면 오른쪽에 놓인다(UDungeonMapWdgt::Backpack).
+ * 탐사 배낭 (README 6.1: 배낭 칸 + 안전 주머니). 클릭으로 선택·사용, 드래그 앤 드롭으로 옮기기·버리기(2026-11-26 사용자 결정). Tab 지도 화면 오른쪽에 놓인다(UDungeonMapWdgt::Backpack).
  * WBP_Backpack이 컨테이너·버튼을 미리 만들어 두고, 칸 위젯(SlotWidgetClass = WBP_Inventory_Slot)은 RefreshBackpack이 개수만큼 맞춘다.
  * 매 프레임 갱신하지 않는다. UInventoryComp::OnInventoryChanged에서만 갱신하고, 칸 위젯은 다시 쓴다. 본문 T021(M2-5).
  *
  * 동작 계약
  * - NativeConstruct: 소유 플레이어 폰의 UInventoryComp를 찾아 OnInventoryChanged를 구독하고 RefreshBackpack.
- *   버튼(있으면) DiscardButton·MoveButton·UseButton OnClicked 구독. 폰이 없으면 빈 칸만(SlotCount 기본값) 만든다.
+ *   버튼(있으면) MoveButton·UseButton OnClicked 구독. 폰이 없으면 빈 칸만(SlotCount 기본값) 만든다.
  *   NativeDestruct에서 구독 해제.
  * - RefreshBackpack: SlotContainer에 배낭 칸 수, SafePouchContainer에 안전 주머니 칸 수만큼 SyncSlotWidgets로 맞추고
- *   칸마다 SetSlot(구역, 번호, 내용). 새로 만든 칸의 OnSlotClicked → 선택, OnSlotRightClicked → 그 칸 DiscardSlot.
+ *   칸마다 SetSlot(구역, 번호, 내용). 새로 만든 칸의 OnSlotClicked → 선택.
  *   선택 칸이 비었거나 범위 밖이 되면 선택을 푼다. 그 뒤 RefreshSelection.
  * - 칸 클릭: 같은 칸이면 선택 해제, 아니면 선택. RefreshSelection.
  * - RefreshSelection: 칸마다 SetSelected. SelectedNameText·SelectedDescriptionText(있으면)에 선택 아이템 DisplayName·Description(없으면 비움).
- *   버튼 활성: Discard·Move = 선택이 있을 때, Use = 선택 아이템 정의에 UseAbility가 있을 때.
- * - DiscardButton: 선택 칸 DiscardSlot.
+ *   버튼 활성: Move = 선택이 있을 때, Use = 선택 아이템 정의에 UseAbility가 있을 때.
+ * - 끌기: 칸끼리는 UInventorySlotWdgt가 MoveSlot, 지도 쪽 버리기 구역(UInventoryDiscardZoneWdgt)에 놓으면 DiscardSlot.
+ *   둘 다 OnInventoryChanged로 이 화면이 다시 채워진다.
  * - MoveButton: 선택 칸을 반대 구역으로 MoveSlot(반대 구역의 첫 빈 칸, 없으면 반대 구역 0번 칸과 맞바꿈). 선택을 옮긴 칸으로.
  * - UseButton: 선택 칸 UseSlot.
  * - PlaceholderText는 쓰지 않는다(있으면 Collapsed).
@@ -64,10 +65,6 @@ protected:
 	UPROPERTY(meta = (BindWidgetOptional))
 	TObjectPtr<UTextBlock> SelectedDescriptionText;
 
-	/** [버리기] 선택 칸 즉시 파기 */
-	UPROPERTY(meta = (BindWidgetOptional))
-	TObjectPtr<UButton> DiscardButton;
-
 	/** [주머니로/배낭으로] 선택 칸을 반대 구역으로 */
 	UPROPERTY(meta = (BindWidgetOptional))
 	TObjectPtr<UButton> MoveButton;
@@ -100,11 +97,7 @@ private:
 	void HandleInventoryChanged();
 
 	void HandleSlotClicked(UInventorySlotWdgt* SlotWidget);
-	void HandleSlotRightClicked(UInventorySlotWdgt* SlotWidget);
 	void RefreshSelection();
-
-	UFUNCTION()
-	void HandleDiscardClicked();
 
 	UFUNCTION()
 	void HandleMoveClicked();

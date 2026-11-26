@@ -59,15 +59,7 @@ void UBackpackWdgt::HandleSlotClicked(UInventorySlotWdgt* SlotWidget)
 {
 }
 
-void UBackpackWdgt::HandleSlotRightClicked(UInventorySlotWdgt* SlotWidget)
-{
-}
-
 void UBackpackWdgt::RefreshSelection()
-{
-}
-
-void UBackpackWdgt::HandleDiscardClicked()
 {
 }
 
