@@ -26,9 +26,13 @@ struct RA_API FRuneChoiceRequest
 	UPROPERTY(BlueprintReadOnly, Category = "Rune Choice")
 	TArray<TObjectPtr<URuneDefinitionDA>> Choices;
 
-	/** 고르지 않고 닫을 수 있는지 (풀의 bCanSkip) */
+	/** 이번 출정에 남은 전체 리롤 횟수 (요청·리롤 때 채운다) */
 	UPROPERTY(BlueprintReadOnly, Category = "Rune Choice")
-	bool bCanSkip = true;
+	int32 RerollsRemaining = 0;
+
+	/** 이번 출정의 최대 리롤 횟수 (던전 정의 RuneChoiceRerolls) */
+	UPROPERTY(BlueprintReadOnly, Category = "Rune Choice")
+	int32 RerollsMax = 0;
 };
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FRuneChoiceRequestedSignature, const FRuneChoiceRequest&, Request);
@@ -50,7 +54,10 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FRuneChoiceResolvedSignature, UObje
  * - ConfirmRuneChoice(Index): 진행 중 요청의 후보 Index를 Chooser의 URuneCombatComp::AddRunTempRune으로 더하고,
  *   요청을 비운 뒤 OnRuneChoiceResolved(Source, 룬)를 브로드캐스트한다. 범위 밖이면 false.
  *   (무기 소켓 수 제한은 M2-2에서 여기에 더한다.)
- * - SkipRuneChoice: bCanSkip일 때만. 요청을 비우고 OnRuneChoiceResolved(Source, nullptr).
+ * - 건너뛰기는 없다(2026-11-26, 사용자 결정). 3지선다가 열리면 반드시 하나를 고른다.
+ * - RerollRuneChoice: 전체 리롤. 남은 횟수가 있으면 지금 보이는 후보를 빼고 같은 풀로 새로 뽑아 PendingRequest.Choices를 바꾸고
+ *   사용 횟수를 1 늘린 뒤 true(호출한 위젯이 GetPendingRequest로 다시 그린다). 남은 횟수가 없거나 뺄 후보 말고 뽑을 룬이 없으면
+ *   아무것도 바꾸지 않고 false. 횟수는 이 월드(= 한 출정) 동안 유지되고, 최대치는 현재 던전 정의의 RuneChoiceRerolls(없으면 0).
  * - Deinitialize·레벨 이동 때 진행 중인 요청은 버린다(브로드캐스트하지 않는다).
  */
 UCLASS()
@@ -73,9 +80,17 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Rune Choice")
 	bool ConfirmRuneChoice(int32 ChoiceIndex);
 
-	/** 고르지 않고 닫는다 (bCanSkip일 때만). */
+	/** 지금 보이는 후보를 빼고 새로 뽑는다 (전체 리롤). 계약은 클래스 주석 */
 	UFUNCTION(BlueprintCallable, Category = "Rune Choice")
-	bool SkipRuneChoice();
+	bool RerollRuneChoice();
+
+	/** 이번 출정에 남은 전체 리롤 횟수 */
+	UFUNCTION(BlueprintPure, Category = "Rune Choice")
+	int32 GetRerollsRemaining() const;
+
+	/** 이번 출정의 최대 리롤 횟수 (현재 던전 정의의 RuneChoiceRerolls, 없으면 0) */
+	UFUNCTION(BlueprintPure, Category = "Rune Choice")
+	int32 GetRerollsMax() const;
 
 	UFUNCTION(BlueprintPure, Category = "Rune Choice")
 	bool HasPendingChoice() const { return bHasPendingRequest; }
@@ -99,6 +114,13 @@ private:
 	FRuneChoiceRequest PendingRequest;
 
 	bool bHasPendingRequest = false;
+
+	/** 지금 열린 요청을 뽑은 풀 (리롤에 쓴다) */
+	UPROPERTY(Transient)
+	TObjectPtr<const URuneChoicePoolDA> PendingPool;
+
+	/** 이 월드(한 출정)에서 쓴 리롤 횟수 */
+	int32 RerollsUsed = 0;
 
 	FRandomStream ChoiceStream;
 

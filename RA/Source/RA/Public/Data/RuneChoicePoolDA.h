@@ -37,8 +37,10 @@ public:
 	 * - 같은 룬이 여러 항목에 있으면 비중을 더해 한 후보로 본다.
 	 * - 남은 후보가 ChoiceCount보다 적으면 남은 만큼만 돌려준다.
 	 * @param CurrentStacks 룬 ID → 현재 중첩 (URuneCombatComp::GetRuneStacks)
+	 * @param ExcludeRunes  후보에서 뺄 룬 (리롤 때 지금 보이는 후보)
 	 */
-	void DrawChoices(const TMap<FName, int32>& CurrentStacks, FRandomStream& Stream, TArray<URuneDefinitionDA*>& OutChoices) const;
+	void DrawChoices(const TMap<FName, int32>& CurrentStacks, FRandomStream& Stream, TArray<URuneDefinitionDA*>& OutChoices,
+		const TArray<URuneDefinitionDA*>& ExcludeRunes = {}) const;
 
 	/** 후보 목록 */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Rune Choice")
@@ -52,7 +54,4 @@ public:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Rune Choice")
 	bool bExcludeMaxStacked = true;
 
-	/** true면 고르지 않고 닫을 수 있다(성소는 다시 쓸 수 있게 남는다) */
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Rune Choice")
-	bool bCanSkip = true;
 };
