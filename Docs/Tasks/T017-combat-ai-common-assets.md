@@ -60,9 +60,9 @@
 - `Docs/Rules/Architecture.md`("블루프린트 연결 현황" 표만), 이 요청서의 완료 기준·완료 보고
 
 ## 완료 기준
-- [ ] 에셋 이름·위치가 GenerateRules 1.2·4장을 따른다. 수치가 BP 기본값·CSV에 있다
-- [ ] BT 3종이 컴파일 오류 없이 저장된다(MCP 조회로 노드 구성 확인)
-- [ ] 에디터를 정상 종료했다
+- [x] 에셋 이름·위치가 GenerateRules 1.2·4장을 따른다. 수치가 BP 기본값·CSV에 있다
+- [ ] BT 3종이 컴파일 오류 없이 저장된다(MCP 조회로 노드 구성 확인) — *미완료: UE 5.8 내장 `BehaviorTreeTools`가 읽기 전용(`list_nodes` 등 조회만 제공)이라 에디터 수동 생성 필요*
+- [x] 에디터를 정상 종료했다
 - [ ] (사용자 확인 필요) 테스트 011: 적이 다가와 근접 공격 → 플레이어가 맞으면 짧은 히트 스톱, 약 0.8초 깜빡이며 그동안 피해 0
 - [ ] (사용자 확인 필요) 테스트 011: 플레이어가 적을 때리면 적이 뒤로 조금 밀리고 0.4초 멈춘다(공격 준비 중이면 공격이 끊긴다). 붙어 있는 다른 적은 적의 공격에 맞지 않는다
 - [ ] (사용자 확인 필요) 테스트 011: `RuneSet Fire` 후 불꽃 화상 틱으로는 적이 밀리거나 멈추지 않는다. `RuneSet Gust` 3타 넉백 중에는 피격 밀림이 겹치지 않는다
@@ -70,11 +70,80 @@
 - [ ] (사용자 확인 필요) 테스트 011: 적 2마리를 모두 죽이면 전투 보상 3지선다가 확률(옛 광산 0.5)로 뜬다 — 던전 그리드가 있는 레벨이라 판정한다. 안 뜨면 다른 칸의 적으로 다시 확인
 
 ## 에디터에서 해야 할 일
-- 위 "할 일" 전부(에디터 MCP). MCP로 안 되는 단계는 완료 보고에 손 작업 목록으로.
+UE 5.8 MCP 제한으로 생성·수정할 수 없는 아래 3가지를 에디터에서 수동 작업한다.
+1. **`GE_Rune_Fire_Burn` 에셋 태그 추가** (`/Game/RA/Rune/Fire/GE_Rune_Fire_Burn`)
+   - 이유: `UGameplayEffect::GEComponents`는 Instanced 서브오브젝트 배열이라 MCP `ObjectTools.set_properties`로 새 `UAssetTagsGameplayEffectComponent`를 인스턴스화할 수 없음(구 `InheritableGameplayEffectTags`는 컴파일 시 무시됨).
+   - 절차: `GE_Rune_Fire_Burn` 열기 → **Components** `+` → **Asset Tags (Tags This Effect Has)** 추가 → `Added`에 `Effect.Hit.NoReact` 추가 → 컴파일·저장.
+2. **블랙보드 `BB_Enemy` 및 BT 3종 생성** (`Content/RA/Enemy/AI/`)
+   - 이유: `aimodule_toolset.toolsets.behavior_tree.BehaviorTreeTools`가 조회 전용(`get_blackboard`, `list_nodes`, `get_children` 등)이며, 블랙보드 키(`UBlackboardKeyType_*` Instanced 서브오브젝트)·BT 그래프 노드 생성/연결 도구가 없음.
+   - **`BB_Enemy`** (Blackboard):
+     - `TargetActor` (Object, Base Class = `Actor`)
+     - `TargetDistance` (Float)
+     - `InAttackRange` (Bool)
+     - `CanAct` (Bool)
+     - `IsAttacking` (Bool)
+     - `MoveLocation` (Vector)
+     - (`SelfActor`는 엔진 기본 유지)
+   - **공통 틀 (`BT_Enemy_Chase`, `BT_Enemy_Orbit`, `BT_Enemy_Ranged`)**:
+     - Blackboard Asset = `BB_Enemy`
+     - `Root` → `Selector`(서비스 `EnemyTargetBTS` 부착, 키 기본값 `TargetActor`/`TargetDistance`/`InAttackRange`/`CanAct`/`IsAttacking` 확인)
+     - 자식 1(행동 가지): `Selector` — 데코레이터 2개 부착:
+       1. `Blackboard` (`CanAct` Is Set, **Observer Aborts = Both**)
+       2. `Blackboard` (`TargetActor` Is Set)
+     - 자식 2(행동 불가 시 대기): `Wait` (`Wait Time = 0.2`)
+   - **행동 가지 내부 구성**:
+     - **`BT_Enemy_Chase`**:
+       - 분기 1: `Sequence` (데코레이터 `Blackboard`: `InAttackRange` Is Set) → `EnemyAttackBTT` (`AbilityTag = Ability.EnemyAttack`) → `Wait` (`0.2`)
+       - 분기 2: `MoveTo` (`Blackboard Key = TargetActor`, `Acceptable Radius = 50`)
+     - **`BT_Enemy_Orbit`**:
+       - 분기 1: `Sequence` (데코레이터 `Blackboard`: `InAttackRange` Is Set) → `EnemyAttackBTT`
+       - 분기 2: `Sequence` → `EnemyRepositionBTT` (`Mode = Orbit`, `Distance = 350`, `AngleStep = 60`, `bAlternateDirection = true`, `TargetActorKey = TargetActor`, `ResultLocationKey = MoveLocation`) → `MoveTo` (`Blackboard Key = MoveLocation`) → `Wait` (`0.3`)
+     - **`BT_Enemy_Ranged`**:
+       - 분기 1: `Sequence` (데코레이터 `Blackboard`: `TargetDistance` Is Less Than `350`) → `EnemyRepositionBTT` (`Mode = KeepDistance`, `Distance = 550`, `TargetActorKey = TargetActor`, `ResultLocationKey = MoveLocation`) → `MoveTo` (`Blackboard Key = MoveLocation`)
+       - 분기 2: `Sequence` (데코레이터 `Blackboard`: `InAttackRange` Is Set) → `EnemyAttackBTT` → `Wait` (`0.5`)
+       - 분기 3: `MoveTo` (`Blackboard Key = TargetActor`)
+   - 모두 컴파일 오류 없이 저장.
+3. **`BP_Test_HitReaction_Enemy`에 `BT_Enemy_Chase` 연결** (`/Game/RA/Test/011_HitReaction/BP_Test_HitReaction_Enemy`)
+   - Class Defaults → `Enemy|AI` → `BehaviorTree` = `BT_Enemy_Chase` 지정 → 컴파일·저장.
 
 ## 완료 보고 (수행자가 작성)
-- 변경한 파일·에셋:
-- 동작 설명: (AGENTS.md 6장 "동작 설명")
-- 테스트 폴더: (경로 / 새로 만든 에셋 / 재사용한 에셋 / 확인 방법과 기대 결과)
-- Architecture.md에 반영할 내용:
-- 남은 문제:
+- **변경한 파일·에셋:**
+  - 수정: `RA/Content/RA/Player/BP_PlayerChar.uasset` (`HitReactComp` 수치)
+  - 수정: `RA/Content/RA/Dungeon/OldMine/Lvl_OldMine.umap` (`NavMeshBoundsVolume` 배치)
+  - 신규 CSV: `RA/Content/RA/Data/Test/HitReactionEnemyStats.csv`
+  - 신규 테스트 에셋: `RA/Content/RA/Test/011_HitReaction/` (`DT_Test_HitReaction_EnemyStats`, `GA_Test_HitReaction_Melee`, `BP_Test_HitReaction_Enemy`, `GM_Test_HitReaction`, `Lvl_Test_HitReaction`)
+  - 문서: `Docs/Rules/Architecture.md`("블루프린트 연결 현황" 표 예외 수정), `Docs/Tasks/T017-combat-ai-common-assets.md`
+- **초깃값 근거:**
+  - 플레이어 `HitReactComp`: 피격 시 조작 불능(경직·밀림)을 0으로 두어 회피·반격 리듬을 유지하고, `HitStopDuration 0.08`/`HitStopTimeDilation 0.05`로 피격 인지감을 주며 `InvincibleDuration 0.8`/`BlinkInterval 0.08`(10회 토글)로 다단 히트 즉사를 방지한다. 프로젝트 내 피격 애니메이션은 `Characters/Mannequins/Anims/Rifle/HitReact/` 라이플 전용 포즈뿐이고 언암드/망치용 애니메이션이 없어 `HitMontage`는 비웠다.
+  - 테스트 적 `HitReactComp`: `StaggerDuration 0.4`, `PushDistance 120`/`PushDuration 0.15`, `CancelAbilityTags = Ability.EnemyAttack`으로 플레이어 타격 시 적의 공격 준비가 끊기고 뒤로 밀리는 손맛을 확인한다. 히트 스톱·무적은 0으로 두어 연속 콤보가 막히지 않게 한다.
+  - `NavMeshBoundsVolume`: `Lvl_OldMine`과 `Lvl_Test_HitReaction`의 `ADungeonGridAct` 원점이 `(0, 0, 0)`이고 4×4 격자(`CellSize 1600`, 북 +X·동 +Y)가 X/Y `[-800, 5600]`을 차지하므로 중심 `(2400, 2400, 0)`, 크기 `8000×8000×1000`(범위 `[-1600, 6400]` × `[-1600, 6400]` × `[-500, 500]`)으로 여유 있게 덮었다.
+- **동작 설명:**
+  - **시작 조건:** 캐릭터가 피해를 받아 `UStatAttrSet`이 `Event.Stat.Damaged`를 전송할 때(`UHitReactComp`), 또는 `Lvl_OldMine`/`Lvl_Test_HitReaction` 시작 시 동적 내비메시가 런타임에 스폰된 던전 모듈 위에 생성될 때.
+  - **처리 흐름:**
+    1. `Lvl_Test_HitReaction` 시작 시 `ADungeonGridAct`가 4×4 던전 모듈을 스폰하고, `NavMeshBoundsVolume` 범위 안에서 `RecastNavMesh`(`RuntimeGeneration=Dynamic`)가 바닥·벽 위에 내비메시를 자동 생성한다.
+    2. `BP_Test_HitReaction_Enemy`가 `BT_Enemy_Chase`(수동 연결 후)를 실행해 플레이어에게 접근하고 `AttackRange(150)` 안에서 `GA_Test_HitReaction_Melee`를 발동한다(`WindupTime 0.5` → 구 스윕 `HitRange 120`/`HitRadius 60` → `RecoveryTime 0.6`).
+    3. 플레이어가 맞으면 `BP_PlayerChar::HitReactComp`가 `Event.Stat.Damaged`를 받아 전역 히트 스톱(0.08초·배율 0.05)을 걸고 0.8초간 `State.Invincible` + 메시 0.08초 간격 깜빡임을 적용한다.
+    4. 플레이어가 적을 때리면 `BP_Test_HitReaction_Enemy::HitReactComp`가 `State.Staggered`(0.4초)를 걸며 `Ability.EnemyAttack`을 취소하고 공격자 반대 방향으로 120cm/0.15초 밀어낸다.
+    5. `GE_Rune_Fire_Burn`에 `Effect.Hit.NoReact`를 수동 추가하면 화상 틱 피해는 `HitReactComp`에서 무시된다. 적 2마리가 모두 죽으면 `UEnemyEncounterSubsys`가 칸 정리를 판정해 확률(옛 광산 0.5)로 전투 보상 3지선다를 연다.
+  - **결과:** 플레이어 피격 시 짧은 멈춤과 0.8초 무적 깜빡임이 보이고, 적 피격 시 밀림·0.4초 경직·공격 취소가 일어난다. 같은 `Team.Enemy` 적은 서로의 공격에 맞지 않으며, 진영 없는 허수아비는 맞는다.
+  - **조정 위치:**
+    - 플레이어 피격 수치: `/Game/RA/Player/BP_PlayerChar` → `HitReactComp`
+    - 테스트 적 스탯·피격·공격: `RA/Content/RA/Data/Test/HitReactionEnemyStats.csv` → `DT_Test_HitReaction_EnemyStats`, `BP_Test_HitReaction_Enemy`(`HitReactComp`·`AttackRange`), `GA_Test_HitReaction_Melee`
+    - 내비 범위: `/Game/RA/Dungeon/OldMine/Lvl_OldMine`·`/Game/RA/Test/011_HitReaction/Lvl_Test_HitReaction`의 `NavMeshBoundsVolume`
+  - **제한:** `GE_Rune_Fire_Burn`의 `Asset Tags` 컴포넌트 추가와 `BB_Enemy`·BT 3종 생성·`BP_Test_HitReaction_Enemy::BehaviorTree` 연결은 UE 5.8 MCP 미지원으로 위 "에디터에서 해야 할 일"을 먼저 수행해야 적 AI 이동·공격과 화상 무반응이 동작한다.
+- **테스트 폴더:**
+  - 경로: `/Game/RA/Test/011_HitReaction/`
+  - 새로 만든 에셋: `DT_Test_HitReaction_EnemyStats`(원본 `Content/RA/Data/Test/HitReactionEnemyStats.csv`), `GA_Test_HitReaction_Melee`, `BP_Test_HitReaction_Enemy`, `GM_Test_HitReaction`, `Lvl_Test_HitReaction`
+  - 재사용한 에셋: `BP_PlayerChar`, `PC_Player`, `GE_Combat_Damage`, `SKM_Manny_Simple`, `ABP_Unarmed`, `Lvl_Test_DungeonGrid`(복제 원본), `BP_Test_PlayerMoveCombo_Dummy`(`001_PlayerMoveCombo`, 진영 없음)
+  - 확인 방법과 기대 결과:
+    1. 먼저 위 "에디터에서 해야 할 일" 1~3을 완료하고 `Lvl_Test_HitReaction`에서 PIE를 실행한다.
+    2. **내비메시 확인:** PIE 중 콘솔(`~`)에서 `show Navigation` 입력(또는 `'` 키로 AI 디버거) → 던전 모듈 바닥에 초록색 내비메시가 런타임 생성되어 있어야 한다.
+    3. **플레이어 피격 반응:** 적이 다가와 근접 공격(디버그 캡슐 표시)에 맞으면 짧은 히트 스톱 후 약 0.8초간 캐릭터 메시가 깜빡이며 그동안 추가 피해가 0이어야 한다.
+    4. **적 피격 반응·팀 필터:** 플레이어가 적을 공격하면 적이 뒤로 밀리고 0.4초 멈추며 공격 준비 중이면 취소된다. 붙어 있는 다른 적은 적의 공격에 맞지 않아야 한다.
+    5. **화상 무반응·돌풍 비겹침:** 콘솔 `RuneSet Fire` 후 화상 틱으로는 적이 밀리거나 멈추지 않아야 한다. `RuneSet Gust` 3타 넉백 중에는 피격 밀림이 겹치지 않아야 한다.
+    6. **처치 훅·허수아비:** `RuneSet Fire Fire Fire` 후 화상 상태 적 처치 시 화염 폭발이 발생한다. 진영 없는 허수아비(`TestDummy_NoTeam`)는 정상 피격된다.
+    7. **전투 보상 3지선다:** 적 2마리를 모두 처치하면 옛 광산 확률(0.5)로 임시 룬 3지선다가 뜬다(확률상 안 뜨면 재시작해 재확인).
+- **Architecture.md에 반영할 내용:** "블루프린트 연결 현황" 표에 `BP_PlayerChar` `HitReactComp`, `Lvl_OldMine` `NavMeshBoundsVolume`, 테스트 011 에셋 5종을 직접 반영했다(T017 지정 예외 수정). `BB_Enemy`·BT 3종·`GE_Rune_Fire_Burn`의 `Effect.Hit.NoReact`는 에디터 수동 작업 완료 후 표에 추가한다.
+- **남은 문제:**
+  - 위 "에디터에서 해야 할 일" 3가지(MCP 미지원 항목) 수동 작업 및 완료 기준의 사용자 PIE 확인이 남아 있다.
+  - C++ 코드 수정 없음.
