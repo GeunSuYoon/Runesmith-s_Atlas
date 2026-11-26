@@ -1,4 +1,4 @@
-﻿#include "Widget/BackpackWdgt.h"
+#include "Widget/BackpackWdgt.h"
 
 #include "Component/InventoryComp.h"
 #include "Components/Button.h"
@@ -7,23 +7,78 @@
 #include "Data/ItemDefinitionDA.h"
 #include "Widget/InventorySlotWdgt.h"
 
-// 본문: T021 (M1 동작: 빈 칸만 만든다)
+#include "Abilities/GameplayAbility.h"
+#include "GameFramework/Pawn.h"
 
 void UBackpackWdgt::NativeConstruct()
 {
 	Super::NativeConstruct();
+	APawn* Pawn = GetOwningPlayerPawn();
+	InventoryComp = Pawn ? Pawn->FindComponentByClass<UInventoryComp>() : nullptr;
+	if (InventoryComp.IsValid())
+	{
+		InventoryComp->OnInventoryChanged.AddUniqueDynamic(this, &UBackpackWdgt::HandleInventoryChanged);
+	}
+	if (PlaceholderText)
+	{
+		PlaceholderText->SetVisibility(ESlateVisibility::Collapsed);
+	}
+	if (DiscardButton)
+	{
+		DiscardButton->OnClicked.AddUniqueDynamic(this, &UBackpackWdgt::HandleDiscardClicked);
+	}
+	if (MoveButton)
+	{
+		MoveButton->OnClicked.AddUniqueDynamic(this, &UBackpackWdgt::HandleMoveClicked);
+	}
+	if (UseButton)
+	{
+		UseButton->OnClicked.AddUniqueDynamic(this, &UBackpackWdgt::HandleUseClicked);
+	}
 	RefreshBackpack();
 }
 
 void UBackpackWdgt::NativeDestruct()
 {
+	if (InventoryComp.IsValid())
+	{
+		InventoryComp->OnInventoryChanged.RemoveDynamic(this, &UBackpackWdgt::HandleInventoryChanged);
+	}
+	InventoryComp.Reset();
+	bHasSelection = false;
+	if (DiscardButton)
+	{
+		DiscardButton->OnClicked.RemoveDynamic(this, &UBackpackWdgt::HandleDiscardClicked);
+	}
+	if (MoveButton)
+	{
+		MoveButton->OnClicked.RemoveDynamic(this, &UBackpackWdgt::HandleMoveClicked);
+	}
+	if (UseButton)
+	{
+		UseButton->OnClicked.RemoveDynamic(this, &UBackpackWdgt::HandleUseClicked);
+	}
 	Super::NativeDestruct();
 }
 
 void UBackpackWdgt::RefreshBackpack()
 {
-	SyncSlotWidgets(SlotContainer, BackpackSlotCount, BackpackSlots);
-	SyncSlotWidgets(SafePouchContainer, SafePouchSlotCount, SafePouchSlots);
+	UInventoryComp* Inventory = InventoryComp.Get();
+	SyncSlotWidgets(SlotContainer, Inventory ? Inventory->GetBackpackSlotCount() : BackpackSlotCount, BackpackSlots);
+	SyncSlotWidgets(SafePouchContainer, Inventory ? Inventory->GetSafePouchSlotCount() : SafePouchSlotCount, SafePouchSlots);
+	for (EInventorySection Section : { EInventorySection::Backpack, EInventorySection::SafePouch })
+	{
+		const auto& Slots = Section == EInventorySection::Backpack ? BackpackSlots : SafePouchSlots;
+		for (int32 Index = 0; Index < Slots.Num(); ++Index)
+		{
+			Slots[Index]->SetSlot(Section, Index, Inventory ? Inventory->GetSlot(Section, Index) : FItemStack());
+		}
+	}
+	if (bHasSelection && (!Inventory || Inventory->GetSlot(SelectedSection, SelectedIndex).IsEmpty()))
+	{
+		bHasSelection = false;
+	}
+	RefreshSelection();
 }
 
 void UBackpackWdgt::SyncSlotWidgets(UPanelWidget* Container, int32 Count, TArray<TObjectPtr<UInventorySlotWdgt>>& InOutSlots)
@@ -47,30 +102,102 @@ void UBackpackWdgt::SyncSlotWidgets(UPanelWidget* Container, int32 Count, TArray
 		{
 			break;
 		}
+		SlotWidget->OnSlotClicked.AddUObject(this, &UBackpackWdgt::HandleSlotClicked);
 		InOutSlots.Add(SlotWidget);
 	}
 }
 
 void UBackpackWdgt::HandleInventoryChanged()
 {
+	RefreshBackpack();
 }
 
 void UBackpackWdgt::HandleSlotClicked(UInventorySlotWdgt* SlotWidget)
 {
+	if (!SlotWidget)
+	{
+		return;
+	}
+	const bool bSameSlot = bHasSelection && SelectedSection == SlotWidget->GetSection() && SelectedIndex == SlotWidget->GetIndex();
+	SelectedSection = SlotWidget->GetSection();
+	SelectedIndex = SlotWidget->GetIndex();
+	bHasSelection = !bSameSlot && !SlotWidget->GetStack().IsEmpty();
+	RefreshSelection();
 }
 
 void UBackpackWdgt::RefreshSelection()
 {
+	for (const auto* Slots : { &BackpackSlots, &SafePouchSlots })
+	{
+		for (UInventorySlotWdgt* SlotWidget : *Slots)
+		{
+			SlotWidget->SetSelected(bHasSelection && SlotWidget->GetSection() == SelectedSection && SlotWidget->GetIndex() == SelectedIndex);
+		}
+	}
+	const UItemDefinitionDA* Item = nullptr;
+	if (bHasSelection && InventoryComp.IsValid())
+	{
+		Item = UItemDefinitionDA::Resolve(InventoryComp->GetSlot(SelectedSection, SelectedIndex).ItemId);
+	}
+	if (SelectedNameText)
+	{
+		SelectedNameText->SetText(Item ? Item->DisplayName : FText::GetEmpty());
+	}
+	if (SelectedDescriptionText)
+	{
+		SelectedDescriptionText->SetText(Item ? Item->Description : FText::GetEmpty());
+	}
+	const ESlateVisibility ActionsVisibility = bHasSelection ? ESlateVisibility::Visible : ESlateVisibility::Collapsed;
+	if (DiscardButton)
+	{
+		DiscardButton->SetVisibility(ActionsVisibility);
+	}
+	if (MoveButton)
+	{
+		MoveButton->SetVisibility(ActionsVisibility);
+	}
+	if (UseButton)
+	{
+		const bool bCanUse = Item && Item->UseAbility && Item->QuickSlot == 0;
+		UseButton->SetVisibility(bCanUse ? ESlateVisibility::Visible : ESlateVisibility::Collapsed);
+	}
 }
 
 void UBackpackWdgt::HandleDiscardClicked()
 {
+	if (bHasSelection && InventoryComp.IsValid())
+	{
+		InventoryComp->DiscardSlot(SelectedSection, SelectedIndex);
+	}
 }
 
 void UBackpackWdgt::HandleMoveClicked()
 {
+	if (!bHasSelection || !InventoryComp.IsValid())
+	{
+		return;
+	}
+	const EInventorySection Target = SelectedSection == EInventorySection::Backpack ? EInventorySection::SafePouch : EInventorySection::Backpack;
+	const TArray<FItemStack>& Slots = InventoryComp->GetSlots(Target);
+	if (Slots.IsEmpty())
+	{
+		return;
+	}
+	const int32 Empty = Slots.IndexOfByPredicate([](const FItemStack& Entry) { return Entry.IsEmpty(); });
+	const int32 TargetIndex = Empty == INDEX_NONE ? 0 : Empty;
+	if (InventoryComp->MoveSlot(SelectedSection, SelectedIndex, Target, TargetIndex))
+	{
+		SelectedSection = Target;
+		SelectedIndex = TargetIndex;
+		bHasSelection = true;
+		RefreshSelection();
+	}
 }
 
 void UBackpackWdgt::HandleUseClicked()
 {
+	if (bHasSelection && InventoryComp.IsValid())
+	{
+		InventoryComp->UseSlot(SelectedSection, SelectedIndex);
+	}
 }

@@ -100,6 +100,7 @@ bool ARAPC::GetCursorAimYaw(float& OutYaw) const
 void ARAPC::BeginPlay()
 {
 	Super::BeginPlay();
+	BindInventory(GetPawn());
 
 	// 이전 레벨(거점 화면 등)이 남긴 UI 전용 입력 모드를 게임 입력으로 되돌린다. 입력 모드는 레벨을 옮겨도 뷰포트에 남는다.
 	if (IsLocalController())
@@ -133,6 +134,13 @@ void ARAPC::SetupInputComponent()
 		return;
 	}
 
+	for (int32 Index = 0; Index < QuickSlotActions.Num(); ++Index)
+	{
+		if (QuickSlotActions[Index])
+		{
+			Input->BindAction(QuickSlotActions[Index], ETriggerEvent::Started, this, &ARAPC::OnQuickSlot, Index + 1);
+		}
+	}
 	if (MoveAction)
 	{
 		Input->BindAction(MoveAction, ETriggerEvent::Triggered, this, &ARAPC::OnMove);
@@ -179,7 +187,7 @@ void ARAPC::OnMove(const FInputActionValue& Value)
 
 void ARAPC::OnDodge()
 {
-	if (IsRuneChoiceOpen())
+	if (IsRuneChoiceOpen() || IsReplaceOpen())
 	{
 		return;
 	}
@@ -192,7 +200,7 @@ void ARAPC::OnDodge()
 
 void ARAPC::OnAttack()
 {
-	if (IsRuneChoiceOpen())
+	if (IsRuneChoiceOpen() || IsReplaceOpen() || (MapWidget && MapWidget->IsInViewport()))
 	{
 		return;
 	}
@@ -228,7 +236,7 @@ void ARAPC::OnAttack()
 
 void ARAPC::OnInteract()
 {
-	if (IsRuneChoiceOpen())
+	if (IsRuneChoiceOpen() || IsReplaceOpen())
 	{
 		return;
 	}
@@ -306,6 +314,8 @@ void ARAPC::OnMapFloor(const FInputActionValue& Value)
 
 void ARAPC::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
+	BindInventory(nullptr);
+	HandleReplaceClosed();
 	if (URuneChoiceSubsys* RuneChoice = GetWorld()->GetSubsystem<URuneChoiceSubsys>())
 	{
 		RuneChoice->OnRuneChoiceRequested.RemoveDynamic(this, &ARAPC::HandleRuneChoiceRequested);
@@ -335,6 +345,8 @@ void ARAPC::HandleRuneChoiceRequested(const FRuneChoiceRequest& Request)
 	{
 		return;
 	}
+	// Give the pending rune choice priority. The unclaimed drop stays in the world.
+	HandleReplaceClosed();
 	if (RuneChoiceWidgetClass)
 	{
 		RuneChoiceWidget = CreateWidget<URuneChoiceWdgt>(this, RuneChoiceWidgetClass);
@@ -402,18 +414,75 @@ bool ARAPC::IsRuneChoiceOpen() const
 void ARAPC::OnPossess(APawn* InPawn)
 {
 	Super::OnPossess(InPawn);
+	BindInventory(InPawn);
 }
 
 void ARAPC::BindInventory(APawn* InPawn)
 {
+	UInventoryComp* Inventory = InPawn ? InPawn->FindComponentByClass<UInventoryComp>() : nullptr;
+	if (Inventory == BoundInventory.Get())
+	{
+		return;
+	}
+	HandleReplaceClosed();
+	if (BoundInventory.IsValid())
+	{
+		BoundInventory->OnPickupBlocked.RemoveDynamic(this, &ARAPC::HandlePickupBlocked);
+	}
+	BoundInventory = Inventory;
+	if (Inventory)
+	{
+		Inventory->OnPickupBlocked.AddUniqueDynamic(this, &ARAPC::HandlePickupBlocked);
+	}
 }
 
 void ARAPC::HandlePickupBlocked(ALootDropAct* Drop)
 {
+	if (!IsLocalController() || IsRuneChoiceOpen() || IsReplaceOpen() || !IsValid(Drop) || !BoundInventory.IsValid() || BoundInventory->GetOwner() != GetPawn())
+	{
+		return;
+	}
+	if (!ReplaceWidgetClass)
+	{
+		UE_LOG(LogRA, Warning, TEXT("ReplaceWidgetClass is missing on %s."), *GetNameSafe(this));
+		return;
+	}
+	ReplaceWidget = CreateWidget<UInventoryReplaceWdgt>(this, ReplaceWidgetClass);
+	if (!ReplaceWidget)
+	{
+		return;
+	}
+	ReplaceWidget->OnReplaceClosed.AddUObject(this, &ARAPC::HandleReplaceClosed);
+	ReplaceWidget->SetIsFocusable(true);
+	ReplaceWidget->AddToViewport(ReplaceWidgetZOrder);
+	ReplaceWidget->Open(BoundInventory.Get(), Drop);
+
+	FInputModeGameAndUI InputMode;
+	InputMode.SetWidgetToFocus(ReplaceWidget->TakeWidget());
+	InputMode.SetHideCursorDuringCapture(false);
+	InputMode.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock);
+	SetInputMode(InputMode);
+	SetShowMouseCursor(true);
+	if (bPauseWhileReplace)
+	{
+		SetPause(true);
+	}
 }
 
 void ARAPC::HandleReplaceClosed()
 {
+	if (!ReplaceWidget)
+	{
+		return;
+	}
+	ReplaceWidget->OnReplaceClosed.RemoveAll(this);
+	ReplaceWidget->RemoveFromParent();
+	ReplaceWidget = nullptr;
+	if (bPauseWhileReplace)
+	{
+		SetPause(false);
+	}
+	ApplyGameInputMode();
 }
 
 bool ARAPC::IsReplaceOpen() const
@@ -423,6 +492,10 @@ bool ARAPC::IsReplaceOpen() const
 
 void ARAPC::OnQuickSlot(int32 SlotNumber)
 {
+	if (!IsRuneChoiceOpen() && !IsReplaceOpen() && BoundInventory.IsValid() && BoundInventory->GetOwner() == GetPawn())
+	{
+		BoundInventory->UseQuickSlot(SlotNumber);
+	}
 }
 
 // ---- 테스트용 콘솔 명령 ----
