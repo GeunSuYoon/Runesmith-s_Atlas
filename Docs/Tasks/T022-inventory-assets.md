@@ -20,7 +20,7 @@
    - `WBP_Inventory_Slot`(부모 `UInventorySlotWdgt`): 루트 Visible. `SizeBox(64×64)` → `Overlay`[`Border`(어두운 칸 배경) → `Image` `Icon`, `TextBlock` `CountText`(오른쪽 아래), `Border` `SelectedFrame`(테두리, 기본 Collapsed)]. **Button을 넣지 않는다**(칸이 클릭·끌기를 직접 받는다). `NameText`는 넣지 않아도 된다. `DragVisualClass` = `WBP_Inventory_Slot`.
    - `WBP_Inventory_DiscardZone`(부모 `UInventoryDiscardZoneWdgt`): 루트 Visible, 투명 `Border` → `HighlightFrame`(반투명 빨강 + "여기에 놓으면 버립니다", 기본 Collapsed).
    - `WBP_Dungeon_Map`: 지도 `Overlay`(`MapGrid`가 있는 곳)의 맨 위에 `WBP_Inventory_DiscardZone`을 칸 전체 채우기로 넣는다.
-   - `WBP_Backpack`(부모 그대로): `SlotWidgetClass` = `WBP_Inventory_Slot`, `PlaceholderText` 삭제 또는 Collapsed, 아래에 `SelectedNameText`·`SelectedDescriptionText`·버튼 `MoveButton`["주머니 ↔ 배낭"]·`UseButton`["사용"] 추가. 버리기 버튼은 없다(드래그 앤 드롭).
+   - `WBP_Backpack`(부모 그대로): `SlotWidgetClass` = `WBP_Inventory_Slot`, `PlaceholderText` 삭제 또는 Collapsed, 아래에 `SelectedNameText`·`SelectedDescriptionText`·버튼 `DiscardButton`["버리기"]·`MoveButton`["주머니 ↔ 배낭"]·`UseButton`["사용"] 추가(보이기/숨기기는 C++가 정한다).
    - `WBP_Inventory_Replace`(부모 `UInventoryReplaceWdgt`): 반투명 배경 → `VerticalBox`[안내 "배낭이 가득 찼습니다. 버리고 교체할 슬롯을 선택하세요"(README 6.1 문구), `NewItemNameText`, `SlotContainer`(HorizontalBox 또는 WrapBox), `CancelButton`["그냥 두기"]], `SlotWidgetClass` = `WBP_Inventory_Slot`. `PC_Player.ReplaceWidgetClass` = 이것.
    - 기존 `WBP_Backpack_Slot`은 참조가 없어지면 삭제.
 6. **테스트 013** `Content/RA/Test/013_Backpack/` (AGENTS.md 7장): `Lvl_Test_Backpack`(`Lvl_Test_MineEnemies` 복제, 적 5종 그대로), `GM_Test_Backpack`, `BP_Test_Backpack_Player`(`BP_PlayerChar` 자식, `InventoryComp.TestStartingItems` = 회복 물약 2·조명탄 1·귀환 부적 1). 조명탄·귀환 부적 확인용으로 옛 광산 출정 경로도 확인 절차에 적는다.

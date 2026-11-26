@@ -63,6 +63,10 @@ void UBackpackWdgt::RefreshSelection()
 {
 }
 
+void UBackpackWdgt::HandleDiscardClicked()
+{
+}
+
 void UBackpackWdgt::HandleMoveClicked()
 {
 }
