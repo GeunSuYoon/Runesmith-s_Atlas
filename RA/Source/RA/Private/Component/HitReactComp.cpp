@@ -2,7 +2,20 @@
 
 #include "AbilitySystemBlueprintLibrary.h"
 #include "AbilitySystemComponent.h"
+#include "Animation/AnimInstance.h"
+#include "Components/SkeletalMeshComponent.h"
+#include "Engine/World.h"
+#include "GameFramework/Character.h"
+#include "GameFramework/CharacterMovementComponent.h"
+#include "GameFramework/RootMotionSource.h"
 #include "GAS/RAGameplayTags.h"
+#include "Subsystem/HitStopSubsys.h"
+#include "TimerManager.h"
+
+namespace
+{
+	const FName HitReactPushName(TEXT("HitReactPush"));
+}
 
 UHitReactComp::UHitReactComp()
 {
@@ -23,48 +36,203 @@ void UHitReactComp::BeginPlay()
 {
 	Super::BeginPlay();
 
-	// T014: 주인 ASC의 GenericGameplayEventCallbacks[Event.Stat.Damaged]에 OnDamaged를 등록한다 (DamagedHandle).
+	if (UAbilitySystemComponent* ASC = GetOwnerASC())
+	{
+		DamagedHandle = ASC->GenericGameplayEventCallbacks.FindOrAdd(RATags::Event_Stat_Damaged)
+			.AddUObject(this, &UHitReactComp::OnDamaged);
+	}
 }
 
 void UHitReactComp::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
-	// T014: 이벤트 구독 해제, 타이머 정리, 메시 가시성 복구
+	if (UAbilitySystemComponent* ASC = GetOwnerASC())
+	{
+		if (auto* Callbacks = ASC->GenericGameplayEventCallbacks.Find(RATags::Event_Stat_Damaged))
+		{
+			Callbacks->Remove(DamagedHandle);
+		}
+	}
+	DamagedHandle.Reset();
+
+	if (UWorld* World = GetWorld())
+	{
+		World->GetTimerManager().ClearTimer(StaggerTimer);
+	}
+	EndStagger();
+	EndInvincible();
+	if (const ACharacter* Character = Cast<ACharacter>(GetOwner()))
+	{
+		if (UCharacterMovementComponent* Movement = Character->GetCharacterMovement())
+		{
+			Movement->RemoveRootMotionSource(HitReactPushName);
+		}
+	}
 	Super::EndPlay(EndPlayReason);
 }
 
 void UHitReactComp::OnDamaged(const FGameplayEventData* Payload)
 {
-	// T014: 헤더의 동작 계약 1~8
+	UAbilitySystemComponent* ASC = GetOwnerASC();
+	if (!Payload || Payload->EventMagnitude <= 0.f || !ASC || ASC->HasMatchingGameplayTag(RATags::State_Dead)
+		|| Payload->InstigatorTags.HasAny(IgnoreDamageEffectTags))
+	{
+		return;
+	}
+
+	if (!HitMontage && StaggerDuration <= 0.f && PushDistance <= 0.f
+		&& HitStopDuration <= 0.f && InvincibleDuration <= 0.f)
+	{
+		return;
+	}
+
+	AActor* Attacker = const_cast<AActor*>(ToRawPtr(Payload->Instigator));
+	const float Damage = Payload->EventMagnitude;
+	const bool bSuperArmor = ASC->HasAnyMatchingGameplayTags(SuperArmorTags);
+	if (!bSuperArmor)
+	{
+		if (HitMontage)
+		{
+			const ACharacter* Character = Cast<ACharacter>(GetOwner());
+			USkeletalMeshComponent* Mesh = Character ? Character->GetMesh() : nullptr;
+			if (UAnimInstance* AnimInstance = Mesh ? Mesh->GetAnimInstance() : nullptr)
+			{
+				AnimInstance->Montage_Play(HitMontage, HitMontagePlayRate);
+			}
+		}
+		StartStagger();
+		if (!ASC->HasAnyMatchingGameplayTags(SkipPushTags))
+		{
+			StartPush(Attacker);
+		}
+	}
+
+	if (HitStopDuration > 0.f)
+	{
+		if (UHitStopSubsys* HitStop = GetWorld()->GetSubsystem<UHitStopSubsys>())
+		{
+			HitStop->RequestHitStop(HitStopDuration, HitStopTimeDilation);
+		}
+	}
+	StartInvincible();
+	OnHitReacted.Broadcast(Attacker, Damage, bSuperArmor);
+	ReceiveHitReacted(Attacker, Damage, bSuperArmor);
 }
 
 void UHitReactComp::StartStagger()
 {
-	// T014
+	UAbilitySystemComponent* ASC = GetOwnerASC();
+	if (StaggerDuration <= 0.f || !ASC)
+	{
+		return;
+	}
+
+	GetWorld()->GetTimerManager().SetTimer(StaggerTimer, this, &UHitReactComp::EndStagger, StaggerDuration);
+	if (!bStaggerTagAdded)
+	{
+		bStaggerTagAdded = true;
+		ASC->SetLooseGameplayTagCount(RATags::State_Staggered, 1);
+	}
+	if (!CancelAbilityTags.IsEmpty())
+	{
+		ASC->CancelAbilities(&CancelAbilityTags);
+	}
 }
 
 void UHitReactComp::EndStagger()
 {
-	// T014
+	if (bStaggerTagAdded)
+	{
+		bStaggerTagAdded = false;
+		if (UAbilitySystemComponent* ASC = GetOwnerASC())
+		{
+			ASC->SetLooseGameplayTagCount(RATags::State_Staggered, 0);
+		}
+	}
 }
 
 void UHitReactComp::StartPush(const AActor* Attacker)
 {
-	// T014
+	const ACharacter* Character = Cast<ACharacter>(GetOwner());
+	UCharacterMovementComponent* Movement = Character ? Character->GetCharacterMovement() : nullptr;
+	if (!Movement || PushDistance <= 0.f || PushDuration <= 0.f)
+	{
+		return;
+	}
+
+	FVector Direction = IsValid(Attacker)
+		? (Character->GetActorLocation() - Attacker->GetActorLocation()).GetSafeNormal2D()
+		: FVector::ZeroVector;
+	if (Direction.IsNearlyZero())
+	{
+		Direction = -Character->GetActorForwardVector().GetSafeNormal2D();
+	}
+
+	TSharedRef<FRootMotionSource_ConstantForce> Push = MakeShared<FRootMotionSource_ConstantForce>();
+	Push->InstanceName = HitReactPushName;
+	Push->Force = Direction * (PushDistance / PushDuration);
+	Push->Duration = PushDuration;
+	Push->AccumulateMode = ERootMotionAccumulateMode::Override;
+	Push->FinishVelocityParams.Mode = ERootMotionFinishVelocityMode::SetVelocity;
+	Push->FinishVelocityParams.SetVelocity = FVector::ZeroVector;
+	Push->Settings.SetFlag(ERootMotionSourceSettingsFlags::IgnoreZAccumulate);
+	Movement->RemoveRootMotionSource(HitReactPushName);
+	Movement->ApplyRootMotionSource(Push);
 }
 
 void UHitReactComp::StartInvincible()
 {
-	// T014
+	UAbilitySystemComponent* ASC = GetOwnerASC();
+	if (InvincibleDuration <= 0.f || !ASC)
+	{
+		return;
+	}
+
+	FTimerManager& Timers = GetWorld()->GetTimerManager();
+	Timers.SetTimer(InvincibleTimer, this, &UHitReactComp::EndInvincible, InvincibleDuration);
+	if (BlinkInterval > 0.f)
+	{
+		Timers.SetTimer(BlinkTimer, this, &UHitReactComp::ToggleBlink, BlinkInterval, true);
+	}
+	if (!bInvincibleTagAdded)
+	{
+		bInvincibleTagAdded = true;
+		ASC->SetLooseGameplayTagCount(RATags::State_Invincible, 1);
+	}
 }
 
 void UHitReactComp::EndInvincible()
 {
-	// T014
+	if (UWorld* World = GetWorld())
+	{
+		World->GetTimerManager().ClearTimer(InvincibleTimer);
+		World->GetTimerManager().ClearTimer(BlinkTimer);
+	}
+	if (const ACharacter* Character = Cast<ACharacter>(GetOwner()))
+	{
+		if (USkeletalMeshComponent* Mesh = Character->GetMesh())
+		{
+			Mesh->SetVisibility(true, true);
+		}
+	}
+	if (bInvincibleTagAdded)
+	{
+		bInvincibleTagAdded = false;
+		if (UAbilitySystemComponent* ASC = GetOwnerASC())
+		{
+			ASC->SetLooseGameplayTagCount(RATags::State_Invincible, 0);
+		}
+	}
 }
 
 void UHitReactComp::ToggleBlink()
 {
-	// T014
+	if (const ACharacter* Character = Cast<ACharacter>(GetOwner()))
+	{
+		if (USkeletalMeshComponent* Mesh = Character->GetMesh())
+		{
+			Mesh->SetVisibility(!Mesh->GetVisibleFlag(), true);
+		}
+	}
 }
 
 UAbilitySystemComponent* UHitReactComp::GetOwnerASC() const

@@ -4,6 +4,7 @@
 #include "Component/HitReactComp.h"
 #include "Abilities/GameplayAbility.h"
 #include "GameplayEffect.h"
+#include "GameplayEffectExtension.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GAS/RAGameplayTags.h"
 #include "GAS/StatAttrSet.h"
@@ -74,6 +75,15 @@ void ACombatChar::InitializeAbilitySystem()
 		}
 	}
 
+	// Damage 실행 문맥은 Damage 변경에서 소비되므로, 방어막을 뚫은 피해의 공격자는 체력 반영 전에 기록한다.
+	AbilitySystemComp->GetGameplayAttributeValueChangeDelegate(UStatAttrSet::GetDamageAttribute())
+		.AddWeakLambda(this, [this](const FOnAttributeChangeData& Data)
+		{
+			if (Data.GEModData && Data.NewValue > StatAttrSet->GetShield() && StatAttrSet->GetHealth() > 0.f)
+			{
+				LastDamageInstigator = Data.GEModData->EffectSpec.GetContext().GetOriginalInstigator();
+			}
+		});
 	AbilitySystemComp->GetGameplayAttributeValueChangeDelegate(UStatAttrSet::GetHealthAttribute())
 		.AddUObject(this, &ACombatChar::OnHealthChanged);
 	AbilitySystemComp->GetGameplayAttributeValueChangeDelegate(UStatAttrSet::GetMoveSpeedAttribute())
@@ -88,7 +98,10 @@ void ACombatChar::InitializeAbilitySystem()
 
 void ACombatChar::OnHealthChanged(const FOnAttributeChangeData& Data)
 {
-	// T014: 체력이 줄었고 Data.GEModData가 있으면 LastDamageInstigator 갱신 (헤더의 GetLastDamageInstigator 계약)
+	if (Data.NewValue < Data.OldValue && Data.GEModData)
+	{
+		LastDamageInstigator = Data.GEModData->EffectSpec.GetContext().GetOriginalInstigator();
+	}
 
 	if (Data.NewValue <= 0.f && !IsDead())
 	{

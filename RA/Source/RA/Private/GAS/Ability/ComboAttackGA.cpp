@@ -10,6 +10,7 @@
 #include "Data/WeaponDefinitionDA.h"
 #include "DrawDebugHelpers.h"
 #include "Engine/World.h"
+#include "GAS/RACombatUtils.h"
 #include "GAS/RAGameplayTags.h"
 #include "GAS/StatAttrSet.h"
 
@@ -246,14 +247,8 @@ void UComboAttackGA::PerformHit(const FWeaponComboStep& Step)
 			continue;
 		}
 
-		const ACombatChar* TargetChar = Cast<ACombatChar>(Target);
-		if (TargetChar && TargetChar->IsDead())
-		{
-			continue;
-		}
-
 		UAbilitySystemComponent* TargetASC = UAbilitySystemBlueprintLibrary::GetAbilitySystemComponent(Target);
-		if (!TargetASC)
+		if (!RACombat::IsValidAttackTarget(SourceASC, TargetASC, bIgnoreSameTeam))
 		{
 			continue;
 		}
@@ -263,7 +258,20 @@ void UComboAttackGA::PerformHit(const FWeaponComboStep& Step)
 		if (Spec.IsValid())
 		{
 			Spec.Data->SetSetByCallerMagnitude(RATags::SetByCaller_DamageMultiplier, Step.DamageMultiplier);
+			if (Step.bIsFinisher)
+			{
+				Spec.Data->AddDynamicAssetTag(RATags::Effect_Hit_Finisher);
+			}
 			SourceASC->ApplyGameplayEffectSpecToTarget(*Spec.Data.Get(), TargetASC);
+
+			if (Step.bIsFinisher && IsValid(Target))
+			{
+				FGameplayEventData FinisherPayload;
+				FinisherPayload.EventTag = RATags::Event_Hit_Finisher;
+				FinisherPayload.Instigator = Avatar;
+				FinisherPayload.Target = Target;
+				UAbilitySystemBlueprintLibrary::SendGameplayEventToActor(Target, RATags::Event_Hit_Finisher, FinisherPayload);
+			}
 		}
 
 		FGameplayEventData HookPayload;

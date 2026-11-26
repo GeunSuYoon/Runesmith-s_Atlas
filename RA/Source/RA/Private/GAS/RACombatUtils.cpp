@@ -7,13 +7,22 @@ namespace RACombat
 {
 	bool IsSameTeam(const UAbilitySystemComponent* A, const UAbilitySystemComponent* B)
 	{
-		// T014: 헤더 계약
-		return false;
+		if (!IsValid(A) || !IsValid(B))
+		{
+			return false;
+		}
+
+		static const FGameplayTagContainer TeamFilter(FGameplayTag::RequestGameplayTag(TEXT("Team")));
+		FGameplayTagContainer TeamA = A->GetOwnedGameplayTags().Filter(TeamFilter);
+		const FGameplayTagContainer TeamB = B->GetOwnedGameplayTags().Filter(TeamFilter);
+		TeamA.RemoveTag(TeamFilter.First());
+		return TeamA.HasAnyExact(TeamB);
 	}
 
 	bool IsValidAttackTarget(const UAbilitySystemComponent* Source, const UAbilitySystemComponent* Target, bool bIgnoreSameTeam)
 	{
-		// T014: 헤더 계약
-		return Target != nullptr && Source != Target;
+		return IsValid(Target) && Source != Target
+			&& !Target->HasMatchingGameplayTag(RATags::State_Dead)
+			&& (!bIgnoreSameTeam || !IsSameTeam(Source, Target));
 	}
 }
