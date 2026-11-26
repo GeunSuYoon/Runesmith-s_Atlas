@@ -7,7 +7,7 @@
 > **역할 (시범 분담):** T017과 같다. C++ 코드는 고치지 않는다. `Architecture.md` "블루프린트 연결 현황" 표는 Gemini가 고친다(커밋 본문에 `예외 수정:`과 사유).
 
 ## 구조
-- T017까지의 C++·에셋: `BB_Enemy`, `BT_Enemy_Chase`·`BT_Enemy_Orbit`·`BT_Enemy_Ranged`, `Lvl_OldMine` 내비 볼륨, `BP_PlayerChar` 피격 설정.
+- T017까지의 C++·에셋: `BB_Enemy`, `BT_Enemy_Chase`·`BT_Enemy_Orbit`·`BT_Enemy_Ranged`, `Lvl_OldMine` 내비 볼륨, `BP_PlayerChar` 피격 설정. **`BT_Enemy_Orbit`·`BT_Enemy_Ranged`는 에디터 MCP로 만들 수 없어 T018 시작 전에 사용자가 에디터에서 만든다(T017 요청서 "에디터에서 해야 할 일" 2번 구성).**
 - 적 한 종 = `AEnemyChar` BP 하나 + 데이터. 코드에 적 이름이 없다.
 
 ## 에디터 MCP

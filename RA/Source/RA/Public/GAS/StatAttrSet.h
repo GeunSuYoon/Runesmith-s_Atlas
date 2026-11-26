@@ -83,7 +83,15 @@ public:
 	UPROPERTY(BlueprintReadOnly, Category = "Stat|Meta")
 	FGameplayAttributeData Healing;
 
+	/**
+	 * 지금 처리 중인 피해 GE의 SetByCaller.PushScale(없으면 1). Event.Stat.Damaged를 받는 동안(UHitReactComp 밀림)만 의미가 있고,
+	 * 이벤트를 보낸 뒤 1로 돌아간다.
+	 */
+	float GetDamagePushScale() const { return DamagePushScale; }
+
 private:
+	float DamagePushScale = 1.f;
+
 	/** 마지막으로 Shield가 0에서 올라간 뒤의 최고치. Event.Stat.ShieldBroken의 EventMagnitude */
 	float PeakShield = 0.f;
 

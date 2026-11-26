@@ -90,10 +90,34 @@ void ACombatChar::InitializeAbilitySystem()
 		.AddUObject(this, &ACombatChar::OnMoveSpeedChanged);
 
 	// 초기 이동 속도를 이동 컴포넌트에 반영한다. 테이블에 값이 없으면(0) 컴포넌트 기본값을 유지한다.
-	if (StatAttrSet->GetMoveSpeed() > 0.f)
+	BaseWalkSpeed = StatAttrSet->GetMoveSpeed() > 0.f ? StatAttrSet->GetMoveSpeed() : GetCharacterMovement()->MaxWalkSpeed;
+
+	for (const FGameplayTag& Tag : MoveBlockedTags)
 	{
-		GetCharacterMovement()->MaxWalkSpeed = StatAttrSet->GetMoveSpeed();
+		AbilitySystemComp->RegisterGameplayTagEvent(Tag, EGameplayTagEventType::NewOrRemoved)
+			.AddUObject(this, &ACombatChar::OnMoveBlockedTagChanged);
 	}
+	bMoveBlocked = AbilitySystemComp->HasAnyMatchingGameplayTags(MoveBlockedTags);
+	ApplyWalkSpeed();
+}
+
+void ACombatChar::OnMoveBlockedTagChanged(const FGameplayTag Tag, int32 NewCount)
+{
+	const bool bWasBlocked = bMoveBlocked;
+	bMoveBlocked = AbilitySystemComp->HasAnyMatchingGameplayTags(MoveBlockedTags);
+	ApplyWalkSpeed();
+
+	// 걷던 속도가 미끄러지지 않게 땅 위에서는 바로 멈춘다(루트 모션 소스는 매 틱 속도를 덮어쓰므로 영향 없음).
+	UCharacterMovementComponent* Movement = GetCharacterMovement();
+	if (bMoveBlocked && !bWasBlocked && Movement->IsMovingOnGround())
+	{
+		Movement->StopMovementImmediately();
+	}
+}
+
+void ACombatChar::ApplyWalkSpeed()
+{
+	GetCharacterMovement()->MaxWalkSpeed = bMoveBlocked ? 0.f : BaseWalkSpeed;
 }
 
 void ACombatChar::OnHealthChanged(const FOnAttributeChangeData& Data)
@@ -112,7 +136,8 @@ void ACombatChar::OnHealthChanged(const FOnAttributeChangeData& Data)
 
 void ACombatChar::OnMoveSpeedChanged(const FOnAttributeChangeData& Data)
 {
-	GetCharacterMovement()->MaxWalkSpeed = Data.NewValue;
+	BaseWalkSpeed = Data.NewValue;
+	ApplyWalkSpeed();
 }
 
 void ACombatChar::HandleDeath()

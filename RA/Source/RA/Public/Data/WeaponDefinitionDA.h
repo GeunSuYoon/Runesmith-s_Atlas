@@ -38,6 +38,13 @@ struct FWeaponComboStep
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Combo")
 	bool bIsFinisher = false;
 
+	/**
+	 * 이 타에 맞은 대상이 밀리는 거리 배율. 밀리는 거리 = 대상 HitReactComp.PushDistance × 이 값(0이면 밀리지 않음).
+	 * 피해 GE의 SetByCaller.PushScale로 넘긴다. 대상마다의 무게(기본 거리)는 대상 BP, 타마다의 세기는 여기서 정한다.
+	 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Combo|Hit", meta = (ClampMin = "0"))
+	float PushScale = 1.f;
+
 	// ---- 타격감 (이 타가 진영이 있는 적에게 하나라도 맞았을 때 휘두름당 한 번) ----
 
 	/** 히트 스톱 길이(실제 시간, 초). 0이면 없음. UHitStopSubsys::RequestHitStop */

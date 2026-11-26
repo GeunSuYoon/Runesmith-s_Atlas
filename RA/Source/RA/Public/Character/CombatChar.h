@@ -83,10 +83,25 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "GAS")
 	FGameplayTagContainer DefaultOwnedTags;
 
+	/**
+	 * ASC에 이 태그 중 하나라도 있는 동안 걷기 이동을 막는다(MaxWalkSpeed = 0, 땅 위면 즉시 멈춤).
+	 * 입력 자체는 계속 받으므로 회피 방향(마지막 입력)은 살아 있고, 루트 모션 소스(회피·넉백·피격 밀림)에는 영향이 없다.
+	 * 플레이어 기본값 = Ability.Combo(공격 중 제자리). 태그가 빠지면 MoveSpeed 속성 값으로 되돌린다.
+	 */
+	UPROPERTY(EditDefaultsOnly, Category = "Combat")
+	FGameplayTagContainer MoveBlockedTags;
+
 private:
 	void InitializeAbilitySystem();
 	void OnHealthChanged(const FOnAttributeChangeData& Data);
 	void OnMoveSpeedChanged(const FOnAttributeChangeData& Data);
+	void OnMoveBlockedTagChanged(const FGameplayTag Tag, int32 NewCount);
+	/** 차단 여부에 따라 MaxWalkSpeed를 다시 정한다 */
+	void ApplyWalkSpeed();
+
+	/** 차단이 없을 때의 걷기 속도 (MoveSpeed 속성, 없으면 이동 컴포넌트 기본값) */
+	float BaseWalkSpeed = 0.f;
+	bool bMoveBlocked = false;
 
 	UPROPERTY(VisibleAnywhere, Category = "GAS")
 	TObjectPtr<UAbilitySystemComponent> AbilitySystemComp;
