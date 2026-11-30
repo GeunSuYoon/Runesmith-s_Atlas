@@ -98,6 +98,8 @@ private:
 	/** 지금 섹션(Step)에 맞는 몽타주 재생 속도를 정한다. 피니시면 FinisherAttackSpeed, 아니면 1 */
 	void ApplyStepPlayRate(const FWeaponComboStep& Step);
 
+	TWeakObjectPtr<class UAbilityTask_ApplyRootMotionConstantForce> StepDashTask;
+
 	int32 CurrentStepIndex = 0;
 	bool bNextStepQueued = false;
 	bool bAimLocked = false;
