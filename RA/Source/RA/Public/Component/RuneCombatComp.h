@@ -58,9 +58,26 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Rune")
 	void SetBaseRunes(const TArray<URuneDefinitionDA*>& NewBaseRunes);
 
-	/** 임시 룬을 하나 더한다 (3지선다, M2-1). 소켓 수 제한은 호출하는 쪽이 확인한다. */
+	/** 임시 룬을 하나 더한다 (3지선다, M2-1). 임시 소켓이 다 찼으면(HasFreeTempSocket이 false) 더하지 않고 false */
 	UFUNCTION(BlueprintCallable, Category = "Rune")
-	void AddRunTempRune(URuneDefinitionDA* Rune);
+	bool AddRunTempRune(URuneDefinitionDA* Rune);
+
+	/** 임시 룬 Index를 새 룬으로 바꾼다 (소켓이 다 찼을 때 교체, M2-2). Index가 없으면 false */
+	UFUNCTION(BlueprintCallable, Category = "Rune")
+	bool ReplaceRunTempRune(int32 Index, URuneDefinitionDA* Rune);
+
+	/**
+	 * 임시 룬 소켓 수 (M2-2 = 무기 등급 MaxSockets - 낀 영구 룬 수, UEquipmentComp가 정한다). 음수면 제한 없음(기본, 무기 인스턴스가 없는 테스트).
+	 * 줄어서 임시 룬이 넘치면 뒤(최근)부터 뺀다.
+	 */
+	UFUNCTION(BlueprintCallable, Category = "Rune")
+	void SetTempRuneCapacity(int32 Capacity);
+
+	UFUNCTION(BlueprintPure, Category = "Rune")
+	int32 GetTempRuneCapacity() const { return TempRuneCapacity; }
+
+	UFUNCTION(BlueprintPure, Category = "Rune")
+	bool HasFreeTempSocket() const { return TempRuneCapacity < 0 || RunTempRunes.Num() < TempRuneCapacity; }
 
 	/** 임시 룬을 모두 지운다 (귀환·사망 정산) */
 	UFUNCTION(BlueprintCallable, Category = "Rune")
@@ -102,6 +119,10 @@ protected:
 	/** 이번 출정의 임시 룬. 귀환하면 비운다. */
 	UPROPERTY(VisibleInstanceOnly, Transient, BlueprintReadOnly, Category = "Rune")
 	TArray<TObjectPtr<URuneDefinitionDA>> RunTempRunes;
+
+	/** 임시 룬 소켓 수. 음수 = 제한 없음 */
+	UPROPERTY(VisibleInstanceOnly, Transient, BlueprintReadOnly, Category = "Rune")
+	int32 TempRuneCapacity = -1;
 
 	/** 듣는 최초 발동 훅. 기본값은 README 8.1의 4개 */
 	UPROPERTY(EditDefaultsOnly, Category = "Rune", meta = (Categories = "Event.Rune"))

@@ -117,6 +117,36 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Expedition")
 	bool CanDepart() const;
 
+	// ---- 장비·영구 룬 (M2-2, 본문 T023) ----
+	//
+	// 동작 계약
+	// - 새 게임 초기화(Initialize에서 시작 골드를 넣는 곳)에서 UEquipmentDS의 StartingWeapons·StartingArmors·StartingRunes를
+	//   TownState에 넣는다(무효 Id는 새 Guid). EquippedWeaponId = 첫 무기, EquippedArmorId = 첫 방어구(없으면 무효).
+	// - EquipWeapon(Id): 보유 무기면 장착. EquipArmor(Id): 보유 방어구면 장착, 무효 Guid면 벗는다.
+	// - SetWeaponRune(무기 Id, 칸, 룬 Id): 칸은 0 ~ 그 등급 PermanentSlots-1. PermanentRunes 길이를 PermanentSlots로 맞춘 뒤,
+	//   그 칸에 룬이 있으면 OwnedRunes로 돌려보내고, 새 룬 Id가 유효하면 OwnedRunes에서 하나 꺼내 끼운다(없으면 실패).
+	//   새 룬 Id가 무효면 빼기만 한다.
+	// - 출정 중(IsExpeditionActive)이나 정산 대기(HasPendingResult) 중에는 위 셋 모두 false (장비는 거점에서만 바꾼다).
+	// - StartNewExpedition·StartExpeditionWithStoredMap: ActiveLaunch.Weapon·Armor에 장착 장비 사본을 넣는다.
+	// - 성공하면 OnTownStateChanged.
+
+	UFUNCTION(BlueprintCallable, Category = "Equipment")
+	bool EquipWeapon(FGuid WeaponId);
+
+	UFUNCTION(BlueprintCallable, Category = "Equipment")
+	bool EquipArmor(FGuid ArmorId);
+
+	UFUNCTION(BlueprintCallable, Category = "Equipment")
+	bool SetWeaponRune(FGuid WeaponId, int32 SlotIndex, FPrimaryAssetId RuneId);
+
+	/** 장착 무기. 없으면 false */
+	UFUNCTION(BlueprintPure, Category = "Equipment")
+	bool GetEquippedWeapon(FWeaponInstance& OutWeapon) const;
+
+	/** 장착 방어구. 없으면 false */
+	UFUNCTION(BlueprintPure, Category = "Equipment")
+	bool GetEquippedArmor(FArmorInstance& OutArmor) const;
+
 	// ---- 저장 연결 (M2-6) ----
 
 	const FTownState& GetTownState() const { return TownState; }

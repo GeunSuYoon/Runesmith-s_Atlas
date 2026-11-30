@@ -76,9 +76,24 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Rune Choice")
 	bool RequestCombatRewardChoice(APawn* Chooser, UObject* Source);
 
-	/** 후보 하나를 고른다. */
+	/** 후보 하나를 고른다. 임시 소켓이 다 찼으면(IsTempSocketFull) 아무것도 바꾸지 않고 false → UI가 교체를 묻는다(M2-2). */
 	UFUNCTION(BlueprintCallable, Category = "Rune Choice")
 	bool ConfirmRuneChoice(int32 ChoiceIndex);
+
+	/** 후보 하나를 골라 임시 룬 ReplaceIndex 자리에 넣는다(소켓이 다 찼을 때, 2026-11-30 사용자 결정). 영구 룬은 바꿀 수 없다. */
+	UFUNCTION(BlueprintCallable, Category = "Rune Choice")
+	bool ConfirmRuneChoiceReplacing(int32 ChoiceIndex, int32 ReplaceIndex);
+
+	/**
+	 * 고르지 않고 닫는다. 임시 소켓이 다 찼을 때만 허용한다(그 밖에는 반드시 고른다). OnRuneChoiceResolved(Source, nullptr)를
+	 * 보내므로 성소는 사용 처리되지 않고 남는다.
+	 */
+	UFUNCTION(BlueprintCallable, Category = "Rune Choice")
+	bool CancelRuneChoice();
+
+	/** 진행 중인 요청의 고르는 폰이 임시 소켓을 다 채웠는지 */
+	UFUNCTION(BlueprintPure, Category = "Rune Choice")
+	bool IsTempSocketFull() const;
 
 	/** 지금 보이는 후보를 빼고 새로 뽑는다 (전체 리롤). 계약은 클래스 주석 */
 	UFUNCTION(BlueprintCallable, Category = "Rune Choice")

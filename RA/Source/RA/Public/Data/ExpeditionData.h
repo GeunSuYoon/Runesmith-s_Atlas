@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "Data/DungeonLayout.h"
+#include "Data/EquipmentData.h"
 #include "Data/InventoryData.h"
 #include "ExpeditionData.generated.h"
 
@@ -84,6 +85,24 @@ struct RA_API FTownState
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Town")
 	TArray<FStoredMap> StoredMaps;
 
+	/** 보유 무기 (M2-2). 장착은 EquippedWeaponId */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Town")
+	TArray<FWeaponInstance> OwnedWeapons;
+
+	/** 보유 방어구 (M2-2). 장착은 EquippedArmorId(무효면 맨몸) */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Town")
+	TArray<FArmorInstance> OwnedArmors;
+
+	/** 무기에 끼지 않은 보유 영구 룬 (같은 룬 여러 개 가능). 대장간 제작(M2-3)이 늘린다 */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Town")
+	TArray<FPrimaryAssetId> OwnedRunes;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Town")
+	FGuid EquippedWeaponId;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Town")
+	FGuid EquippedArmorId;
+
 	/** 시작 골드를 넣었는지. 새 게임에서 한 번만 UExpeditionDS::StartingGold를 넣는다. */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Town")
 	bool bInitialized = false;
@@ -108,6 +127,14 @@ struct RA_API FExpeditionLaunch
 	/** 출정 준비물(소비템 등). 던전에서 UInventoryComp::BeginPlay가 배낭에 넣는다. 거점 상점·보관함(M2-3)이 채운다 */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Expedition")
 	TArray<FItemStack> Loadout;
+
+	/** 들고 간 무기 (출정 순간 장착 무기의 사본). 던전에서 UEquipmentComp가 적용한다(M2-2) */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Expedition")
+	FWeaponInstance Weapon;
+
+	/** 입고 간 방어구. 무효면 맨몸 */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Expedition")
+	FArmorInstance Armor;
 };
 
 /** 무사 귀환 뒤 거점에서 판매/보관을 고르기 전까지 남아 있는 이번 출정의 지도 */
