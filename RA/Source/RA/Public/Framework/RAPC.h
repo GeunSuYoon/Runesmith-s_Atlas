@@ -15,6 +15,8 @@ class UInventoryComp;
 class UInventoryReplaceWdgt;
 class UQuickSlotBarWdgt;
 class ALootDropAct;
+class ATownFacilityAct;
+class UTownFacilityWdgt;
 struct FInputActionValue;
 
 /**
@@ -43,6 +45,14 @@ struct FInputActionValue;
  *     ReplaceWidgetClass(WBP_Inventory_Replace)를 만들어 ReplaceWidgetZOrder로 띄우고 Open(인벤토리, Drop).
  *     이미 떠 있으면 무시. 3지선다와 같은 입력 모드·커서 처리, bPauseWhileReplace면 게임을 멈춘다.
  *     OnReplaceClosed에서 내리고 멈춤·입력 모드를 되돌린다. 떠 있는 동안 공격·회피·조사·퀵슬롯 입력은 무시한다.
+ * - 거점 (M2-3, 2026-11-30 사용자 결정: 거점은 걸어 다니는 레벨):
+ *   - bCombatInputEnabled가 false면 공격·회피·퀵슬롯 입력을, bMapInputEnabled가 false면 Tab 지도를 무시한다(거점 PC BP는 둘 다 끈다.
+ *     나중에 연습장 볼륨이 SetCombatInputEnabled로 켠다).
+ *   - HUDWidgetClasses: BeginPlay에 만들어 늘 띄우는 위젯들(거점: WBP_Town_HUD — 골드·정산 대기).
+ *   - 시설 화면: ATownFacilityAct::Interact → OpenFacilityScreen(시설) → 시설의 ScreenClass를 만들어 FacilityWidgetZOrder로 띄우고
+ *     SetFacility, 지도는 닫고 입력 모드는 FInputModeGameAndUI(포커스 = 화면), bPauseWhileFacility면 멈춘다. 떠 있는 동안 이동·공격·회피·조사·
+ *     퀵슬롯·지도 입력은 무시한다. 화면의 OnCloseRequested(닫기 버튼) 또는 Esc → CloseFacilityScreen → 내리고 멈춤·입력 모드를 되돌린다.
+ *     3지선다·교체 팝업이 떠 있으면 열지 않는다. 한 번에 하나만.
  * 입력 에셋과 조준 설정은 블루프린트 기본값에서 지정한다.
  */
 UCLASS(abstract)
@@ -66,6 +76,25 @@ public:
 	/** 임시 룬(RunTempRunes)을 하나 더한다. 예: RuneAddTemp Gust */
 	UFUNCTION(Exec)
 	void RuneAddTemp(const FString& RuneName);
+
+	// ---- 거점 시설 화면 (M2-3) ----
+
+	/** 시설 화면을 연다. 이미 다른 화면(시설·3지선다·교체 팝업)이 떠 있거나 시설·ScreenClass가 없으면 false */
+	bool OpenFacilityScreen(ATownFacilityAct* Facility);
+
+	/** 시설 화면이 떠 있으면 내린다. 내렸으면 true */
+	UFUNCTION(BlueprintCallable, Category = "UI")
+	bool CloseFacilityScreen();
+
+	UFUNCTION(BlueprintPure, Category = "UI")
+	bool IsFacilityOpen() const { return FacilityWidget != nullptr; }
+
+	/** 공격·회피·퀵슬롯 입력 켜기/끄기 (거점 연습장 등) */
+	UFUNCTION(BlueprintCallable, Category = "Input")
+	void SetCombatInputEnabled(bool bEnabled) { bCombatInputEnabled = bEnabled; }
+
+	UFUNCTION(BlueprintCallable, Category = "Input")
+	void SetMapInputEnabled(bool bEnabled) { bMapInputEnabled = bEnabled; }
 
 	/** 장착 룬과 임시 룬을 모두 비운다. */
 	UFUNCTION(Exec)
@@ -169,6 +198,29 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "UI")
 	bool bPauseWhileReplace = true;
 
+	/** false면 공격·회피·퀵슬롯 입력을 무시한다 (거점 PC BP는 false) */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Input")
+	bool bCombatInputEnabled = true;
+
+	/** false면 Tab 지도 입력을 무시한다 (거점 PC BP는 false) */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Input")
+	bool bMapInputEnabled = true;
+
+	/** BeginPlay에 만들어 늘 띄우는 위젯 (거점: WBP_Town_HUD). 퀵슬롯 바와 별개 */
+	UPROPERTY(EditDefaultsOnly, Category = "UI")
+	TArray<TSubclassOf<UUserWidget>> HUDWidgetClasses;
+
+	UPROPERTY(EditDefaultsOnly, Category = "UI")
+	int32 HUDWidgetZOrder = 1;
+
+	/** 시설 화면의 뷰포트 Z 순서 */
+	UPROPERTY(EditDefaultsOnly, Category = "UI")
+	int32 FacilityWidgetZOrder = 15;
+
+	/** true면 시설 화면이 떠 있는 동안 게임을 멈춘다 */
+	UPROPERTY(EditDefaultsOnly, Category = "UI")
+	bool bPauseWhileFacility = false;
+
 	virtual void OnPossess(APawn* InPawn) override;
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
@@ -205,6 +257,14 @@ private:
 
 	UPROPERTY(Transient)
 	TObjectPtr<UQuickSlotBarWdgt> QuickSlotBar;
+
+	void HandleFacilityCloseRequested(UTownFacilityWdgt* Screen);
+
+	UPROPERTY(Transient)
+	TObjectPtr<UTownFacilityWdgt> FacilityWidget;
+
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<UUserWidget>> HUDWidgets;
 
 	void OnMove(const FInputActionValue& Value);
 	void OnDodge();

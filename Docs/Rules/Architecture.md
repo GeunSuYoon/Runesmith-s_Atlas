@@ -219,6 +219,27 @@ README 5장 6종의 1·2·3중첩을 **데이터 추가만으로** 표현하도�
 
 ---
 
+### 거점 경제: 걸어 다니는 거점 + 시설 상호작용 (2026-11-30, M2-3, 사용자 결정)
+
+M1-4의 거점(폰 없는 UI 전용 화면 `UTownScreenWdgt`)을 **걸어 다니는 거점 레벨**로 바꾼다. 거점 안의 NPC·물건(시설)에 E를 누르면 그 시설 화면이 뜬다. 구조는 M2-3 구조 브랜치(`feat-m2-3-structure`), 본문 T026~T028, 수치 T029.
+
+| 항목 | 결정 |
+| :--- | :--- |
+| 거점 레벨 | 플레이어는 던전과 같은 `BP_PlayerChar`로 이동·상호작용(E)만 한다. 거점 PC BP(`ARAPC` 자식)는 `bCombatInputEnabled`·`bMapInputEnabled` = false(공격·회피·퀵슬롯·Tab 무시). 나중에 거점 연습장 볼륨이 `SetCombatInputEnabled(true)`로 켠다(사용자 예정). `HUDWidgetClasses` = `WBP_Town_HUD`(`UTownHUDWdgt`: 골드 + 정산 대기 지도 판매/보관). M1-4 `ATownPC`·`UTownScreenWdgt`는 테스트 006~008용으로 남긴다. |
+| 시설 | `ATownFacilityAct`(`IInteractIntf`) 하나를 상속한 BP(`BP_Town_<시설>`)가 `ScreenClass`(`UTownFacilityWdgt` 계열 WBP)와 `FacilityData`(상점이면 `UShopDefinitionDA`)만 다르다. E → `ARAPC::OpenFacilityScreen` → 화면 `SetFacility` → `OnFacilitySet`·`RefreshFacility`. 닫기 버튼·Esc → `CloseFacilityScreen`. 떠 있는 동안 이동·전투·조사·지도 입력 무시, 게임은 멈추지 않는다(`bPauseWhileFacility`). 시설: 창고(`UTownStorageWdgt`)·대장간(`UTownForgeWdgt`)·상점(`UTownShopWdgt`)·출정(`UTownDepartWdgt`). |
+| 상태 | 거점 자산은 계속 `FTownState` 하나(M2-6 저장이 그대로 쓴다): 추가 `TownItems`(보관함 아이템, 한 줄 = 한 아이템, 스택 한도 없음)·`UnlockedRecipes`·`UnlockedRunes`·`ShopSpent`(상점 ID → 누적 지출)·`PreparedLoadout`(출정 준비 칸). 모두 ID 기반. |
+| 경제 API | `UTownSubsys`(게임 인스턴스 서브시스템, `UExpeditionSubsys` 의존)가 `UExpeditionSubsys::GetMutableTownState`로 고치고 `NotifyTownStateChanged`(= `OnTownStateChanged`)를 부른다. 바꾸는 함수는 `CanUseTown`(= `CanDepart`: 출정 중·정산 대기 아님)일 때만. 화면은 모두 `OnTownStateChanged`에서만 갱신한다. |
+| 창고 5탭 | README 6.1 `[무기][방어구][룬][재료·부산물][지도]`. `UTownStorageWdgt`의 `TabSwitcher` 자식: 무기 = `WBP_Town_Equip`(`UTownEquipWdgt`, 장착·영구 룬), 방어구 = `UTownEquipWdgt`의 ArmorList만 있는 WBP(M2-3부터 그 클래스 위젯은 모두 선택 바인딩), 룬 = `UTownStorageRuneWdgt`(보유·해금 룬), 재료·부산물 = `UTownItemGridWdgt`(보기), 지도 = `UTownStoredMapListWdgt`(판매·이 지도로 출정). 장비·아이템 판매는 상점에서. |
+| 부산물 | **자동 판매하지 않는다**(README 6.2·6.3 갱신). 귀환하면 창고 `TownItems`에 쌓이고 상점 판매 탭에서 `SellPrice`로 판다. 판매 골드는 누적 지출에 들어가지 않는다. 귀환 정산이 `AddTownItems`를 부르는 것은 M2-6. |
+| 제작서 | 던전에서는 아이템(분류 `Recipe`, 안전 주머니로 지킬 수 있다). 거점 보관함에 들어오는 순간(`UTownSubsys::AddTownItems`) 정의의 `UnlockRecipes` 중 잠긴 것이 있으면 해금하고 한 장을 소비한다. 모두 해금돼 있으면 보통 아이템으로 쌓여 판다. |
+| 제작식 | `URecipeDefinitionDA`(에셋 타입 `Recipe`, `DA_Recipe_<결과>_<등급>`): 결과 종류(무기·방어구·룬)·결과 ID·등급·골드·재료(`FItemStack`, 보관함에서 뺀다)·`bUnlockedByDefault`. 보이는 조건 = 해금, 룬 결과는 그 룬도 `UnlockedRunes`에 있어야 제작(README 5장, 시작 해금 = `UTownDS::StartingUnlockedRunes` 파쇄). 만든 무기는 영구 룬 칸이 빈 채로 `OwnedWeapons`에, 장착은 바꾸지 않는다. |
+| 상점 | `UShopDefinitionDA`(에셋 타입 `Shop`): 진열 `Entries`(아이템 ID + `RequiredSpent`), 가격은 아이템 `BuyPrice`. **그 상점 누적 지출(`ShopSpent`)이 `RequiredSpent` 이상인 줄만 살 수 있다**(사용자 결정: 거래를 많이 할수록 물품이 늘어난다, 잠긴 줄은 조건과 함께 보인다). 산 것은 보관함으로. 판매: `bBuysItems`면 보관함 아이템(SellPrice), `bBuysEquipment`면 장착하지 않은 무기·방어구·보유 영구 룬. |
+| 장비 판매가 | `FloorToInt(제작가 × UTownDS::EquipmentSellRatio)`(0.45, README 6.2 40~50%). 제작가 = 같은 결과(종류·ID·등급)의 제작식 `GetCraftValue`(골드 + 재료 `BuyPrice` × 개수). 제작식이 없는 장비는 팔 수 없다. 무기를 팔면 낀 영구 룬은 보유 룬으로 돌아간다. |
+| 출정 준비물 | 출정 화면에서 보관함 소비템을 준비 칸으로 옮긴다(`PrepareLoadoutItem`/`UnprepareLoadoutSlot`). 칸 수 = `UTownDS::LoadoutBaseSlots`(6) + 장착 방어구 `BackpackSlotBonus`, 칸당 `MaxStack`, 합계 `MaxPerExpedition`. 출정하면 `PreparedLoadout` → `FExpeditionLaunch::Loadout`(던전 배낭에 들어간다) → 비움. 사망하면 들고 간 것만 잃는다(M2-6). |
+| 수치 위치 | 판매 비율·준비 칸·시작 해금 룬·시험 아이템 = `UTownDS`(프로젝트 설정 > Game > Town). 가격 = 아이템 DA, 진열 = 상점 DA, 제작 비용 = 제작식 DA. |
+
+---
+
 ## 클래스 구조
 
 ### 상속 구조
@@ -250,6 +271,7 @@ AActor
 ├ ADungeonStairsAct (층 계단, IInteractIntf)          Level/DungeonStairsAct
 ├ ADungeonReturnAct (1층 입구 귀환 지점, IInteractIntf) Level/DungeonReturnAct
 ├ ADungeonDoorAct (전투 잠금 문)                       Level/DungeonDoorAct
+├ ATownFacilityAct (거점 시설: 창고·대장간·상점·출정, IInteractIntf) Level/TownFacilityAct
 ├ ARuneShrineAct (룬 성소 발견물, IInteractIntf)      Level/RuneShrineAct
 ├ AEnemyProjectileAct (적 투사체)                     Enemy/EnemyProjectileAct
 ├ AEnemyTelegraphAct (적 공격 경로 표시, 바닥 평면)        Enemy/EnemyTelegraphAct
@@ -286,6 +308,19 @@ UUserWidget
 ├ UTownEquipWdgt (abstract, 거점 장착·영구 룬, 본문 T024)            Widget/TownEquipWdgt
 ├ UTownEquipEntryWdgt (abstract, 무기·방어구 한 줄, 본문 T024)       Widget/TownEquipEntryWdgt
 ├ UQuickSlotBarWdgt (abstract, 기본 HUD 퀵슬롯 바, 오른쪽 아래)      Widget/QuickSlotBarWdgt
+├ UTownHUDWdgt (abstract, 거점 HUD: 골드·정산 대기, 본문 T027)          Widget/TownHUDWdgt
+├ UTownFacilityWdgt (abstract, 거점 시설 화면 기반)                  Widget/TownFacilityWdgt
+│ ├ UTownStorageWdgt (abstract, 창고 5탭, 본문 T027)                  Widget/TownStorageWdgt
+│ ├ UTownDepartWdgt (abstract, 출정·준비물, 본문 T027)                Widget/TownDepartWdgt
+│ ├ UTownShopWdgt (abstract, 상점 구매·판매, 본문 T028)               Widget/TownShopWdgt
+│ └ UTownForgeWdgt (abstract, 대장간, 본문 T028)                      Widget/TownForgeWdgt
+├ UTownStorageRuneWdgt (abstract, 창고 룬 탭, 본문 T027)             Widget/TownStorageRuneWdgt
+├ UTownItemGridWdgt (abstract, 거점 아이템 목록: 보기·판매·준비, 본문 T027) Widget/TownItemGridWdgt
+├ UTownItemEntryWdgt (abstract, 아이템 한 줄, 본문 T027)             Widget/TownItemEntryWdgt
+├ UTownStoredMapListWdgt (abstract, 보관 지도 목록, 본문 T027)        Widget/TownStoredMapListWdgt
+├ UTownShopEntryWdgt (abstract, 상점 진열 한 줄, 본문 T028)          Widget/TownShopEntryWdgt
+├ UTownSellEntryWdgt (abstract, 장비·룬 판매 한 줄, 본문 T028)       Widget/TownSellEntryWdgt
+├ UTownRecipeEntryWdgt (abstract, 제작식 한 줄, 본문 T028)           Widget/TownRecipeEntryWdgt
 └ URuneChoiceEntryWdgt (abstract, 3지선다 후보 하나)                Widget/RuneChoiceEntryWdgt
 
 APlayerController
@@ -318,6 +353,8 @@ UPrimaryDataAsset
 ├ URuneDefinitionDA (룬 정의, 에셋 타입 Rune)        Data/RuneDefinitionDA
 ├ UItemDefinitionDA (아이템 정의, 에셋 타입 Item)    Data/ItemDefinitionDA
 ├ UArmorDefinitionDA (방어구 계열, 에셋 타입 Armor)  Data/ArmorDefinitionDA
+├ URecipeDefinitionDA (제작식, 에셋 타입 Recipe, 본문 T026) Data/RecipeDefinitionDA
+├ UShopDefinitionDA (상점 진열, 에셋 타입 Shop)       Data/ShopDefinitionDA
 └ URuneChoicePoolDA (3지선다 후보 풀)                Data/RuneChoicePoolDA
 
 UTickableWorldSubsystem
@@ -330,11 +367,13 @@ UWorldSubsystem
 └ UHitStopSubsys (전역 시간 배율 히트 스톱)            Subsystem/HitStopSubsys
 
 UGameInstanceSubsystem
-└ UExpeditionSubsys (출정·귀환·지도 판매/보관·골드)   Subsystem/ExpeditionSubsys
+├ UExpeditionSubsys (출정·귀환·지도 판매/보관·골드)   Subsystem/ExpeditionSubsys
+└ UTownSubsys (거점 경제: 보관함·해금·제작·상점·준비물, 본문 T026) Subsystem/TownSubsys
 
 UDeveloperSettings
 ├ UExpeditionDS (거점 레벨·출정 던전·시작 골드·보관함 크기)  Data/ExpeditionDS
-└ UEquipmentDS (등급 테이블·새 게임 지급 장비, 본문 T023)    Data/EquipmentDS
+├ UEquipmentDS (등급 테이블·새 게임 지급 장비, 본문 T023)    Data/EquipmentDS
+└ UTownDS (판매 비율·준비 칸·시작 해금 룬·시험 아이템)       Data/TownDS
 
 FTableRowBase
 ├ FDungeonGridPresetRow (격자 프리셋)               Data/DungeonDefinitionDA
@@ -354,6 +393,10 @@ FMapValuation · FStoredMap · FTownState · FExpeditionLaunch · FExpeditionRes
 FItemStack · FInventorySnapshot (EInventorySection)   Data/InventoryData
 FWeaponInstance · FArmorInstance (EEquipmentGrade)    Data/EquipmentData
 FArmorGradeEffect                                     Data/ArmorDefinitionDA
+ERecipeOutputType                                     Data/RecipeDefinitionDA
+FShopEntry                                            Data/ShopDefinitionDA
+ECraftBlockReason                                     Subsystem/TownSubsys
+ETownItemSource · ETownItemAction                     Widget/TownItemGridWdgt
 ERuneSocketState                                      Widget/RuneSocketSlotWdgt
 EItemCategory                                         Data/ItemDefinitionDA
 FEnemyAttackEffect                                    GAS/Ability/EnemyAttackGA
@@ -516,7 +559,7 @@ UAttributeSet
 | `FEnemyDropRow` | `Public/Data/EnemyDropRow.h` | 드롭 한 줄: `ItemId`(`FPrimaryAssetId` "Item:<이름>", 아이템 정의는 M2-5), `Chance`, `MinCount`·`MaxCount`. 원본 CSV `Content/RA/Data/Enemy/`. |
 | `UStatAttrSet` | `Public/GAS/StatAttrSet.h` | `Health`, `MaxHealth`, `Shield`, `AttackPower`, `DamageReduction`, `MoveSpeed`, `FinisherAttackSpeed`(기본 1)와 메타 속성 `Damage`·`Healing`. `Damage`에 들어온 피해를 방어막 → 체력 순서로 깎고, `Healing`은 체력을 최대 체력까지 올린다. 피해량 계산(감소율 적용 등)은 EC에서 하고, 이 클래스는 적용만 한다. 능력치 이벤트(M2-1, 본문 T009): 피해 시 `Event.Stat.Damaged`, 방어막이 0이 되면 `Event.Stat.ShieldBroken`(크기 = 최고치), 초과 회복 시 `Event.Stat.Overheal`(크기 = 넘친 양)을 자기 액터에 보내고, 방어막이 있는 동안 `State.Shielded`를 붙인다. `Event.Stat.Damaged`의 `InstigatorTags`에 피해 GE 스펙의 에셋 태그 전부를 넣는다(M2-4, 피격 반응 필터용). |
 | `RATags` | `Public/GAS/RAGameplayTags.h` | 네이티브 GameplayTag 모음. 새 태그는 이 파일과 `.cpp`에만 추가한다. |
-| `ARAPC` | `Public/Framework/RAPC.h` | WASD 이동(카메라 Yaw 기준), 룬 3지선다 위젯 표시(`RuneChoiceWidgetClass`, `OnRuneChoiceRequested`/`Resolved`, 떠 있는 동안 전투 입력 무시, 본문 T011), Space 회피(`Ability.Dodge` 활성화), 좌클릭 공격. Esc(`CloseUIAction`) = 지도가 떠 있으면 닫고 아니면 교체 팝업 취소(3지선다는 닫지 않음), 3지선다가 열리면 지도를 닫는다(`bCloseMapOnRuneChoice`, 2026-11-30). `PlayerTick`에서 마우스 커서 광선과 폰 높이 수평면의 교점을 향해 폰을 돌린다(`bFaceCursor`, `FaceCursorRotationRate` 0이면 즉시, `FaceCursorBlockedTags` 기본 `State.AimLocked`. 회피 중에도 마우스 쪽을 본다). 공격은 클릭한 순간의 커서 방향으로 나간다: 콤보 시작 시 폰을 그 방향으로 돌린 뒤 활성화하고, 다음 타 예약 시 `Event.Input.Attack`의 `EventMagnitude`에 조준 Yaw를 담는다. `APlayerChar`는 `bOrientRotationToMovement`를 끄고 커서는 보이게 한다. 공격은 소유자에게 `Ability.Combo` 태그가 없으면 콤보를 시작하고, 있으면 `Event.Input.Attack`을 보내 다음 타를 예약한다. 입력 에셋은 블루프린트 기본값에서 지정한다. 테스트용 콘솔 명령(Shipping 제외): `RuneSet <이름...>`(장착 룬 교체)·`RuneAddTemp <이름>`·`RuneClear`·`RuneList`. 룬은 에셋 타입 `Rune`에서 에셋 이름 또는 마지막 `_` 뒤 이름(`Fire`)으로 찾는다. |
+| `ARAPC` | `Public/Framework/RAPC.h` | WASD 이동(카메라 Yaw 기준), 룬 3지선다 위젯 표시(`RuneChoiceWidgetClass`, `OnRuneChoiceRequested`/`Resolved`, 떠 있는 동안 전투 입력 무시, 본문 T011), Space 회피(`Ability.Dodge` 활성화), 좌클릭 공격. Esc(`CloseUIAction`) = 지도가 떠 있으면 닫고 아니면 교체 팝업 취소(3지선다는 닫지 않음), 3지선다가 열리면 지도를 닫는다(`bCloseMapOnRuneChoice`, 2026-11-30). `PlayerTick`에서 마우스 커서 광선과 폰 높이 수평면의 교점을 향해 폰을 돌린다(`bFaceCursor`, `FaceCursorRotationRate` 0이면 즉시, `FaceCursorBlockedTags` 기본 `State.AimLocked`. 회피 중에도 마우스 쪽을 본다). 공격은 클릭한 순간의 커서 방향으로 나간다: 콤보 시작 시 폰을 그 방향으로 돌린 뒤 활성화하고, 다음 타 예약 시 `Event.Input.Attack`의 `EventMagnitude`에 조준 Yaw를 담는다. `APlayerChar`는 `bOrientRotationToMovement`를 끄고 커서는 보이게 한다. 공격은 소유자에게 `Ability.Combo` 태그가 없으면 콤보를 시작하고, 있으면 `Event.Input.Attack`을 보내 다음 타를 예약한다. 입력 에셋은 블루프린트 기본값에서 지정한다. 테스트용 콘솔 명령(Shipping 제외): `RuneSet <이름...>`(장착 룬 교체)·`RuneAddTemp <이름>`·`RuneClear`·`RuneList`. 룬은 에셋 타입 `Rune`에서 에셋 이름 또는 마지막 `_` 뒤 이름(`Fire`)으로 찾는다. 거점(M2-3): `bCombatInputEnabled`·`bMapInputEnabled`(거점 PC BP는 false, `SetCombatInputEnabled`로 연습장에서 켠다), `HUDWidgetClasses`(늘 띄우는 위젯), 시설 화면 `OpenFacilityScreen`·`CloseFacilityScreen`(Esc가 가장 먼저 닫는다). |
 | `UWeaponDefinitionDA` | `Public/Data/WeaponDefinitionDA.h` | 무기 하나 = 에셋 하나. 콤보 몽타주, 타별 설정(`FWeaponComboStep`: 섹션 이름, 피해 배율, 판정 오프셋·길이·반지름, 피니시 여부, 밀림 배율 `PushScale` → 피해 GE `SetByCaller.PushScale`), 피해 GE. `ACombatChar::EquippedWeapon`으로 장착한다. 타별 타격감(`Combo|Impact`, 2026-11-26 사용자 결정): 그 타가 진영이 있는 적에게 하나라도 맞으면 휘두름당 한 번 히트 스톱(`ImpactHitStopDuration`·`ImpactHitStopTimeDilation` → `UHitStopSubsys`)과 카메라 줌(`ImpactCameraZoomRatio`·`InTime`·`OutTime` → `APlayerChar::PlayImpactZoom`, 붐 길이를 실제 시간으로 당겼다 되돌림). 기본 0 = 없음. 망치는 3타에 넣는다(0.06초·배율 0.1, 줌 10%·0.05/0.25초). |
 | `UComboAttackGA` | `Public/GAS/Ability/ComboAttackGA.h` | 장착 무기의 몽타주를 첫 타부터 재생. `Event.Input.Attack`으로 다음 타 예약, `Event.Combo.Hit` 시점에 구 스윕 판정 → 대상별 피해 GE 적용(`SetByCaller.DamageMultiplier`) → 자신에게 룬 훅(`Event.Rune.BasicHit` 또는 `ComboFinisherHit`) 전송. 판정은 `HitObjectTypes`(기본 Pawn·WorldDynamic) 중 ASC가 있는 액터가 대상이고, 룬 훅 Payload의 `EventMagnitude`에 그 타의 피해 배율을 넣는다. `Event.Combo.Next` 시점에 예약이 있으면 다음 섹션, 없으면 현재 섹션에서 끝낸다. 진행 중에는 `Ability.Combo` 태그를 가진다. 방향 고정(모든 공격 공통): 활성화 순간 `State.AimLocked`(루스 태그)를 붙여 클릭한 방향으로 고정한다. 다음 타 예약 입력의 `EventMagnitude`(클릭 순간의 조준 Yaw)를 기억했다가 다음 타가 시작될 때 그 방향으로 돌린다. 어빌리티가 끝나면(완료·취소) 뗀다. 팀 필터(M2-4, 본문 T014): `bIgnoreSameTeam`이면 `RACombat::IsValidAttackTarget`으로 같은 진영·죽은 대상을 뺀다. 피니시 타는 피해 스펙에 동적 태그 `Effect.Hit.Finisher`를 붙이고 맞은 액터에 `Event.Hit.Finisher`를 보낸다. 타별 대시(M2-2, 본문 T023): 첫 타와 예약된 다음 타가 시작될 때 그 타의 `DashDistance` > 0이면 조준 방향으로 `DashDistance / DashDuration` 속도의 `ApplyRootMotionConstantForce`(끝 속도 제한, 이전 대시 태스크는 끝냄). 망치는 거리 0이라 대시 없음. |
 | `UDodgeGA` | `Public/GAS/Ability/DodgeGA.h` | 마지막 입력 방향(없으면 정면)으로 루트 모션 이동. 캐릭터 방향은 바꾸지 않는다. 이동 중 `State.Dodging`, 진행 중인 콤보 취소. 쿨다운 GE에 `SetByCaller.Duration`으로 시간을 넘긴다. 거리·시간·쿨다운은 블루프린트 기본값. |
@@ -565,6 +608,20 @@ UAttributeSet
 | `UEquipmentComp` | `Public/Component/EquipmentComp.h` | 던전의 무기·방어구 적용(`APlayerChar` 기본 서브오브젝트, 본문 T023). `BeginPlay`: 출정 중이면 `FExpeditionLaunch::Weapon`·`Armor`, 아니면 `bApplyTestLoadout`일 때만 `TestWeapon`·`TestArmor`로 `ApplyLoadout`, 둘 다 아니면 아무것도 안 한다(이전 테스트 레벨 호환). `ApplyLoadout`: 이전 방어구 효과 제거 → 무기 정의 `SetEquippedWeapon` → 영구 룬 `SetBaseRunes` → `SetTempRuneCapacity(max(0, MaxSockets − 영구 룬 수))` → 방어구 `FindGradeEffect` GE(레벨 = 등급 번호)·루스 태그·`SetSlotBonus` → `OnEquipmentChanged`. `EndPlay`에 방어구 효과 제거. `GetMaxSockets`(무기 없으면 −1). 로그 `[Equipment]`. |
 | `UArmorDefinitionDA` | `Public/Data/ArmorDefinitionDA.h` | 방어구 계열 하나(에셋 타입 `Armor`, `DA_Armor_<계열>`). `DisplayName`·`Icon`·`GradeEffects`(`FArmorGradeEffect`). `FindGradeEffect`(같은 등급, 없으면 낮은 등급 중 최고), `Resolve(ArmorId)`(에셋 매니저 → 동기 로드, 없으면 경고). |
 | `UEquipmentDS` | `Public/Data/EquipmentDS.h` | 장비 설정(프로젝트 설정 > Game > Equipment). `GradeTable`, `StartingWeapons`·`StartingArmors`·`StartingRunes`. 개발용 `bGrantTestEquipment` + `TestWeapons`·`TestArmors`·`TestRunes`(Shipping 제외, 새 게임 때 시작 장비 뒤에 더함). `FindGrade(등급, Out)`: 행 이름 = 등급 enum 이름, 없으면 false·기본값·경고. |
+| `UTownSubsys` | `Public/Subsystem/TownSubsys.h` | 거점 경제(M2-3, 본문 T026). 상태는 `UExpeditionSubsys`의 `FTownState`. 보관함 `AddTownItems`(제작서 → 제작식 해금)·`RemoveTownItem`·`GetTownItemCount`, 해금 `IsRecipeUnlocked`·`UnlockRecipe`·`IsRuneUnlocked`·`UnlockRune`, 대장간 `GetVisibleRecipes`·`GetCraftBlockReason`·`Craft`, 상점 `GetShopSpent`·`BuyItem`(누적 지출 증가)·`SellItem`·`Get*SellPrice`·`SellWeapon`·`SellArmor`·`SellRune`, 준비물 `GetLoadoutCapacity`·`PrepareLoadoutItem`·`UnprepareLoadoutSlot`. 바꾸는 함수는 `CanUseTown`일 때만, 끝에 `NotifyTownStateChanged`. 로그 `LogTown`. |
+| `URecipeDefinitionDA` | `Public/Data/RecipeDefinitionDA.h` | 제작식(M2-3, 에셋 타입 `Recipe`). `OutputType`(Weapon·Armor·Rune)·`OutputId`·`OutputGrade`·`GoldCost`·`Materials`·`bUnlockedByDefault`·`SortOrder`. `Resolve`·`GetAllRecipeIds`·`FindRecipeForOutput`(판매가용)·`GetCraftValue`(골드 + 재료 구매가)·`GetDisplayNameSafe`·`GetIconSafe`(비면 결과 정의 것). |
+| `UShopDefinitionDA` | `Public/Data/ShopDefinitionDA.h` | 상점(M2-3, 에셋 타입 `Shop`). `Entries`(`FShopEntry`: 아이템 ID·`RequiredSpent`), `bBuysItems`·`bBuysEquipment`, `GetNextUnlockSpent`. 거점 상점 시설의 `FacilityData`. |
+| `UTownDS` | `Public/Data/TownDS.h` | 거점 경제 설정(프로젝트 설정 > Game > Town). `EquipmentSellRatio`(0.45)·`LoadoutBaseSlots`(6)·`StartingUnlockedRunes`(파쇄)·개발용 `bGrantTestItems`/`TestTownItems`. 새 게임 초기화는 `UExpeditionSubsys::Initialize`. |
+| `ATownFacilityAct` | `Public/Level/TownFacilityAct.h` | 거점 시설(M2-3). `FacilityName`·`ScreenClass`·`FacilityData`, `InteractSphere`(250). E → `ARAPC::OpenFacilityScreen(this)` → BP `OnFacilityOpened`. 기본 모습 엔진 원기둥(폰을 막음). |
+| `UTownFacilityWdgt` | `Public/Widget/TownFacilityWdgt.h` | 시설 화면 기반(M2-3). `SetFacility` → `TitleText` = 시설 이름 → `OnFacilitySet` → `RefreshFacility`. `OnTownStateChanged`마다 `RefreshFacility`. `CloseButton`/`RequestClose` → `OnCloseRequested` → `ARAPC::CloseFacilityScreen`. 파생은 `OnFacilitySet`·`RefreshFacility`만 덮어쓴다. |
+| `UTownHUDWdgt` | `Public/Widget/TownHUDWdgt.h` | 거점 맵 HUD(`WBP_Town_HUD`, 본문 T027). 골드, 정산 대기 지도(판매·보관, 보관함 가득 안내). 거점 PC BP의 `HUDWidgetClasses`. |
+| `UTownStorageWdgt` | `Public/Widget/TownStorageWdgt.h` | 창고 5탭(`WBP_Town_Storage`, 본문 T027). 탭 버튼 → `TabSwitcher`. 탭 내용은 스스로 갱신하는 자식 위젯(위 "거점 경제" 결정 표). |
+| `UTownStorageRuneWdgt` | `Public/Widget/TownStorageRuneWdgt.h` | 창고 룬 탭(본문 T027). 보유 영구 룬·해금된 룬을 `URuneSocketSlotWdgt` 칸으로 보기만. |
+| `UTownItemGridWdgt` · `UTownItemEntryWdgt` | `Public/Widget/TownItemGridWdgt.h` | 거점 아이템 목록(본문 T027). 인스턴스 설정 `Source`(보관함/준비 칸)·`Action`(없음·판매·챙기기·빼기)·`CategoryFilter`. 창고 재료 탭·상점 판매·출정 준비가 같이 쓴다. |
+| `UTownStoredMapListWdgt` | `Public/Widget/TownStoredMapListWdgt.h` | 보관 지도 목록(본문 T027). 항목은 기존 `UTownStoredMapEntryWdgt`. 창고 지도 탭·출정 화면. |
+| `UTownDepartWdgt` | `Public/Widget/TownDepartWdgt.h` | 출정 화면(본문 T027). 새 지도 출정 항목(`UTownDepartEntryWdgt`), 준비 칸 수/최대, 정산 대기 안내. 자식으로 보관 지도 목록·준비 칸·보관함 소비템 목록. |
+| `UTownShopWdgt` · `UTownShopEntryWdgt` · `UTownSellEntryWdgt` | `Public/Widget/TownShopWdgt.h` | 상점(본문 T028). 구매 페이지(진열·잠금 조건·누적 지출·다음 해금), 판매 페이지(장비·룬 줄 + 보관함 아이템 `ItemSellGrid`). |
+| `UTownForgeWdgt` · `UTownRecipeEntryWdgt` | `Public/Widget/TownForgeWdgt.h` | 대장간(본문 T028). 보이는 제작식마다 비용·재료 보유/필요·막힌 이유, 제작 버튼 → `Craft`, BP `OnCrafted`. |
 
 ### GameplayTag
 
@@ -598,4 +655,5 @@ UAttributeSet
 - 룬: 룬 6종의 1~3중첩과 3지선다는 M2-1에서 본문(T009~T011)·에셋(T012~T013)까지 붙었다. 불꽃 3중첩·흡혈 처치 회복은 처치 훅(T015)이 붙으면 동작한다. 귀환 시 임시 룬 비우기는 M1-4에 연결했고, 해금률 누적 등 나머지 정산은 M2-6.
 - 던전: 귀환·보관·재출정은 M1-4에서 붙였고 저장은 M2-6에서 붙인다. 내비메시 범위 볼륨은 T017에서 던전·테스트 레벨에 놓는다.
 - 무기 메시 부착(`UWeaponDefinitionDA::Mesh`, `AttachSocketName`)은 데이터만 있고 부착 코드는 아직 없다. 망치 메시가 생기면 추가한다.
+- 거점 경제(M2-3): 구조만 있다(본문 T026~T028, 수치 T029, 에셋·거점 맵·테스트는 Claude 통합). 귀환 때 배낭·안전 주머니를 `AddTownItems`로 보관함에 넣는 것과 룬 해금률 누적은 M2-6이라, 그 전에는 개발용 `UTownDS::bGrantTestItems`로 재료·부산물을 지급해 시험한다. 걸어 다니는 거점이 생기면 M1-4 거점 화면(`ATownPC`·`UTownScreenWdgt`)은 테스트 006~008에서만 쓴다.
 - 장비(M2-2): 새 게임 지급은 일반 망치 한 자루뿐이라, 제작(M2-3) 전까지는 개발용 `UEquipmentDS::bGrantTestEquipment`(현재 켜짐, Shipping 빌드는 무시)가 시험 장비(일반 창·희귀 망치·일반 가죽·희귀 판금, 룬 불꽃·수호·돌풍)를 더 지급해 거점 장착을 시험한다. M2-3 뒤 끄거나 지운다. 던전만 볼 때는 테스트 015의 `bApplyTestLoadout`. 가죽 `Leather.DodgeCooldownRatio`는 회피 쿨다운 배율 속성이 없어 연결하지 않았다(`UDodgeGA` 연동 필요). 판금 전설 `Plate.BossShieldRatio`는 M3-1 보스전 시작 보호막에서 쓴다(수호 룬 `Shield` Override와 겹치지 않게 처리 필요, T025 보고). 소켓 칸(76px)이 5칸 이상이면 배낭 화면 폭(320)을 넘는다(영웅·전설 무기, M2-3 이후 필요하면 `SocketContainer`를 WrapBox로).
