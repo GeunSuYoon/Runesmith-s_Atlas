@@ -87,3 +87,36 @@ void URuneChoiceWdgt::HandleRerollClicked()
 		SetRequest(RuneChoice->GetPendingRequest());
 	}
 }
+
+// ============================================================================
+// 소켓이 다 찼을 때 교체 (M2-2) — 본문 T024
+// ============================================================================
+
+void URuneChoiceWdgt::SelectChoice(int32 ChoiceIndex)
+{
+	// TODO(T024): 계약대로 구현. 지금은 예전 동작(바로 확정)만 한다.
+	if (URuneChoiceSubsys* RuneChoice = GetWorld() ? GetWorld()->GetSubsystem<URuneChoiceSubsys>() : nullptr)
+	{
+		RuneChoice->ConfirmRuneChoice(ChoiceIndex);
+	}
+}
+
+void URuneChoiceWdgt::HandleReplaceSlotClicked(int32 SlotIndex)
+{
+	// TODO(T024)
+}
+
+void URuneChoiceWdgt::HandleReplaceBackClicked()
+{
+	// TODO(T024)
+}
+
+void URuneChoiceWdgt::HandleReplaceCancelClicked()
+{
+	// TODO(T024)
+}
+
+void URuneChoiceWdgt::SetReplacePanelVisible(bool bVisible)
+{
+	// TODO(T024)
+}

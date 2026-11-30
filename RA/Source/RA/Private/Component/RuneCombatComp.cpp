@@ -67,12 +67,40 @@ void URuneCombatComp::SetBaseRunes(const TArray<URuneDefinitionDA*>& NewBaseRune
 	RebuildStacks();
 }
 
-void URuneCombatComp::AddRunTempRune(URuneDefinitionDA* Rune)
+bool URuneCombatComp::AddRunTempRune(URuneDefinitionDA* Rune)
 {
-	if (Rune)
+	if (!Rune || !HasFreeTempSocket())
 	{
-		RunTempRunes.Add(Rune);
+		return false;
+	}
+	RunTempRunes.Add(Rune);
+	RebuildStacks();
+	return true;
+}
+
+bool URuneCombatComp::ReplaceRunTempRune(int32 Index, URuneDefinitionDA* Rune)
+{
+	if (!Rune || !RunTempRunes.IsValidIndex(Index))
+	{
+		return false;
+	}
+	RunTempRunes[Index] = Rune;
+	RebuildStacks();
+	return true;
+}
+
+void URuneCombatComp::SetTempRuneCapacity(int32 Capacity)
+{
+	TempRuneCapacity = Capacity;
+	if (Capacity >= 0 && RunTempRunes.Num() > Capacity)
+	{
+		RunTempRunes.SetNum(Capacity);
 		RebuildStacks();
+	}
+	else
+	{
+		// 스택은 그대로지만 소켓 표시(UWeaponSocketWdgt)가 칸 수를 다시 그리도록 알린다.
+		OnRuneStacksChanged.Broadcast();
 	}
 }
 

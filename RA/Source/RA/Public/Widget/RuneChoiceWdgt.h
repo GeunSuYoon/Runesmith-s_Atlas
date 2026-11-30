@@ -9,6 +9,8 @@ class UButton;
 class UPanelWidget;
 class UTextBlock;
 class URuneChoiceEntryWdgt;
+class URuneSocketSlotWdgt;
+class UWidget;
 
 /**
  * 임시 룬 3지선다 화면 (M2-1, WBP_Rune_Choice). ARAPC가 URuneChoiceSubsys::OnRuneChoiceRequested 때 만들어 띄운다.
@@ -32,6 +34,18 @@ public:
 	/** 후보를 채운다. */
 	UFUNCTION(BlueprintCallable, Category = "Rune Choice")
 	void SetRequest(const FRuneChoiceRequest& Request);
+
+	/**
+	 * 후보 항목이 눌렸을 때 (M2-2, 본문 T024). URuneChoiceSubsys::ConfirmRuneChoice(Index)가 성공하면 끝(ARAPC가 위젯을 내린다).
+	 * 실패하고 IsTempSocketFull이면 PendingChoiceIndex = Index로 교체 패널을 연다:
+	 *   ReplacePanel 보이기, ReplaceSlotContainer에 ReplaceSlotClass 칸을 임시 룬 수만큼(다시 씀) SetSocket(i, Temporary, 룬)·SetClickable(true)로 채우고
+	 *   OnSocketClicked → HandleReplaceSlotClicked. 영구 룬은 보여 주지 않는다(바꿀 수 없다).
+	 * - HandleReplaceSlotClicked(i) → ConfirmRuneChoiceReplacing(PendingChoiceIndex, i).
+	 * - ReplaceBackButton → 교체 패널을 닫고 후보 고르기로 돌아간다. ReplaceCancelButton → CancelRuneChoice(성소는 남는다).
+	 * - SetRequest(리롤 포함)는 교체 패널을 닫는다. 패널은 NativeConstruct에서 Collapsed.
+	 */
+	UFUNCTION(BlueprintCallable, Category = "Rune Choice")
+	void SelectChoice(int32 ChoiceIndex);
 
 protected:
 	virtual void NativeConstruct() override;
@@ -57,7 +71,44 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "Rune Choice")
 	TSubclassOf<URuneChoiceEntryWdgt> EntryWidgetClass;
 
+	// ---- 소켓이 다 찼을 때 교체 (M2-2, 모두 선택) ----
+
+	/** 교체 패널 전체 ("버릴 임시 룬을 고르세요" 문구는 WBP) */
+	UPROPERTY(meta = (BindWidgetOptional))
+	TObjectPtr<UWidget> ReplacePanel;
+
+	UPROPERTY(meta = (BindWidgetOptional))
+	TObjectPtr<UPanelWidget> ReplaceSlotContainer;
+
+	/** 다른 후보 고르기로 돌아가기 */
+	UPROPERTY(meta = (BindWidgetOptional))
+	TObjectPtr<UButton> ReplaceBackButton;
+
+	/** 고르지 않고 닫기 (성소가 남는다) */
+	UPROPERTY(meta = (BindWidgetOptional))
+	TObjectPtr<UButton> ReplaceCancelButton;
+
+	/** 교체 칸 위젯 (WBP_Rune_SocketSlot) */
+	UPROPERTY(EditDefaultsOnly, Category = "Rune Choice")
+	TSubclassOf<URuneSocketSlotWdgt> ReplaceSlotClass;
+
 private:
 	UFUNCTION()
 	void HandleRerollClicked();
+
+	UFUNCTION()
+	void HandleReplaceSlotClicked(int32 SlotIndex);
+
+	UFUNCTION()
+	void HandleReplaceBackClicked();
+
+	UFUNCTION()
+	void HandleReplaceCancelClicked();
+
+	void SetReplacePanelVisible(bool bVisible);
+
+	int32 PendingChoiceIndex = INDEX_NONE;
+
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<URuneSocketSlotWdgt>> ReplaceSlotWidgets;
 };

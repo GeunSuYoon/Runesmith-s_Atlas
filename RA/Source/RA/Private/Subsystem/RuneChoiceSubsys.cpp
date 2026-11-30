@@ -79,6 +79,11 @@ bool URuneChoiceSubsys::ConfirmRuneChoice(int32 ChoiceIndex)
 		return false;
 	}
 
+	if (!RuneCombat->HasFreeTempSocket())
+	{
+		return false;
+	}
+
 	UObject* Source = PendingRequest.Source.Get();
 	// 스택 갱신 중 GAS 콜백이 들어와도 같은 요청을 두 번 처리하지 않는다.
 	PendingRequest.Choices.Reset();
@@ -90,6 +95,58 @@ bool URuneChoiceSubsys::ConfirmRuneChoice(int32 ChoiceIndex)
 	UE_LOG(LogRuneChoice, Log, TEXT("%s 룬 선택 확정: %s, 요청 %s"), *GetNameSafe(Chooser), *GetNameSafe(Chosen), *GetNameSafe(Source));
 	OnRuneChoiceResolved.Broadcast(Source, Chosen);
 	return true;
+}
+
+bool URuneChoiceSubsys::ConfirmRuneChoiceReplacing(int32 ChoiceIndex, int32 ReplaceIndex)
+{
+	if (!bHasPendingRequest || !PendingRequest.Choices.IsValidIndex(ChoiceIndex))
+	{
+		return false;
+	}
+
+	APawn* Chooser = PendingRequest.Chooser.Get();
+	URuneCombatComp* RuneCombat = Chooser ? Chooser->FindComponentByClass<URuneCombatComp>() : nullptr;
+	URuneDefinitionDA* Chosen = PendingRequest.Choices[ChoiceIndex];
+	if (!IsValid(RuneCombat) || !IsValid(Chosen) || !RuneCombat->GetRunTempRunes().IsValidIndex(ReplaceIndex))
+	{
+		return false;
+	}
+
+	UObject* Source = PendingRequest.Source.Get();
+	URuneDefinitionDA* Removed = RuneCombat->GetRunTempRunes()[ReplaceIndex];
+	PendingRequest.Choices.Reset();
+	RuneCombat->ReplaceRunTempRune(ReplaceIndex, Chosen);
+	PendingRequest = {};
+	PendingPool = nullptr;
+	bHasPendingRequest = false;
+
+	UE_LOG(LogRuneChoice, Log, TEXT("%s 룬 교체 확정: %s → %s, 요청 %s"), *GetNameSafe(Chooser), *GetNameSafe(Removed), *GetNameSafe(Chosen), *GetNameSafe(Source));
+	OnRuneChoiceResolved.Broadcast(Source, Chosen);
+	return true;
+}
+
+bool URuneChoiceSubsys::CancelRuneChoice()
+{
+	if (!bHasPendingRequest || !IsTempSocketFull())
+	{
+		return false;
+	}
+
+	UObject* Source = PendingRequest.Source.Get();
+	PendingRequest = {};
+	PendingPool = nullptr;
+	bHasPendingRequest = false;
+
+	UE_LOG(LogRuneChoice, Log, TEXT("룬 선택 취소(소켓 가득): 요청 %s"), *GetNameSafe(Source));
+	OnRuneChoiceResolved.Broadcast(Source, nullptr);
+	return true;
+}
+
+bool URuneChoiceSubsys::IsTempSocketFull() const
+{
+	const APawn* Chooser = PendingRequest.Chooser.Get();
+	const URuneCombatComp* RuneCombat = Chooser ? Chooser->FindComponentByClass<URuneCombatComp>() : nullptr;
+	return bHasPendingRequest && RuneCombat && !RuneCombat->HasFreeTempSocket();
 }
 
 bool URuneChoiceSubsys::RerollRuneChoice()

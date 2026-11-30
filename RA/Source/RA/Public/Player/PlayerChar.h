@@ -10,6 +10,7 @@ class UCameraComponent;
 class USpringArmComponent;
 class URuneCombatComp;
 class UInventoryComp;
+class UEquipmentComp;
 
 /**
  *  A controllable top-down perspective character
@@ -37,6 +38,10 @@ private:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Components", meta = (AllowPrivateAccess = "true"))
 	TObjectPtr<UInventoryComp> InventoryComp;
 
+	/** 들고 있는 무기·방어구 인스턴스와 소켓 수 (M2-2) */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Components", meta = (AllowPrivateAccess = "true"))
+	TObjectPtr<UEquipmentComp> EquipmentComp;
+
 public:
 
 	/** Constructor */
@@ -55,6 +60,7 @@ public:
 	USpringArmComponent* GetCameraBoom() const { return CameraBoom.Get(); }
 
 	URuneCombatComp* GetRuneCombatComp() const { return RuneCombatComp.Get(); }
+	UEquipmentComp* GetEquipmentComp() const { return EquipmentComp.Get(); }
 
 	UInventoryComp* GetInventoryComp() const { return InventoryComp.Get(); }
 

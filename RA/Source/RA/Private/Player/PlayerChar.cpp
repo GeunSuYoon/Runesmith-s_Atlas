@@ -3,6 +3,7 @@
 #include "Player/PlayerChar.h"
 #include "UObject/ConstructorHelpers.h"
 #include "Camera/CameraComponent.h"
+#include "Component/EquipmentComp.h"
 #include "Component/InventoryComp.h"
 #include "Component/RuneCombatComp.h"
 #include "Components/DecalComponent.h"
@@ -18,6 +19,7 @@ APlayerChar::APlayerChar()
 {
 	RuneCombatComp = CreateDefaultSubobject<URuneCombatComp>(TEXT("RuneCombatComp"));
 	InventoryComp = CreateDefaultSubobject<UInventoryComp>(TEXT("InventoryComp"));
+	EquipmentComp = CreateDefaultSubobject<UEquipmentComp>(TEXT("EquipmentComp"));
 
 	// 공격(콤보) 중에는 제자리에서 휘두른다. 회피는 콤보를 취소하므로 바로 움직일 수 있다.
 	MoveBlockedTags.AddTag(RATags::Ability_Combo);

@@ -1,4 +1,5 @@
 #include "Widget/RuneChoiceEntryWdgt.h"
+#include "Widget/RuneChoiceWdgt.h"
 
 #include "Components/Button.h"
 #include "Components/Image.h"
@@ -83,4 +84,14 @@ void URuneChoiceEntryWdgt::HandleSelectClicked()
 			SelectButton->SetIsEnabled(true);
 		}
 	}
+}
+
+void URuneChoiceEntryWdgt::SetSelectable(bool bSelectable)
+{
+	// TODO(T024): SelectButton->SetIsEnabled
+}
+
+void URuneChoiceEntryWdgt::SetChoiceOwner(URuneChoiceWdgt* InOwner)
+{
+	OwnerChoice = InOwner;
 }

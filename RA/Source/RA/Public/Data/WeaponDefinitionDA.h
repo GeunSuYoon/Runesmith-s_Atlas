@@ -7,6 +7,7 @@
 class UAnimMontage;
 class UGameplayEffect;
 class UStaticMesh;
+class UTexture2D;
 
 /** 콤보 한 타의 설정 */
 USTRUCT(BlueprintType)
@@ -45,6 +46,17 @@ struct FWeaponComboStep
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Combo|Hit", meta = (ClampMin = "0"))
 	float PushScale = 1.f;
 
+	/**
+	 * 이 타가 시작할 때 조준 방향으로 짧게 대시하는 거리(cm). 0이면 없음 (창 3타 "짧게 대시하며 찌른다", M2-2).
+	 * UComboAttackGA가 그 타의 섹션을 시작할 때 RootMotionSource_ConstantForce(DashDistance / DashDuration)로 민다(본문 T023).
+	 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Combo|Dash", meta = (ClampMin = "0"))
+	float DashDistance = 0.f;
+
+	/** 대시 시간(초) */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Combo|Dash", meta = (ClampMin = "0.01"))
+	float DashDuration = 0.15f;
+
 	// ---- 타격감 (이 타가 진영이 있는 적에게 하나라도 맞았을 때 휘두름당 한 번) ----
 
 	/** 히트 스톱 길이(실제 시간, 초). 0이면 없음. UHitStopSubsys::RequestHitStop */
@@ -82,6 +94,10 @@ public:
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Weapon")
 	FText DisplayName;
+
+	/** 거점 장착 화면·소켓 표시 아이콘 (M2-2) */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Weapon")
+	TObjectPtr<UTexture2D> Icon;
 
 	/** 손에 드는 메시 (손 소켓에 부착) */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Weapon")

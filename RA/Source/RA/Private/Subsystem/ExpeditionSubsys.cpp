@@ -267,3 +267,37 @@ bool UExpeditionSubsys::OpenLevel(const TSoftObjectPtr<UWorld>& Level) const
 	UGameplayStatics::OpenLevelBySoftObjectPtr(GetGameInstance(), Level);
 	return true;
 }
+
+// ============================================================================
+// 장비·영구 룬 (M2-2) — 본문 T023
+// ============================================================================
+
+bool UExpeditionSubsys::EquipWeapon(FGuid WeaponId)
+{
+	// TODO(T023)
+	return false;
+}
+
+bool UExpeditionSubsys::EquipArmor(FGuid ArmorId)
+{
+	// TODO(T023)
+	return false;
+}
+
+bool UExpeditionSubsys::SetWeaponRune(FGuid WeaponId, int32 SlotIndex, FPrimaryAssetId RuneId)
+{
+	// TODO(T023)
+	return false;
+}
+
+bool UExpeditionSubsys::GetEquippedWeapon(FWeaponInstance& OutWeapon) const
+{
+	// TODO(T023)
+	return false;
+}
+
+bool UExpeditionSubsys::GetEquippedArmor(FArmorInstance& OutArmor) const
+{
+	// TODO(T023)
+	return false;
+}

@@ -77,6 +77,19 @@ M1-3에서는 Tab 지도 화면 전체(지형·글자·배낭 자리)를 `Native
 | 조정 | 지도 화면의 라벨·안내 문구는 WBP 위젯 트리에 적는다(층 이름이 빌 때의 `UDungeonMapInfoWdgt::FloorFallbackFormat`만 C++ 기본값). 거점 화면 문구(`FText::Format` 인자)는 각 C++ 클래스의 `EditDefaultsOnly` 기본값, 글꼴·배치·색은 WBP 위젯 트리, 지형 색·비율은 `WBP_Dungeon_MapGrid` 기본값에서 바꾼다. 던전 표시 이름은 `UDungeonDefinitionDA::GetDisplayNameSafe` 하나로 정한다. |
 | 위젯 트리 생성 | 에디터 MCP `UMGToolSet`(`CreateWidgetBlueprint`·`AddWidget`·`RenameWidget`·`CompileWidgetBlueprint` 등)으로 만든다. `BindWidget` 이름이 트리에 없으면 WBP 컴파일이 실패하므로 이름을 그대로 맞춘다. |
 
+### 장비 인스턴스와 룬 소켓 (2026-11-30, M2-2 구조, 본문 T023·T024)
+
+| 항목 | 결정 |
+| :--- | :--- |
+| 인스턴스 | 무기 = `FWeaponInstance`(Guid, `Weapon:` ID, 등급, 영구 룬 `Rune:` ID 배열), 방어구 = `FArmorInstance`(Guid, `Armor:` ID, 등급). 저장(M2-6)에 그대로 들어가도록 에셋 포인터 없이 ID만 둔다(`Data/EquipmentData`). 거점 자산 `FTownState`에 보유 무기·방어구·무기에 끼지 않은 영구 룬(`OwnedRunes`)·장착 Id. |
+| 등급 | `EEquipmentGrade` 5단계, 수치는 `FEquipmentGradeRow`(총 소켓 `MaxSockets`, 영구 칸 `PermanentSlots`, 사망 소실 확률, 표시 이름·색) 테이블 `DT_Equipment_Grade` ← `Data/Equipment/Grade.csv`. 테이블과 새 게임 지급 장비·룬은 `UEquipmentDS`(프로젝트 설정 > Game > Equipment). |
+| 방어구 | `UArmorDefinitionDA`(에셋 타입 `Armor`, 계열 하나 = 에셋 하나) 안에 등급별 `FArmorGradeEffect`(지속 GE·루스 태그·배낭/안전 주머니 추가 칸). 수치는 GE 에셋 + CurveTable. |
+| 출정 | 거점에서 출발하면 `FExpeditionLaunch::Weapon`·`Armor`에 장착 장비 사본. 던전에서 `UEquipmentComp`(APlayerChar)가 적용: 무기 정의 → `SetEquippedWeapon`, 영구 룬 → `SetBaseRunes`, 임시 소켓 수 = `MaxSockets` − 낀 영구 룬 수 → `URuneCombatComp::SetTempRuneCapacity`, 방어구 GE·태그·칸 보너스. 출정 없이 Play하면 `bApplyTestLoadout`일 때만 테스트 장비, 아니면 캐릭터 BP 기본값 그대로(임시 소켓 제한 없음). |
+| 소켓이 다 찼을 때 (사용자 결정) | 3지선다에서 고르면 `ConfirmRuneChoice`가 거절하고 화면이 교체 패널을 연다: 버릴 **임시** 룬을 골라 `ConfirmRuneChoiceReplacing`. 영구 룬은 바꿀 수 없다. 취소하면 `CancelRuneChoice` → `OnRuneChoiceResolved(Source, nullptr)`이라 성소는 사용되지 않고 남는다. 소켓이 남아 있을 때는 예전처럼 건너뛰기 없음. |
+| 영구 룬 끼우기 | 거점 화면 `UTownEquipWdgt`에서 `UExpeditionSubsys::SetWeaponRune`(보유 룬 ↔ 무기 영구 칸). 장비 변경은 거점에서만(출정·정산 대기 중 거절). |
+| 창 | 두 번째 무기는 `DA_Weapon_Spear` 데이터만. 3타 대시는 `FWeaponComboStep::DashDistance`·`DashDuration`(UComboAttackGA가 그 타 시작 때 루트 모션). |
+| 나중 | 사망 시 등급별 소실·무기 소실 시 영구 룬 소실·일반 망치 자동 지급은 M2-6, 제작·판매·보관함 5탭은 M2-3. |
+
 ### 전투 잠금: 칸에 들어가면 문을 닫고 적을 스폰 (2026-11-30, 사용자 결정)
 
 적이 칸에 들어오기 전부터 플레이어를 찾아오는 문제를 없애려고, 적은 층을 지을 때 스폰하지 않고 플레이어가 그 칸에 들어간 뒤 문을 닫고 스폰한다.
@@ -249,7 +262,8 @@ AActor
 UActorComponent
 ├ URuneCombatComp (룬 스택·최초 발동)                 Component/RuneCombatComp
 ├ UInventoryComp (탐사 배낭·안전 주머니, 본문 T019)    Component/InventoryComp
-└ UHitReactComp (피격 반응, ACombatChar 공용)          Component/HitReactComp
+├ UHitReactComp (피격 반응, ACombatChar 공용)          Component/HitReactComp
+└ UEquipmentComp (무기·방어구 적용·소켓 수, 본문 T023)  Component/EquipmentComp
 
 UInterface
 └ UInteractIntf / IInteractIntf (조사 키 E 대상)       Interface/InteractIntf
@@ -266,6 +280,10 @@ UUserWidget
 ├ UTownStoredMapEntryWdgt (abstract, 보관 지도 한 장)               Widget/TownStoredMapEntryWdgt
 ├ UTownDepartEntryWdgt (abstract, 새 지도로 출정 항목)              Widget/TownDepartEntryWdgt
 ├ URuneChoiceWdgt (abstract, 임시 룬 3지선다 화면)                  Widget/RuneChoiceWdgt
+├ URuneSocketSlotWdgt (abstract, 룬 소켓 한 칸, 본문 T024)          Widget/RuneSocketSlotWdgt
+├ UWeaponSocketWdgt (abstract, 던전 무기 소켓 표시, 본문 T024)       Widget/WeaponSocketWdgt
+├ UTownEquipWdgt (abstract, 거점 장착·영구 룬, 본문 T024)            Widget/TownEquipWdgt
+├ UTownEquipEntryWdgt (abstract, 무기·방어구 한 줄, 본문 T024)       Widget/TownEquipEntryWdgt
 ├ UQuickSlotBarWdgt (abstract, 기본 HUD 퀵슬롯 바, 오른쪽 아래)      Widget/QuickSlotBarWdgt
 └ URuneChoiceEntryWdgt (abstract, 3지선다 후보 하나)                Widget/RuneChoiceEntryWdgt
 
@@ -298,6 +316,7 @@ UPrimaryDataAsset
 ├ UDungeonDefinitionDA (던전 정의, 에셋 타입 Dungeon) Data/DungeonDefinitionDA
 ├ URuneDefinitionDA (룬 정의, 에셋 타입 Rune)        Data/RuneDefinitionDA
 ├ UItemDefinitionDA (아이템 정의, 에셋 타입 Item)    Data/ItemDefinitionDA
+├ UArmorDefinitionDA (방어구 계열, 에셋 타입 Armor)  Data/ArmorDefinitionDA
 └ URuneChoicePoolDA (3지선다 후보 풀)                Data/RuneChoicePoolDA
 
 UTickableWorldSubsystem
@@ -313,13 +332,15 @@ UGameInstanceSubsystem
 └ UExpeditionSubsys (출정·귀환·지도 판매/보관·골드)   Subsystem/ExpeditionSubsys
 
 UDeveloperSettings
-└ UExpeditionDS (거점 레벨·출정 던전·시작 골드·보관함 크기)  Data/ExpeditionDS
+├ UExpeditionDS (거점 레벨·출정 던전·시작 골드·보관함 크기)  Data/ExpeditionDS
+└ UEquipmentDS (등급 테이블·새 게임 지급 장비, 본문 T023)    Data/EquipmentDS
 
 FTableRowBase
 ├ FDungeonGridPresetRow (격자 프리셋)               Data/DungeonDefinitionDA
 ├ FDungeonMarkRow (표식)                            Data/DungeonDefinitionDA
 ├ FDungeonSpawnRow (적·발견물)                      Data/DungeonDefinitionDA
-└ FEnemyDropRow (적 부산물 드롭)                    Data/EnemyDropRow
+├ FEnemyDropRow (적 부산물 드롭)                    Data/EnemyDropRow
+└ FEquipmentGradeRow (장비 등급)                    Data/EquipmentData
 
 구조체
 FDungeonLayout · FDungeonCell · FDungeonPlacement · FDungeonMapRecord · FDungeonFloorRecord · FDungeonEdgeKey   Data/DungeonLayout
@@ -330,6 +351,9 @@ FRuneChoiceRequest                                    Subsystem/RuneChoiceSubsys
 FRuneEffectContext                                    Rune/RuneEffectAct
 FMapValuation · FStoredMap · FTownState · FExpeditionLaunch · FExpeditionResult   Data/ExpeditionData
 FItemStack · FInventorySnapshot (EInventorySection)   Data/InventoryData
+FWeaponInstance · FArmorInstance (EEquipmentGrade)    Data/EquipmentData
+FArmorGradeEffect                                     Data/ArmorDefinitionDA
+ERuneSocketState                                      Widget/RuneSocketSlotWdgt
 EItemCategory                                         Data/ItemDefinitionDA
 FEnemyAttackEffect                                    GAS/Ability/EnemyAttackGA
 FEnemyEncounterKey                                    Subsystem/EnemyEncounterSubsys
