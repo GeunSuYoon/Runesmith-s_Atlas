@@ -291,6 +291,9 @@ private:
 	/** 전투 잠금: 아직 스폰하지 않은 적 배치(현재 층, 칸별). BuildFloor 때 다시 채운다 */
 	TMap<FIntPoint, TArray<FDungeonPlacement>> PendingEnemies;
 
+	/** 전투 잠금: 적이 있는 칸의 발견물(룬 성소 등). 그 칸 잠금이 풀릴 때(UnlockCombatCell) 스폰한다 */
+	TMap<FIntPoint, TArray<FDungeonPlacement>> PendingRewards;
+
 	/** 전투 잠금 중 닫힌 문 (SpawnedActors에도 들어 있다) */
 	UPROPERTY()
 	TArray<TObjectPtr<AActor>> LockDoors;

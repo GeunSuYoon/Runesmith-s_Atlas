@@ -692,6 +692,13 @@ bool UDungeonSubsys::BuildFloor(int32 FloorIndex)
 			PendingEnemies.FindOrAdd(Placement.Coord).Add(Placement);
 			continue;
 		}
+		// 적이 있는 칸의 발견물(룬 성소 등)은 그 칸 전투가 끝나 문이 열릴 때 스폰한다(2026-11-30 사용자 결정).
+		// GeneratePlacements는 칸마다 적을 먼저 넣으므로 여기서 그 칸의 대기 적 여부를 알 수 있다.
+		if (Definition->bLockCellsDuringCombat && Placement.Kind == EDungeonPlacementKind::Discovery && PendingEnemies.Contains(Placement.Coord))
+		{
+			PendingRewards.FindOrAdd(Placement.Coord).Add(Placement);
+			continue;
+		}
 		SpawnPlacement(Placement);
 	}
 
@@ -1244,7 +1251,17 @@ void UDungeonSubsys::UnlockCombatCell()
 	const FIntPoint Coord = LockedCell;
 	bCombatLocked = false;
 	LockedCell = FIntPoint(INDEX_NONE, INDEX_NONE);
-	UE_LOG(LogDungeon, Log, TEXT("전투 잠금 해제: 칸 (%d,%d)"), Coord.X, Coord.Y);
+
+	// 전투가 끝난 칸의 발견물(룬 성소 등)을 이제 놓는다.
+	TArray<FDungeonPlacement> Rewards;
+	if (PendingRewards.RemoveAndCopyValue(Coord, Rewards))
+	{
+		for (const FDungeonPlacement& Placement : Rewards)
+		{
+			SpawnPlacement(Placement);
+		}
+	}
+	UE_LOG(LogDungeon, Log, TEXT("전투 잠금 해제: 칸 (%d,%d), 발견물 %d개 등장"), Coord.X, Coord.Y, Rewards.Num());
 	OnCombatLockChanged.Broadcast(Coord, false);
 }
 
@@ -1281,6 +1298,7 @@ void UDungeonSubsys::ResetCombatLock()
 	const bool bWasLocked = bCombatLocked;
 	const FIntPoint Coord = LockedCell;
 	PendingEnemies.Reset();
+	PendingRewards.Reset();
 	LockDoors.Reset();
 	bCombatLocked = false;
 	LockedCell = FIntPoint(INDEX_NONE, INDEX_NONE);

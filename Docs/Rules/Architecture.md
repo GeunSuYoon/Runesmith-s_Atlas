@@ -84,7 +84,7 @@ M1-3에서는 Tab 지도 화면 전체(지형·글자·배낭 자리)를 `Native
 | 항목 | 결정 |
 | :--- | :--- |
 | 스위치 | `UDungeonDefinitionDA::bLockCellsDuringCombat`(기본 true), `DoorClass`(비우면 `ADungeonDoorAct`), `LockInsetDistance`(기본 250cm). 끄면 예전처럼 층을 지을 때 모두 스폰한다. |
-| 대기 | `BuildFloor`가 `GeneratePlacements`의 적 배치를 칸별 `PendingEnemies`에 둔다(배치는 그대로 `RunSeed`로 정해진다). 발견물은 바로 스폰. |
+| 대기 | `BuildFloor`가 `GeneratePlacements`의 적 배치를 칸별 `PendingEnemies`에 둔다(배치는 그대로 `RunSeed`로 정해진다). 적이 있는 칸의 발견물(룬 성소 등)은 `PendingRewards`에 두었다가 그 칸 잠금이 풀릴 때 스폰한다(2026-11-30 사용자 결정: 성소는 전투를 끝낸 뒤 나타난다). 적이 없는 칸의 발견물은 바로 스폰. |
 | 잠금 | `UDungeonSubsys::Tick` → `UpdateCombatLock`: 플레이어 칸에 대기 적이 있고 플레이어가 네 변에서 모두 `LockInsetDistance` 이상 안쪽이면(통로에서 문에 끼지 않게) `LockCombatCell` → 통로 변마다 문(경계 중앙, 금 간 벽과 같은 자리) → 대기 적 스폰 → `OnCombatLockChanged(칸, true)`. 전투 중 그 칸의 금 간 벽을 부수면 그 틈에도 문을 세운다(`SetEdge`). |
 | 해제 | 매 틱 `UEnemyEncounterSubsys::GetAliveCount(현재 층, 칸)`가 0이면 `UnlockCombatCell` → 문 `OpenDoor`(BP `OnDoorOpened` 후 제거) → `OnCombatLockChanged(칸, false)`. 스폰된 적이 없으면 다음 틱에 바로 풀린다. |
 | 잠긴 동안 | `RequestFloorChange`가 거절한다(계단으로 못 나감). 긴급 귀환 부적은 쓸 수 있다(비상 탈출 아이템). |
