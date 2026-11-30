@@ -10,12 +10,33 @@ FPrimaryAssetId UArmorDefinitionDA::GetPrimaryAssetId() const
 
 const FArmorGradeEffect* UArmorDefinitionDA::FindGradeEffect(EEquipmentGrade Grade) const
 {
-	// TODO(T023): 계약대로 구현
-	return nullptr;
+	const FArmorGradeEffect* BestMatch = nullptr;
+	for (const FArmorGradeEffect& Effect : GradeEffects)
+	{
+		if (Effect.Grade == Grade)
+		{
+			return &Effect;
+		}
+		if (Effect.Grade < Grade && (!BestMatch || Effect.Grade > BestMatch->Grade))
+		{
+			BestMatch = &Effect;
+		}
+	}
+	return BestMatch;
 }
 
 UArmorDefinitionDA* UArmorDefinitionDA::Resolve(const FPrimaryAssetId& ArmorId)
 {
-	// TODO(T023): UItemDefinitionDA::Resolve와 같은 방식
-	return nullptr;
+	if (!ArmorId.IsValid())
+	{
+		return nullptr;
+	}
+
+	const FSoftObjectPath Path = UAssetManager::Get().GetPrimaryAssetPath(ArmorId);
+	UArmorDefinitionDA* Definition = Path.IsValid() ? Cast<UArmorDefinitionDA>(Path.TryLoad()) : nullptr;
+	if (!Definition)
+	{
+		UE_LOG(LogRA, Warning, TEXT("[Equipment] Missing armor definition: %s"), *ArmorId.ToString());
+	}
+	return Definition;
 }

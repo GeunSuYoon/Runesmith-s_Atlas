@@ -2,6 +2,7 @@
 
 #include "AbilitySystemBlueprintLibrary.h"
 #include "AbilitySystemComponent.h"
+#include "Abilities/Tasks/AbilityTask_ApplyRootMotionConstantForce.h"
 #include "Abilities/Tasks/AbilityTask_PlayMontageAndWait.h"
 #include "Abilities/Tasks/AbilityTask_WaitGameplayEvent.h"
 #include "Animation/AnimInstance.h"
@@ -10,11 +11,37 @@
 #include "Data/WeaponDefinitionDA.h"
 #include "DrawDebugHelpers.h"
 #include "Engine/World.h"
+#include "GameFramework/CharacterMovementComponent.h"
 #include "GAS/RACombatUtils.h"
 #include "GAS/RAGameplayTags.h"
 #include "GAS/StatAttrSet.h"
 #include "Player/PlayerChar.h"
 #include "Subsystem/HitStopSubsys.h"
+
+namespace
+{
+	void StartComboStepDash(UGameplayAbility* Ability, ACharacter* Character, const FWeaponComboStep& Step,
+		TWeakObjectPtr<UAbilityTask_ApplyRootMotionConstantForce>& DashTask)
+	{
+		if (!Character || !Character->GetCharacterMovement() || Step.DashDistance <= 0.f || Step.DashDuration <= 0.f)
+		{
+			return;
+		}
+
+		if (UAbilityTask_ApplyRootMotionConstantForce* PreviousTask = DashTask.Get())
+		{
+			PreviousTask->EndTask();
+		}
+
+		UAbilityTask_ApplyRootMotionConstantForce* Task = UAbilityTask_ApplyRootMotionConstantForce::ApplyRootMotionConstantForce(
+			Ability, TEXT("ComboStepDash"), Character->GetActorForwardVector().GetSafeNormal2D(),
+			Step.DashDistance / Step.DashDuration, Step.DashDuration, false, nullptr,
+			ERootMotionFinishVelocityMode::ClampVelocity, FVector::ZeroVector,
+			Character->GetCharacterMovement()->GetMaxSpeed(), false);
+		DashTask = Task;
+		Task->ReadyForActivation();
+	}
+}
 
 UComboAttackGA::UComboAttackGA()
 {
@@ -90,12 +117,14 @@ void UComboAttackGA::ActivateAbility(const FGameplayAbilitySpecHandle Handle, co
 	MontageTask->ReadyForActivation();
 	if (IsActive())
 	{
-		ApplyStepPlayRate(Weapon->Steps[CurrentStepIndex]);
+		const FWeaponComboStep& Step = Weapon->Steps[CurrentStepIndex];
+		ApplyStepPlayRate(Step);
 		LockAim();
 		if (!Weapon->bApplyRootMotion)
 		{
 			SuppressRootMotion();
 		}
+		StartComboStepDash(this, Cast<ACharacter>(GetAvatarActorFromActorInfo()), Step, StepDashTask);
 	}
 }
 
@@ -196,6 +225,7 @@ void UComboAttackGA::OnComboNext(FGameplayEventData Payload)
 		const FWeaponComboStep& Step = Weapon->Steps[CurrentStepIndex];
 		MontageJumpToSection(Step.SectionName);
 		ApplyStepPlayRate(Step);
+		StartComboStepDash(this, Cast<ACharacter>(GetAvatarActorFromActorInfo()), Step, StepDashTask);
 		return;
 	}
 

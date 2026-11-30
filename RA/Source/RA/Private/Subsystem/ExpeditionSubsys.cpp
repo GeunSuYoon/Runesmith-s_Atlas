@@ -3,6 +3,7 @@
 #include "Component/InventoryComp.h"
 #include "Component/RuneCombatComp.h"
 #include "Data/DungeonDefinitionDA.h"
+#include "Data/EquipmentDS.h"
 #include "Data/ExpeditionDS.h"
 #include "Engine/GameInstance.h"
 #include "Engine/World.h"
@@ -30,6 +31,27 @@ void UExpeditionSubsys::Initialize(FSubsystemCollectionBase& Collection)
 	if (!TownState.bInitialized)
 	{
 		TownState.Gold = GetDefault<UExpeditionDS>()->StartingGold;
+		const UEquipmentDS* Equipment = GetDefault<UEquipmentDS>();
+		TownState.OwnedWeapons = Equipment->StartingWeapons;
+		TownState.OwnedArmors = Equipment->StartingArmors;
+		TownState.OwnedRunes = Equipment->StartingRunes;
+
+		for (FWeaponInstance& Weapon : TownState.OwnedWeapons)
+		{
+			if (!Weapon.Id.IsValid())
+			{
+				Weapon.Id = FGuid::NewGuid();
+			}
+		}
+		for (FArmorInstance& Armor : TownState.OwnedArmors)
+		{
+			if (!Armor.Id.IsValid())
+			{
+				Armor.Id = FGuid::NewGuid();
+			}
+		}
+		TownState.EquippedWeaponId = TownState.OwnedWeapons.IsEmpty() ? FGuid() : TownState.OwnedWeapons[0].Id;
+		TownState.EquippedArmorId = TownState.OwnedArmors.IsEmpty() ? FGuid() : TownState.OwnedArmors[0].Id;
 		TownState.bInitialized = true;
 		OnTownStateChanged.Broadcast();
 	}
@@ -83,6 +105,8 @@ bool UExpeditionSubsys::StartNewExpedition(UDungeonDefinitionDA* Dungeon)
 	}
 
 	ActiveLaunch = {true, Dungeon, {}};
+	GetEquippedWeapon(ActiveLaunch.Weapon);
+	GetEquippedArmor(ActiveLaunch.Armor);
 	if (!OpenLevel(Dungeon->DungeonLevel))
 	{
 		ActiveLaunch = {};
@@ -115,6 +139,8 @@ bool UExpeditionSubsys::StartExpeditionWithStoredMap(FGuid MapId)
 	}
 
 	ActiveLaunch = {true, Map.Dungeon, Map};
+	GetEquippedWeapon(ActiveLaunch.Weapon);
+	GetEquippedArmor(ActiveLaunch.Armor);
 	TownState.StoredMaps.RemoveAt(MapIndex);
 	if (!OpenLevel(Dungeon->DungeonLevel))
 	{
@@ -274,30 +300,127 @@ bool UExpeditionSubsys::OpenLevel(const TSoftObjectPtr<UWorld>& Level) const
 
 bool UExpeditionSubsys::EquipWeapon(FGuid WeaponId)
 {
-	// TODO(T023)
-	return false;
+	if (!CanDepart() || !WeaponId.IsValid() || !TownState.OwnedWeapons.ContainsByPredicate([WeaponId](const FWeaponInstance& Weapon)
+	{
+		return Weapon.Id == WeaponId && Weapon.IsValid();
+	}))
+	{
+		return false;
+	}
+
+	TownState.EquippedWeaponId = WeaponId;
+	OnTownStateChanged.Broadcast();
+	return true;
 }
 
 bool UExpeditionSubsys::EquipArmor(FGuid ArmorId)
 {
-	// TODO(T023)
-	return false;
+	if (!CanDepart())
+	{
+		return false;
+	}
+	if (ArmorId.IsValid() && !TownState.OwnedArmors.ContainsByPredicate([ArmorId](const FArmorInstance& Armor)
+	{
+		return Armor.Id == ArmorId && Armor.IsValid();
+	}))
+	{
+		return false;
+	}
+
+	TownState.EquippedArmorId = ArmorId;
+	OnTownStateChanged.Broadcast();
+	return true;
 }
 
 bool UExpeditionSubsys::SetWeaponRune(FGuid WeaponId, int32 SlotIndex, FPrimaryAssetId RuneId)
 {
-	// TODO(T023)
-	return false;
+	if (!CanDepart() || !WeaponId.IsValid())
+	{
+		return false;
+	}
+
+	FWeaponInstance* Weapon = TownState.OwnedWeapons.FindByPredicate([WeaponId](const FWeaponInstance& Instance)
+	{
+		return Instance.Id == WeaponId && Instance.IsValid();
+	});
+	if (!Weapon)
+	{
+		return false;
+	}
+
+	FEquipmentGradeRow Grade;
+	UEquipmentDS::FindGrade(Weapon->Grade, Grade);
+	if (SlotIndex < 0 || SlotIndex >= Grade.PermanentSlots)
+	{
+		return false;
+	}
+
+	TArray<FPrimaryAssetId>& Slots = Weapon->PermanentRunes;
+	const FPrimaryAssetId PreviousRune = Slots.IsValidIndex(SlotIndex) ? Slots[SlotIndex] : FPrimaryAssetId();
+	if (RuneId != PreviousRune)
+	{
+		if (RuneId.IsValid())
+		{
+			const int32 OwnedIndex = TownState.OwnedRunes.Find(RuneId);
+			if (OwnedIndex == INDEX_NONE)
+			{
+				return false;
+			}
+			TownState.OwnedRunes.RemoveAt(OwnedIndex);
+		}
+		if (PreviousRune.IsValid())
+		{
+			TownState.OwnedRunes.Add(PreviousRune);
+		}
+	}
+
+	// 등급 데이터에서 칸이 줄었으면 넘친 룬은 보관함으로 돌려보낸다.
+	for (int32 Index = Grade.PermanentSlots; Index < Slots.Num(); ++Index)
+	{
+		if (Slots[Index].IsValid())
+		{
+			TownState.OwnedRunes.Add(Slots[Index]);
+		}
+	}
+	Slots.SetNum(Grade.PermanentSlots);
+	Slots[SlotIndex] = RuneId;
+
+	OnTownStateChanged.Broadcast();
+	return true;
 }
 
 bool UExpeditionSubsys::GetEquippedWeapon(FWeaponInstance& OutWeapon) const
 {
-	// TODO(T023)
+	if (TownState.EquippedWeaponId.IsValid())
+	{
+		if (const FWeaponInstance* Weapon = TownState.OwnedWeapons.FindByPredicate([this](const FWeaponInstance& Instance)
+		{
+			return Instance.Id == TownState.EquippedWeaponId && Instance.IsValid();
+		}))
+		{
+			OutWeapon = *Weapon;
+			return true;
+		}
+	}
+
+	OutWeapon = FWeaponInstance();
 	return false;
 }
 
 bool UExpeditionSubsys::GetEquippedArmor(FArmorInstance& OutArmor) const
 {
-	// TODO(T023)
+	if (TownState.EquippedArmorId.IsValid())
+	{
+		if (const FArmorInstance* Armor = TownState.OwnedArmors.FindByPredicate([this](const FArmorInstance& Instance)
+		{
+			return Instance.Id == TownState.EquippedArmorId && Instance.IsValid();
+		}))
+		{
+			OutArmor = *Armor;
+			return true;
+		}
+	}
+
+	OutArmor = FArmorInstance();
 	return false;
 }
