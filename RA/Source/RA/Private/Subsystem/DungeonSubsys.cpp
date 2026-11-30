@@ -674,14 +674,6 @@ bool UDungeonSubsys::BuildFloor(int32 FloorIndex)
 
 	SpawnModules();
 
-	for (const FDungeonPlacement& Placement : Layout.MarkPlacements)
-	{
-		if (ADungeonMarkAct* Mark = Cast<ADungeonMarkAct>(SpawnPlacement(Placement)))
-		{
-			Mark->InitializeMark(Placement.Coord, Placement.RowName);
-		}
-	}
-
 	TArray<FDungeonPlacement> RunPlacements;
 	GeneratePlacements(*Definition, Layout, RunSeed, RunPlacements);
 	for (const FDungeonPlacement& Placement : RunPlacements)
@@ -705,6 +697,18 @@ bool UDungeonSubsys::BuildFloor(int32 FloorIndex)
 			UE_LOG(LogDungeon, Log, TEXT("발견물 %s 칸 (%d,%d): 바로 등장(적 없는 칸)"), *Placement.RowName.ToString(), Placement.Coord.X, Placement.Coord.Y);
 		}
 		SpawnPlacement(Placement);
+	}
+
+	// 표식도 적이 있는 칸이면 그 칸 전투가 끝난 뒤 놓는다(2026-11-30 사용자 결정). 배치 자체는 MapSeed 그대로다.
+	for (const FDungeonPlacement& Placement : Layout.MarkPlacements)
+	{
+		if (Definition->bLockCellsDuringCombat && PendingEnemies.Contains(Placement.Coord))
+		{
+			PendingRewards.FindOrAdd(Placement.Coord).Add(Placement);
+			UE_LOG(LogDungeon, Log, TEXT("표식 %s 칸 (%d,%d): 전투 후 등장"), *Placement.RowName.ToString(), Placement.Coord.X, Placement.Coord.Y);
+			continue;
+		}
+		SpawnLayoutPlacement(Placement);
 	}
 
 	UE_LOG(LogDungeon, Log, TEXT("던전 %d/%d층 생성: %s  %s  RunSeed=%d  적·발견물 %d\n%s"),
@@ -867,6 +871,19 @@ AActor* UDungeonSubsys::SpawnPlacement(const FDungeonPlacement& Placement)
 	if (Spawned)
 	{
 		SpawnedActors.Add(Spawned);
+	}
+	return Spawned;
+}
+
+AActor* UDungeonSubsys::SpawnLayoutPlacement(const FDungeonPlacement& Placement)
+{
+	AActor* Spawned = SpawnPlacement(Placement);
+	if (Placement.Kind == EDungeonPlacementKind::Mark)
+	{
+		if (ADungeonMarkAct* Mark = Cast<ADungeonMarkAct>(Spawned))
+		{
+			Mark->InitializeMark(Placement.Coord, Placement.RowName);
+		}
 	}
 	return Spawned;
 }
@@ -1263,7 +1280,7 @@ void UDungeonSubsys::UnlockCombatCell()
 	{
 		for (const FDungeonPlacement& Placement : Rewards)
 		{
-			SpawnPlacement(Placement);
+			SpawnLayoutPlacement(Placement);
 		}
 	}
 	UE_LOG(LogDungeon, Log, TEXT("전투 잠금 해제: 칸 (%d,%d), 발견물 %d개 등장"), Coord.X, Coord.Y, Rewards.Num());
