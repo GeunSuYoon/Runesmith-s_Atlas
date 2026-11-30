@@ -181,8 +181,18 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Town|Loadout")
 	int32 UnprepareLoadoutSlot(int32 SlotIndex, int32 Count);
 
+public:
+	virtual void Deinitialize() override;
+
 private:
 	UExpeditionSubsys* GetExpedition() const;
+
+	/**
+	 * 거점 상태가 바뀔 때마다(방어구 교체 등) 준비 칸이 GetLoadoutCapacity를 넘으면 뒤 칸부터 보관함으로 되돌린다.
+	 * 출정 중에는 하지 않는다. 되돌렸으면 다시 Notify한다(두 번째에는 넘지 않아 끝난다).
+	 */
+	UFUNCTION()
+	void HandleTownStateChanged();
 
 	UPROPERTY(Transient)
 	TObjectPtr<UExpeditionSubsys> Expedition;

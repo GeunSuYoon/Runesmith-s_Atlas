@@ -9,8 +9,8 @@
  * 거점 경제 설정 (M2-3). 프로젝트 설정 > Game > Town (Config/DefaultGame.ini의 [/Script/RA.TownDS]).
  * 상점 진열은 상점 정의(UShopDefinitionDA), 제작식은 URecipeDefinitionDA, 아이템 가격은 UItemDefinitionDA에 둔다.
  *
- * - 새 게임(UExpeditionSubsys가 FTownState를 처음 초기화할 때): StartingUnlockedRunes → FTownState::UnlockedRunes.
- *   bGrantTestItems(Shipping 제외)면 TestTownItems를 보관함에 넣는다(귀환 정산 M2-6 전에 대장간·상점 판매를 시험하기 위한 것).
+ * - 새 게임: StartingUnlockedRunes → FTownState::UnlockedRunes(UExpeditionSubsys::Initialize).
+ *   bGrantTestItems(Shipping 제외)면 UTownSubsys::Initialize가 TestTownItems를 AddTownItems로 넣는다(제작서는 해금으로 바뀐다)(귀환 정산 M2-6 전에 대장간·상점 판매를 시험하기 위한 것).
  */
 UCLASS(Config = Game, DefaultConfig, meta = (DisplayName = "Town"))
 class RA_API UTownDS : public UDeveloperSettings

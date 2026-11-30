@@ -34,8 +34,16 @@ public:
 	// IInteractIntf
 	virtual bool CanInteract_Implementation(APawn* InstigatorPawn) const override;
 	virtual void Interact_Implementation(APawn* InstigatorPawn) override;
+	virtual FText GetInteractLabel_Implementation(APawn* InstigatorPawn) const override;
 
 protected:
+	/** 상호작용 안내 문구 (내려가는 계단 / 올라가는 계단) */
+	UPROPERTY(EditDefaultsOnly, Category = "Interact")
+	FText DownLabel = NSLOCTEXT("Interact", "StairsDown", "아래층으로");
+
+	UPROPERTY(EditDefaultsOnly, Category = "Interact")
+	FText UpLabel = NSLOCTEXT("Interact", "StairsUp", "위층으로");
+
 	virtual void BeginPlay() override;
 
 	/** 방향이 정해진 뒤 불린다. 블루프린트에서 방향별 모습을 바꾼다. */

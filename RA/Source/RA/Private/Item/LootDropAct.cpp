@@ -1,6 +1,7 @@
 #include "Item/LootDropAct.h"
 
 #include "Component/InventoryComp.h"
+#include "Data/ItemDefinitionDA.h"
 #include "GameFramework/Pawn.h"
 #include "Components/SphereComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -83,4 +84,13 @@ void ALootDropAct::Interact_Implementation(APawn* InstigatorPawn)
 			Inventory->TryPickup(this);
 		}
 	}
+}
+
+FText ALootDropAct::GetInteractLabel_Implementation(APawn* InstigatorPawn) const
+{
+	const UItemDefinitionDA* Definition = UItemDefinitionDA::Resolve(ItemId);
+	FFormatNamedArguments Args;
+	Args.Add(TEXT("Item"), Definition ? Definition->DisplayName : FText::FromName(ItemId.PrimaryAssetName));
+	Args.Add(TEXT("Count"), FText::AsNumber(Count));
+	return FText::Format(InteractLabelFormat, Args);
 }

@@ -42,6 +42,7 @@ public:
 	// IInteractIntf
 	virtual bool CanInteract_Implementation(APawn* InstigatorPawn) const override;
 	virtual void Interact_Implementation(APawn* InstigatorPawn) override;
+	virtual FText GetInteractLabel_Implementation(APawn* InstigatorPawn) const override;
 
 protected:
 	virtual void BeginPlay() override;

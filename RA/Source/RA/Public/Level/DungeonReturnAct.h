@@ -30,8 +30,13 @@ public:
 	/** 살아 있는 폰이면 true (State.Dead 태그가 없을 때) */
 	virtual bool CanInteract_Implementation(APawn* InstigatorPawn) const override;
 	virtual void Interact_Implementation(APawn* InstigatorPawn) override;
+	virtual FText GetInteractLabel_Implementation(APawn* InstigatorPawn) const override;
 
 protected:
+	/** 상호작용 안내 문구 */
+	UPROPERTY(EditDefaultsOnly, Category = "Interact")
+	FText InteractLabel = NSLOCTEXT("Interact", "Return", "거점으로 귀환");
+
 	virtual void BeginPlay() override;
 
 	/** 귀환 직전에 불린다. 블루프린트 연출용 (레벨 전환 전에 같은 프레임 안에서 불린다) */

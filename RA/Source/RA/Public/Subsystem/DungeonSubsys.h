@@ -135,6 +135,12 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Dungeon")
 	UDungeonDefinitionDA* GetDefinition() const { return Definition; }
 
+	/**
+	 * 발견물(룬 성소 등)을 썼다고 알린다(2026-11-30 사용자 요청). 이번 출정 동안 그 층을 다시 지어도 사용한 상태로 되살린다.
+	 * 이 서브시스템이 스폰한 발견물만 기록된다(테스트 레벨에 직접 놓은 것은 무시).
+	 */
+	void NotifyPlacementUsed(AActor* PlacedActor);
+
 	UFUNCTION(BlueprintPure, Category = "Dungeon")
 	int32 GetMapSeed() const { return Layout.MapSeed; }
 
@@ -295,6 +301,21 @@ private:
 
 	/** 전투 잠금: 적이 있는 칸의 발견물(룬 성소 등)과 표식. 그 칸 잠금이 풀릴 때(UnlockCombatCell) 스폰한다 */
 	TMap<FIntPoint, TArray<FDungeonPlacement>> PendingRewards;
+
+	/**
+	 * 이번 출정에서 층별로 전투를 끝낸 칸과 사용한 발견물 번호(2026-11-30 사용자 요청: 다른 층에 갔다 와도 적이 다시 나오거나 성소가 되살아나지 않게).
+	 * 키 = 층. BuildFloor가 끝낸 칸의 적은 스폰하지 않고(발견물·표식은 바로 놓는다), 사용한 발견물은 RestoreUsed로 사용한 상태로 놓는다.
+	 * 들고 간 지도와 섞지 않는다(재출정은 새 RunSeed). ClearDungeon 때 비운다.
+	 */
+	struct FFloorRunState
+	{
+		TSet<FIntPoint> ClearedCells;
+		TSet<int32> UsedPlacements;
+	};
+	TMap<int32, FFloorRunState> RunFloorStates;
+
+	/** 지금 층에 스폰한 발견물 → 배치 번호 */
+	TMap<TWeakObjectPtr<AActor>, int32> SpawnedPlacementIndices;
 
 	/** 전투 잠금 중 닫힌 문 (SpawnedActors에도 들어 있다) */
 	UPROPERTY()

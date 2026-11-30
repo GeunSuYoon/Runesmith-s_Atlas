@@ -90,3 +90,8 @@ void ADungeonStairsAct::ApplyColor()
 		Mid->SetVectorParameterValue(StairsColorParamName, bDown ? DownColor : UpColor);
 	}
 }
+
+FText ADungeonStairsAct::GetInteractLabel_Implementation(APawn* InstigatorPawn) const
+{
+	return bDown ? DownLabel : UpLabel;
+}

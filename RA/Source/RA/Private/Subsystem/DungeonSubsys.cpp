@@ -13,6 +13,7 @@
 #include "Level/DungeonModuleAct.h"
 #include "Level/DungeonReturnAct.h"
 #include "Level/DungeonStairsAct.h"
+#include "Level/RuneShrineAct.h"
 #include "Misc/Crc.h"
 
 DEFINE_LOG_CATEGORY(LogDungeon);
@@ -676,8 +677,16 @@ bool UDungeonSubsys::BuildFloor(int32 FloorIndex)
 
 	TArray<FDungeonPlacement> RunPlacements;
 	GeneratePlacements(*Definition, Layout, RunSeed, RunPlacements);
-	for (const FDungeonPlacement& Placement : RunPlacements)
+	// 이번 출정에서 이 층에서 이미 끝낸 전투 칸은 적을 다시 놓지 않는다(2026-11-30 사용자 요청).
+	const FFloorRunState& FloorState = RunFloorStates.FindOrAdd(CurrentFloor);
+	for (int32 PlacementIndex = 0; PlacementIndex < RunPlacements.Num(); ++PlacementIndex)
 	{
+		FDungeonPlacement& Placement = RunPlacements[PlacementIndex];
+		Placement.PlacementIndex = PlacementIndex;
+		if (Placement.Kind == EDungeonPlacementKind::Enemy && FloorState.ClearedCells.Contains(Placement.Coord))
+		{
+			continue;
+		}
 		// 전투 잠금이면 적은 플레이어가 그 칸에 들어와 문이 닫힌 뒤 스폰한다(UpdateCombatLock).
 		if (Definition->bLockCellsDuringCombat && Placement.Kind == EDungeonPlacementKind::Enemy)
 		{
@@ -696,7 +705,7 @@ bool UDungeonSubsys::BuildFloor(int32 FloorIndex)
 		{
 			UE_LOG(LogDungeon, Log, TEXT("발견물 %s 칸 (%d,%d): 바로 등장(적 없는 칸)"), *Placement.RowName.ToString(), Placement.Coord.X, Placement.Coord.Y);
 		}
-		SpawnPlacement(Placement);
+		SpawnLayoutPlacement(Placement);
 	}
 
 	// 표식도 적이 있는 칸이면 그 칸 전투가 끝난 뒤 놓는다(2026-11-30 사용자 결정). 배치 자체는 MapSeed 그대로다.
@@ -878,6 +887,18 @@ AActor* UDungeonSubsys::SpawnPlacement(const FDungeonPlacement& Placement)
 AActor* UDungeonSubsys::SpawnLayoutPlacement(const FDungeonPlacement& Placement)
 {
 	AActor* Spawned = SpawnPlacement(Placement);
+	if (Spawned && Placement.Kind == EDungeonPlacementKind::Discovery && Placement.PlacementIndex != INDEX_NONE)
+	{
+		SpawnedPlacementIndices.Add(Spawned, Placement.PlacementIndex);
+		const FFloorRunState* FloorState = RunFloorStates.Find(CurrentFloor);
+		if (FloorState && FloorState->UsedPlacements.Contains(Placement.PlacementIndex))
+		{
+			if (ARuneShrineAct* Shrine = Cast<ARuneShrineAct>(Spawned))
+			{
+				Shrine->RestoreUsed();
+			}
+		}
+	}
 	if (Placement.Kind == EDungeonPlacementKind::Mark)
 	{
 		if (ADungeonMarkAct* Mark = Cast<ADungeonMarkAct>(Spawned))
@@ -907,6 +928,7 @@ void UDungeonSubsys::DestroySpawnedActors()
 
 	Modules.Reset();
 	SpawnedActors.Reset();
+	SpawnedPlacementIndices.Reset();
 }
 
 void UDungeonSubsys::ClearDungeon()
@@ -922,6 +944,7 @@ void UDungeonSubsys::ClearDungeon()
 	PendingFloor = INDEX_NONE;
 	MapRecord = FDungeonMapRecord();
 	RunEnteredRooms.Reset();
+	RunFloorStates.Reset();
 	FloorLayouts.Reset();
 	bHasPlayerCell = false;
 	PlayerCell = FIntPoint(INDEX_NONE, INDEX_NONE);
@@ -1272,6 +1295,7 @@ void UDungeonSubsys::UnlockCombatCell()
 
 	const FIntPoint Coord = LockedCell;
 	bCombatLocked = false;
+	RunFloorStates.FindOrAdd(CurrentFloor).ClearedCells.Add(Coord);
 	LockedCell = FIntPoint(INDEX_NONE, INDEX_NONE);
 
 	// 전투가 끝난 칸의 발견물(룬 성소 등)을 이제 놓는다.
@@ -1382,4 +1406,15 @@ bool UDungeonSubsys::DoesSupportWorldType(const EWorldType::Type WorldType) cons
 bool UDungeonSubsys::BuildDungeonWithMap(UDungeonDefinitionDA* InDefinition, const FDungeonMapRecord& CarriedRecord, int32 InRunSeed, const FTransform& Origin)
 {
 	return BuildDungeonInternal(InDefinition, CarriedRecord.MapSeed, InRunSeed, Origin, &CarriedRecord);
+}
+
+void UDungeonSubsys::NotifyPlacementUsed(AActor* PlacedActor)
+{
+	const int32* PlacementIndex = SpawnedPlacementIndices.Find(PlacedActor);
+	if (!PlacementIndex)
+	{
+		return;
+	}
+	RunFloorStates.FindOrAdd(CurrentFloor).UsedPlacements.Add(*PlacementIndex);
+	UE_LOG(LogDungeon, Log, TEXT("발견물 사용 기록: %d층 배치 %d"), CurrentFloor + 1, *PlacementIndex);
 }

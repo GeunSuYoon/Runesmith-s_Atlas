@@ -118,6 +118,10 @@ void ARuneShrineAct::HandleRuneChoiceResolved(UObject* Source, URuneDefinitionDA
 		bUsed = true;
 		ApplyColor(UsedColor);
 		OnShrineUsed(Chosen);
+		if (UDungeonSubsys* Dungeon = GetWorld()->GetSubsystem<UDungeonSubsys>())
+		{
+			Dungeon->NotifyPlacementUsed(this);
+		}
 	}
 }
 
@@ -133,4 +137,15 @@ void ARuneShrineAct::ApplyColor(const FLinearColor& Color)
 		static const FName ColorParameter(TEXT("Color"));
 		Material->SetVectorParameterValue(ColorParameter, Color);
 	}
+}
+
+FText ARuneShrineAct::GetInteractLabel_Implementation(APawn* InstigatorPawn) const
+{
+	return InteractLabel;
+}
+
+void ARuneShrineAct::RestoreUsed()
+{
+	bUsed = true;
+	ApplyColor(UsedColor);
 }
