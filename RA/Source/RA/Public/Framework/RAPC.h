@@ -13,6 +13,7 @@ class URuneChoiceWdgt;
 class URuneDefinitionDA;
 class UInventoryComp;
 class UInventoryReplaceWdgt;
+class UQuickSlotBarWdgt;
 class ALootDropAct;
 struct FInputActionValue;
 
@@ -28,6 +29,7 @@ struct FInputActionValue;
  * - 조사: E. 폰과 겹친 액터 중 IInteractIntf를 구현하고 CanInteract가 true인 가장 가까운 것에 Interact를 부른다.
  * - 지도: Tab. MapWidgetClass 위젯(WBP_Dungeon_Map)을 화면에 띄우거나 내린다. 게임은 멈추지 않는다.
  *   지도가 떠 있으면 MapFloorAction(휠 위/↑ = 위층, 휠 아래/↓ = 아래층)으로 볼 층을 넘긴다.
+ *   Esc(CloseUIAction)로도 닫는다. 3지선다가 열리면 지도를 닫는다(bCloseMapOnRuneChoice).
  * - 룬 3지선다 (M2-1): BeginPlay에서 URuneChoiceSubsys::OnRuneChoiceRequested·OnRuneChoiceResolved를 구독하고 EndPlay에서 해제한다.
  *   요청이 오면 RuneChoiceWidgetClass(WBP_Rune_Choice, 부모 URuneChoiceWdgt)를 만들어 RuneChoiceWidgetZOrder로 띄우고 SetRequest를 부른 뒤
  *   커서를 보이게 하고 입력 모드를 FInputModeGameAndUI(포커스 = 그 위젯)로, bPauseWhileRuneChoice면 게임을 멈춘다.
@@ -35,7 +37,8 @@ struct FInputActionValue;
  *   위젯이 떠 있는 동안 공격·회피·조사 입력은 무시한다.
  * - 배낭 (M2-5, 본문 T021):
  *   - 지도(Tab)가 떠 있는 동안 공격 입력은 무시한다(배낭 칸 클릭이 공격으로 나가지 않게). 이동·회피는 그대로.
- *   - 퀵슬롯: QuickSlotActions[i](IA_QuickSlot1~3) → 폰 UInventoryComp::UseQuickSlot(i + 1). 3지선다·교체 팝업이 떠 있으면 무시.
+ *   - 퀵슬롯: QuickSlotActions[i](IA_QuickSlot1~3) → 폰 UInventoryComp::UseQuickSlot(i + 1)(퀵슬롯 구역 i번 칸). 3지선다·교체 팝업이 떠 있으면 무시.
+ *     QuickSlotBarClass(WBP_HUD_QuickSlotBar)를 BeginPlay에 만들어 늘 띄우고 BindInventory 때 같은 인벤토리에 묶는다(2026-11-30 사용자 결정).
  *   - 교체 팝업: OnPossess·BeginPlay에서 폰의 UInventoryComp::OnPickupBlocked를 구독(폰이 바뀌면 다시)하고, 오면
  *     ReplaceWidgetClass(WBP_Inventory_Replace)를 만들어 ReplaceWidgetZOrder로 띄우고 Open(인벤토리, Drop).
  *     이미 떠 있으면 무시. 3지선다와 같은 입력 모드·커서 처리, bPauseWhileReplace면 게임을 멈춘다.
@@ -113,6 +116,13 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "Input")
 	TObjectPtr<UInputAction> MapFloorAction;
 
+	/**
+	 * 열린 화면 닫기 (Esc, IA_CloseUI). 지도 화면이 떠 있으면 닫고, 아니면 교체 팝업을 취소한다. 룬 3지선다는 닫지 않는다(반드시 고른다).
+	 * 3지선다·교체 팝업이 게임을 멈춘 동안에도 받도록 IA 에셋의 bTriggerWhenPaused를 켠다(IA_Map도 같다).
+	 */
+	UPROPERTY(EditDefaultsOnly, Category = "Input")
+	TObjectPtr<UInputAction> CloseUIAction;
+
 	/** Tab으로 띄우는 지도 화면 위젯 (WBP_Dungeon_Map, 부모 UDungeonMapWdgt) */
 	UPROPERTY(EditDefaultsOnly, Category = "UI")
 	TSubclassOf<UUserWidget> MapWidgetClass;
@@ -133,6 +143,10 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "UI")
 	bool bPauseWhileRuneChoice = true;
 
+	/** true면 3지선다가 열릴 때 떠 있던 지도 화면을 닫는다(지도가 3지선다를 가리지 않게) */
+	UPROPERTY(EditDefaultsOnly, Category = "UI")
+	bool bCloseMapOnRuneChoice = true;
+
 	/** 소비 아이템 퀵슬롯 (IA_QuickSlot1~3). 0번 = 퀵슬롯 1 (README 3장 `1`·`2`·`3`) */
 	UPROPERTY(EditDefaultsOnly, Category = "Input")
 	TArray<TObjectPtr<UInputAction>> QuickSlotActions;
@@ -143,6 +157,13 @@ protected:
 
 	UPROPERTY(EditDefaultsOnly, Category = "UI")
 	int32 ReplaceWidgetZOrder = 20;
+
+	/** 기본 HUD 퀵슬롯 바(WBP_HUD_QuickSlotBar, 오른쪽 아래). BeginPlay에 만들어 늘 띄우고 폰의 인벤토리에 묶는다. 비우면 띄우지 않는다 */
+	UPROPERTY(EditDefaultsOnly, Category = "UI")
+	TSubclassOf<UQuickSlotBarWdgt> QuickSlotBarClass;
+
+	UPROPERTY(EditDefaultsOnly, Category = "UI")
+	int32 QuickSlotBarZOrder = 1;
 
 	/** true면 교체 팝업이 떠 있는 동안 게임을 멈춘다 */
 	UPROPERTY(EditDefaultsOnly, Category = "UI")
@@ -182,11 +203,17 @@ private:
 	UPROPERTY(Transient)
 	TObjectPtr<UInventoryReplaceWdgt> ReplaceWidget;
 
+	UPROPERTY(Transient)
+	TObjectPtr<UQuickSlotBarWdgt> QuickSlotBar;
+
 	void OnMove(const FInputActionValue& Value);
 	void OnDodge();
 	void OnAttack();
 	void OnInteract();
 	void OnToggleMap();
+	void OnCloseUI();
+	/** 지도 화면이 떠 있으면 내린다. 내렸으면 true */
+	bool CloseMap();
 	void OnMapFloor(const FInputActionValue& Value);
 
 	/** 게임 입력 모드: FInputModeGameAndUI, 클릭 중 커서 숨김 없음, 뷰포트 고정 없음, 커서 보임. BeginPlay와 3지선다 종료 때 쓴다. */

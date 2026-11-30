@@ -27,10 +27,11 @@ ARuneShrineAct::ARuneShrineAct()
 	Mesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Mesh"));
 	Mesh->SetupAttachment(Root);
 	Mesh->SetRelativeLocation(FVector(0.f, 0.f, -25.f));
-	Mesh->SetRelativeScale3D(FVector(0.6f, 0.6f, 1.5f));
+	// 표식(원기둥)과 헷갈리지 않게 기본 모습은 원뿔이다.
+	Mesh->SetRelativeScale3D(FVector(0.9f, 0.9f, 1.3f));
 	Mesh->SetCollisionProfileName(UCollisionProfile::BlockAllDynamic_ProfileName);
 
-	static ConstructorHelpers::FObjectFinder<UStaticMesh> CylinderFinder(TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> CylinderFinder(TEXT("/Engine/BasicShapes/Cone.Cone"));
 	static ConstructorHelpers::FObjectFinder<UMaterialInterface> MaterialFinder(TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial"));
 	if (CylinderFinder.Succeeded())
 	{

@@ -9,6 +9,7 @@
 class ADungeonModuleAct;
 class ADungeonStairsAct;
 class ADungeonReturnAct;
+class ADungeonDoorAct;
 class UTexture2D;
 class URuneChoicePoolDA;
 
@@ -289,6 +290,22 @@ public:
 	/** true면 이미 들른 방에 다시 들어가도 OnRoomEnter를 보낸다. false면 출정마다 방당 1회 */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Rune Hook")
 	bool bRoomEnterOnRevisit = false;
+
+	/**
+	 * 전투 잠금 (2026-11-30 사용자 결정). true면 적은 층을 지을 때 스폰하지 않고, 플레이어가 적이 배치된 칸 안으로
+	 * LockInsetDistance 이상 들어오면 그 칸의 통로를 모두 문(DoorClass)으로 막은 뒤 적을 스폰한다.
+	 * 칸의 적이 모두 죽으면 문이 열린다. 잠긴 동안에는 계단으로 층을 옮길 수 없다. false면 예전처럼 층을 지을 때 모두 스폰한다.
+	 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Combat Lock")
+	bool bLockCellsDuringCombat = true;
+
+	/** 잠금 문 클래스. 비우면 ADungeonDoorAct 기본 문 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Combat Lock", meta = (EditCondition = "bLockCellsDuringCombat"))
+	TSoftClassPtr<ADungeonDoorAct> DoorClass;
+
+	/** 플레이어가 칸의 네 변에서 모두 이 거리(cm) 이상 안쪽에 있어야 잠근다. 통로에 선 채 문에 끼지 않게 한다 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Combat Lock", meta = (ClampMin = "0", EditCondition = "bLockCellsDuringCombat"))
+	float LockInsetDistance = 250.f;
 
 	/**
 	 * 이 던전의 임시 룬 3지선다 후보 풀 (M2-1). 룬 성소(풀을 따로 지정하지 않은 것)와 전투 보상이 쓴다.

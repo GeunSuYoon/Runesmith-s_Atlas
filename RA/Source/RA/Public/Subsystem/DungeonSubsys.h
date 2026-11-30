@@ -21,6 +21,7 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FDungeonCellEnteredSignature, FIntP
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_ThreeParams(FDungeonEdgeChangedSignature, FIntPoint, Coord, EDungeonDir, Dir, EDungeonEdge, NewEdge);
 /** 표식 조사를 마쳤을 때 (칸, 표식 행 이름) */
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FDungeonMarkSurveyedSignature, FIntPoint, Coord, FName, MarkRowName);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FDungeonCombatLockSignature, FIntPoint, Coord, bool, bLocked);
 
 /**
  * 현재 월드의 격자 던전을 만들고 추적한다.
@@ -217,6 +218,14 @@ public:
 	UPROPERTY(BlueprintAssignable, Category = "Dungeon")
 	FDungeonBuiltSignature OnCellsRevealed;
 
+	/** 전투 잠금이 걸리거나(true) 풀렸을 때(false). 칸 = 잠긴 칸 */
+	UPROPERTY(BlueprintAssignable, Category = "Dungeon")
+	FDungeonCombatLockSignature OnCombatLockChanged;
+
+	/** 전투 잠금 중인지 (문이 닫혀 있고 그 칸의 적이 남아 있음) */
+	UFUNCTION(BlueprintPure, Category = "Dungeon")
+	bool IsCombatLocked() const { return bCombatLocked; }
+
 	// UTickableWorldSubsystem
 	virtual void Tick(float DeltaTime) override;
 	virtual TStatId GetStatId() const override;
@@ -235,7 +244,21 @@ private:
 	FDungeonFloorRecord* GetCurrentFloorRecordMutable();
 	void SpawnModules();
 	AActor* SpawnPlacement(const FDungeonPlacement& Placement);
+	/** SpawnPlacement + 표식이면 InitializeMark (층 생성·전투 후 등장 공용) */
+	AActor* SpawnLayoutPlacement(const FDungeonPlacement& Placement);
 	void HandleCellEntered(const FIntPoint& Coord);
+
+	/**
+	 * 전투 잠금 (던전 정의 bLockCellsDuringCombat). 매 틱:
+	 * - 잠겨 있으면 UEnemyEncounterSubsys의 (현재 층, 잠긴 칸) 살아 있는 적이 0일 때 UnlockCombatCell.
+	 * - 아니면 플레이어 칸에 대기 중인 적(PendingEnemies)이 있고 플레이어가 네 변에서 LockInsetDistance 이상 안쪽이면
+	 *   LockCombatCell: 그 칸의 통로 변마다 문을 스폰한 뒤 대기 중인 적을 스폰한다.
+	 */
+	void UpdateCombatLock(const APawn* Pawn);
+	void LockCombatCell(const FIntPoint& Coord);
+	void UnlockCombatCell();
+	void SpawnLockDoor(const FIntPoint& Coord, EDungeonDir Dir);
+	void ResetCombatLock();
 
 	UPROPERTY()
 	TObjectPtr<UDungeonDefinitionDA> Definition;
@@ -266,4 +289,17 @@ private:
 	int32 PendingFloor = INDEX_NONE;
 	FIntPoint PlayerCell = FIntPoint(INDEX_NONE, INDEX_NONE);
 	bool bHasPlayerCell = false;
+
+	/** 전투 잠금: 아직 스폰하지 않은 적 배치(현재 층, 칸별). BuildFloor 때 다시 채운다 */
+	TMap<FIntPoint, TArray<FDungeonPlacement>> PendingEnemies;
+
+	/** 전투 잠금: 적이 있는 칸의 발견물(룬 성소 등)과 표식. 그 칸 잠금이 풀릴 때(UnlockCombatCell) 스폰한다 */
+	TMap<FIntPoint, TArray<FDungeonPlacement>> PendingRewards;
+
+	/** 전투 잠금 중 닫힌 문 (SpawnedActors에도 들어 있다) */
+	UPROPERTY()
+	TArray<TObjectPtr<AActor>> LockDoors;
+
+	FIntPoint LockedCell = FIntPoint(INDEX_NONE, INDEX_NONE);
+	bool bCombatLocked = false;
 };

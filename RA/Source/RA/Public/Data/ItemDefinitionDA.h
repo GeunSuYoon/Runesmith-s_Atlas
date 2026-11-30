@@ -70,9 +70,8 @@ public:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Economy", meta = (ClampMin = "0"))
 	int32 BuyPrice = 0;
 
-	/** 퀵슬롯 번호(1~3, README 3장 `1`·`2`·`3`). 0이면 퀵슬롯으로 쓰지 않는다 */
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Use", meta = (ClampMin = "0", ClampMax = "9"))
-	int32 QuickSlot = 0;
+	/** 쓸 수 있는 소모품인지(분류 Consumable + UseAbility). 퀵슬롯 칸에는 이런 아이템만 올라간다(2026-11-30 사용자 결정: 칸 번호는 플레이어가 정한다) */
+	bool IsUsableConsumable() const;
 
 	/**
 	 * 쓸 때 활성화하는 어빌리티(UItemUseGA 계열 BP). 비우면 쓸 수 없다.

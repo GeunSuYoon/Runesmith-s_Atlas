@@ -66,9 +66,11 @@ void UBackpackWdgt::RefreshBackpack()
 	UInventoryComp* Inventory = InventoryComp.Get();
 	SyncSlotWidgets(SlotContainer, Inventory ? Inventory->GetBackpackSlotCount() : BackpackSlotCount, BackpackSlots);
 	SyncSlotWidgets(SafePouchContainer, Inventory ? Inventory->GetSafePouchSlotCount() : SafePouchSlotCount, SafePouchSlots);
-	for (EInventorySection Section : { EInventorySection::Backpack, EInventorySection::SafePouch })
+	SyncSlotWidgets(QuickSlotContainer, Inventory ? Inventory->GetQuickSlotCount() : 0, QuickSlotWidgets);
+	for (EInventorySection Section : { EInventorySection::Backpack, EInventorySection::SafePouch, EInventorySection::QuickSlot })
 	{
-		const auto& Slots = Section == EInventorySection::Backpack ? BackpackSlots : SafePouchSlots;
+		const auto& Slots = Section == EInventorySection::Backpack ? BackpackSlots
+			: Section == EInventorySection::SafePouch ? SafePouchSlots : QuickSlotWidgets;
 		for (int32 Index = 0; Index < Slots.Num(); ++Index)
 		{
 			Slots[Index]->SetSlot(Section, Index, Inventory ? Inventory->GetSlot(Section, Index) : FItemStack());
@@ -127,7 +129,7 @@ void UBackpackWdgt::HandleSlotClicked(UInventorySlotWdgt* SlotWidget)
 
 void UBackpackWdgt::RefreshSelection()
 {
-	for (const auto* Slots : { &BackpackSlots, &SafePouchSlots })
+	for (const auto* Slots : { &BackpackSlots, &SafePouchSlots, &QuickSlotWidgets })
 	{
 		for (UInventorySlotWdgt* SlotWidget : *Slots)
 		{
@@ -158,7 +160,7 @@ void UBackpackWdgt::RefreshSelection()
 	}
 	if (UseButton)
 	{
-		const bool bCanUse = Item && Item->UseAbility && Item->QuickSlot == 0;
+		const bool bCanUse = Item && Item->IsUsableConsumable();
 		UseButton->SetVisibility(bCanUse ? ESlateVisibility::Visible : ESlateVisibility::Collapsed);
 	}
 }
@@ -178,6 +180,7 @@ void UBackpackWdgt::HandleMoveClicked()
 		return;
 	}
 	const EInventorySection Target = SelectedSection == EInventorySection::Backpack ? EInventorySection::SafePouch : EInventorySection::Backpack;
+	// 퀵슬롯 칸은 배낭으로 내린다. 맞바꿀 때 배낭 쪽 아이템이 소모품이 아니면 MoveSlot이 막는다.
 	const TArray<FItemStack>& Slots = InventoryComp->GetSlots(Target);
 	if (Slots.IsEmpty())
 	{

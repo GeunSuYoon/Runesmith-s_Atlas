@@ -28,10 +28,14 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnPickupBlocked, ALootDropAct*, Dro
  * - CanAddAny(ItemId): AddItem이 1개 이상 넣을 수 있는지(상태는 바꾸지 않는다).
  * - TryPickup(Drop): Drop의 아이템을 AddItem. 다 넣으면 Drop을 지우고 true. 일부만 넣으면 Drop의 개수를 줄이고 false.
  *   하나도 못 넣었는데 한도(MaxPerExpedition) 때문이 아니면 OnPickupBlocked(Drop)을 보내고 false.
- * - ReplaceWithDrop(Section, Index, Drop): 그 칸을 비우고(파기) Drop을 넣는다(TryPickup). 교체 팝업에서 고른 칸.
+ * - 퀵슬롯 구역(EInventorySection::QuickSlot, GetQuickSlotCount 칸, 2026-11-30 사용자 결정): 쓸 수 있는 소모품
+ *   (UItemDefinitionDA::IsUsableConsumable)만 놓인다. MoveSlot이 다른 아이템이 들어가는 이동을 막는다.
+ *   AddItem·TryPickup은 퀵슬롯의 같은 아이템 칸에 먼저 쌓고(빈 퀵슬롯 칸에는 자동으로 넣지 않는다) 그다음 배낭에 넣는다.
+ * - ReplaceWithDrop(Section, Index, Drop): 그 칸의 아이템을 Drop 자리에 같은 드롭 클래스로 떨어뜨리고(2026-11-30 사용자 결정) Drop을 넣는다(TryPickup).
+ *   교체 팝업에서 고른 칸.
  * - DiscardSlot(Section, Index): 그 칸을 즉시 파기한다(바닥에 떨어뜨리지 않는다, README 6.1). 배낭 화면에서 칸을 지도 쪽으로 끌어 놓을 때 부른다.
  * - MoveSlot(FromSection, FromIndex, ToSection, ToIndex): 두 칸을 맞바꾼다. 같은 아이템이면 To에 MaxStack까지 합치고 남은 것은 From에 둔다.
- * - UseQuickSlot(QuickSlot): 배낭 → 안전 주머니 순서로 QuickSlot이 같은 첫 칸을 UseSlot.
+ * - UseQuickSlot(N): 퀵슬롯 구역의 N - 1번 칸을 UseSlot(키 1·2·3).
  * - UseSlot(Section, Index): 정의의 UseAbility를 주인 ASC에 SourceObject = 정의로 아이템마다 한 번만 부여(GrantedUseAbilities 캐시)하고
  *   1개를 먼저 뺀 뒤(OnInventoryChanged는 아직 보내지 않는다) TryActivateAbility. 실패하면 되돌리고 false, 성공하면 OnInventoryChanged 후 true.
  *   먼저 빼는 이유: 귀환 부적처럼 활성화 안에서 스냅샷을 찍는 어빌리티가 소모된 상태를 보게 한다.
@@ -94,6 +98,12 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Inventory")
 	int32 GetSafePouchSlotCount() const { return BaseSafePouchSlots + SafePouchSlotBonus; }
 
+	UFUNCTION(BlueprintPure, Category = "Inventory")
+	int32 GetQuickSlotCount() const { return QuickSlotCount; }
+
+	/** 그 아이템을 그 구역에 놓을 수 있는지(퀵슬롯은 쓸 수 있는 소모품만, 빈 칸은 어디든) */
+	static bool CanPlaceInSection(const FItemStack& Stack, EInventorySection Section);
+
 	UPROPERTY(BlueprintAssignable, Category = "Inventory")
 	FOnInventoryChanged OnInventoryChanged;
 
@@ -111,6 +121,10 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "Inventory", meta = (ClampMin = "0"))
 	int32 BaseSafePouchSlots = 1;
 
+	/** 퀵슬롯 칸 수 (README 3장 키 1·2·3). 입력은 ARAPC::QuickSlotActions에서 같은 수만큼 지정한다 */
+	UPROPERTY(EditDefaultsOnly, Category = "Inventory", meta = (ClampMin = "0"))
+	int32 QuickSlotCount = 3;
+
 	/** 출정 없이 레벨을 바로 Play할 때(테스트) 처음 넣을 아이템 */
 	UPROPERTY(EditAnywhere, Category = "Inventory|Test")
 	TArray<FItemStack> TestStartingItems;
@@ -124,6 +138,9 @@ private:
 
 	UPROPERTY(Transient)
 	TArray<FItemStack> SafePouchSlots;
+
+	UPROPERTY(Transient)
+	TArray<FItemStack> QuickSlots;
 
 	int32 BackpackSlotBonus = 0;
 	int32 SafePouchSlotBonus = 0;
