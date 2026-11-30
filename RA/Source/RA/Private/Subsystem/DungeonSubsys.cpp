@@ -7,6 +7,8 @@
 #include "GameFramework/Pawn.h"
 #include "Kismet/GameplayStatics.h"
 #include "Level/CrackedWallAct.h"
+#include "Level/DungeonDoorAct.h"
+#include "Subsystem/EnemyEncounterSubsys.h"
 #include "Level/DungeonMarkAct.h"
 #include "Level/DungeonModuleAct.h"
 #include "Level/DungeonReturnAct.h"
@@ -653,6 +655,7 @@ bool UDungeonSubsys::BuildFloor(int32 FloorIndex)
 	}
 
 	DestroySpawnedActors();
+	ResetCombatLock();
 	Layout = MoveTemp(NewLayout);
 	CurrentFloor = Layout.FloorIndex;
 	bHasPlayerCell = false;
@@ -683,6 +686,12 @@ bool UDungeonSubsys::BuildFloor(int32 FloorIndex)
 	GeneratePlacements(*Definition, Layout, RunSeed, RunPlacements);
 	for (const FDungeonPlacement& Placement : RunPlacements)
 	{
+		// 전투 잠금이면 적은 플레이어가 그 칸에 들어와 문이 닫힌 뒤 스폰한다(UpdateCombatLock).
+		if (Definition->bLockCellsDuringCombat && Placement.Kind == EDungeonPlacementKind::Enemy)
+		{
+			PendingEnemies.FindOrAdd(Placement.Coord).Add(Placement);
+			continue;
+		}
 		SpawnPlacement(Placement);
 	}
 
@@ -874,6 +883,7 @@ void UDungeonSubsys::DestroySpawnedActors()
 void UDungeonSubsys::ClearDungeon()
 {
 	DestroySpawnedActors();
+	ResetCombatLock();
 
 	Definition = nullptr;
 	Layout = FDungeonLayout();
@@ -909,6 +919,12 @@ bool UDungeonSubsys::RequestFloorChange(int32 NewFloorIndex)
 {
 	if (!HasDungeon() || NewFloorIndex < 0 || NewFloorIndex >= GetNumFloors() || NewFloorIndex == CurrentFloor)
 	{
+		return false;
+	}
+	// 전투 잠금 중에는 계단으로 빠져나갈 수 없다.
+	if (bCombatLocked)
+	{
+		UE_LOG(LogDungeon, Log, TEXT("전투 잠금 중이라 층을 옮기지 않습니다: 칸 (%d,%d)"), LockedCell.X, LockedCell.Y);
 		return false;
 	}
 	PendingFloor = NewFloorIndex;
@@ -963,6 +979,13 @@ bool UDungeonSubsys::SetEdge(FIntPoint Coord, EDungeonDir Dir, EDungeonEdge NewE
 	if (FloorLayouts.IsValidIndex(CurrentFloor))
 	{
 		FloorLayouts[CurrentFloor].SetEdgeBoth(Coord, Dir, NewEdge);
+	}
+
+	// 잠긴 칸의 금 간 벽을 전투 중에 부수면 그 틈도 문으로 막는다.
+	if (bCombatLocked && NewEdge == EDungeonEdge::Passage
+		&& (Coord == LockedCell || Coord + FDungeonLayout::DirOffset(Dir) == LockedCell))
+	{
+		SpawnLockDoor(Coord, Dir);
 	}
 	OnEdgeChanged.Broadcast(Coord, Dir, NewEdge);
 	return true;
@@ -1117,6 +1140,153 @@ void UDungeonSubsys::Tick(float DeltaTime)
 	if (Cell && Cell->IsActive() && (!bHasPlayerCell || Coord != PlayerCell))
 	{
 		HandleCellEntered(Coord);
+	}
+
+	UpdateCombatLock(Pawn);
+}
+
+// ============================================================================
+// 전투 잠금
+// ============================================================================
+
+void UDungeonSubsys::UpdateCombatLock(const APawn* Pawn)
+{
+	if (!Definition || !Definition->bLockCellsDuringCombat)
+	{
+		return;
+	}
+
+	if (bCombatLocked)
+	{
+		FEnemyEncounterKey Key;
+		Key.FloorIndex = CurrentFloor;
+		Key.Coord = LockedCell;
+		const UEnemyEncounterSubsys* Encounter = GetWorld()->GetSubsystem<UEnemyEncounterSubsys>();
+		if (!Encounter || Encounter->GetAliveCount(Key) <= 0)
+		{
+			UnlockCombatCell();
+		}
+		return;
+	}
+
+	if (!Pawn || !bHasPlayerCell || !PendingEnemies.Contains(PlayerCell) || Definition->CellSize <= 0.f)
+	{
+		return;
+	}
+
+	// 칸 중심 = 정수 격자 좌표. 네 변에서 모두 LockInsetDistance 이상 안쪽이어야 잠근다.
+	FVector2D GridPosition;
+	if (!WorldToGridPosition(Pawn->GetActorLocation(), GridPosition))
+	{
+		return;
+	}
+	const double Limit = 0.5 - FMath::Clamp(Definition->LockInsetDistance / Definition->CellSize, 0.0, 0.5);
+	const FVector2D FromCenter = GridPosition - FVector2D(PlayerCell.X, PlayerCell.Y);
+	if (FMath::Abs(FromCenter.X) <= Limit && FMath::Abs(FromCenter.Y) <= Limit)
+	{
+		LockCombatCell(PlayerCell);
+	}
+}
+
+void UDungeonSubsys::LockCombatCell(const FIntPoint& Coord)
+{
+	TArray<FDungeonPlacement> Enemies;
+	if (!PendingEnemies.RemoveAndCopyValue(Coord, Enemies))
+	{
+		return;
+	}
+
+	bCombatLocked = true;
+	LockedCell = Coord;
+
+	if (const FDungeonCell* Cell = Layout.FindCell(Coord))
+	{
+		for (const EDungeonDir Dir : { EDungeonDir::North, EDungeonDir::East, EDungeonDir::South, EDungeonDir::West })
+		{
+			if (Cell->GetEdge(Dir) == EDungeonEdge::Passage)
+			{
+				SpawnLockDoor(Coord, Dir);
+			}
+		}
+	}
+
+	int32 SpawnedCount = 0;
+	for (const FDungeonPlacement& Placement : Enemies)
+	{
+		SpawnedCount += SpawnPlacement(Placement) ? 1 : 0;
+	}
+
+	UE_LOG(LogDungeon, Log, TEXT("전투 잠금: 칸 (%d,%d) 문 %d개, 적 %d/%d 스폰"), Coord.X, Coord.Y, LockDoors.Num(), SpawnedCount, Enemies.Num());
+	OnCombatLockChanged.Broadcast(Coord, true);
+	// 스폰된 적이 없으면 다음 틱에 살아 있는 적 0으로 바로 풀린다.
+}
+
+void UDungeonSubsys::UnlockCombatCell()
+{
+	if (!bCombatLocked)
+	{
+		return;
+	}
+
+	for (AActor* Door : LockDoors)
+	{
+		if (ADungeonDoorAct* DungeonDoor = Cast<ADungeonDoorAct>(Door))
+		{
+			DungeonDoor->OpenDoor();
+		}
+		else if (IsValid(Door))
+		{
+			Door->Destroy();
+		}
+	}
+	LockDoors.Reset();
+
+	const FIntPoint Coord = LockedCell;
+	bCombatLocked = false;
+	LockedCell = FIntPoint(INDEX_NONE, INDEX_NONE);
+	UE_LOG(LogDungeon, Log, TEXT("전투 잠금 해제: 칸 (%d,%d)"), Coord.X, Coord.Y);
+	OnCombatLockChanged.Broadcast(Coord, false);
+}
+
+void UDungeonSubsys::SpawnLockDoor(const FIntPoint& Coord, EDungeonDir Dir)
+{
+	UClass* DoorClass = Definition && !Definition->DoorClass.IsNull() ? Definition->DoorClass.LoadSynchronous() : nullptr;
+	if (!DoorClass)
+	{
+		DoorClass = ADungeonDoorAct::StaticClass();
+	}
+
+	// 금 간 벽과 같은 자리: 경계 중앙, 액터 +X가 이웃 칸 쪽(남·서도 같은 축이라 회전은 북·동과 같다).
+	const FIntPoint Next = Coord + FDungeonLayout::DirOffset(Dir);
+	const FVector Location = (CellToWorld(Coord) + CellToWorld(Next)) * 0.5f;
+	const bool bAlongX = Dir == EDungeonDir::North || Dir == EDungeonDir::South;
+	const FRotator Rotation = GridOrigin.Rotator() + FRotator(0.f, bAlongX ? 0.f : 90.f, 0.f);
+
+	FActorSpawnParameters SpawnParams;
+	SpawnParams.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+	if (AActor* Door = GetWorld()->SpawnActor<AActor>(DoorClass, Location, Rotation, SpawnParams))
+	{
+		if (ADungeonDoorAct* DungeonDoor = Cast<ADungeonDoorAct>(Door))
+		{
+			DungeonDoor->InitializeDoor(Coord, Dir);
+		}
+		LockDoors.Add(Door);
+		SpawnedActors.Add(Door);
+	}
+}
+
+void UDungeonSubsys::ResetCombatLock()
+{
+	// 문 액터는 DestroySpawnedActors가 지운다(SpawnedActors에 함께 들어 있다).
+	const bool bWasLocked = bCombatLocked;
+	const FIntPoint Coord = LockedCell;
+	PendingEnemies.Reset();
+	LockDoors.Reset();
+	bCombatLocked = false;
+	LockedCell = FIntPoint(INDEX_NONE, INDEX_NONE);
+	if (bWasLocked)
+	{
+		OnCombatLockChanged.Broadcast(Coord, false);
 	}
 }
 

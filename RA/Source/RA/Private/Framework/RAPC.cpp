@@ -174,6 +174,10 @@ void ARAPC::SetupInputComponent()
 	{
 		Input->BindAction(MapAction, ETriggerEvent::Started, this, &ARAPC::OnToggleMap);
 	}
+	if (CloseUIAction)
+	{
+		Input->BindAction(CloseUIAction, ETriggerEvent::Started, this, &ARAPC::OnCloseUI);
+	}
 	if (MapFloorAction)
 	{
 		Input->BindAction(MapFloorAction, ETriggerEvent::Started, this, &ARAPC::OnMapFloor);
@@ -312,6 +316,29 @@ void ARAPC::OnToggleMap()
 	}
 }
 
+bool ARAPC::CloseMap()
+{
+	if (!MapWidget || !MapWidget->IsInViewport())
+	{
+		return false;
+	}
+	MapWidget->RemoveFromParent();
+	return true;
+}
+
+void ARAPC::OnCloseUI()
+{
+	if (CloseMap())
+	{
+		return;
+	}
+	if (IsReplaceOpen())
+	{
+		// 취소와 같다: 주우려던 드롭은 바닥에 남는다.
+		HandleReplaceClosed();
+	}
+}
+
 void ARAPC::OnMapFloor(const FInputActionValue& Value)
 {
 	UDungeonMapWdgt* DungeonMap = Cast<UDungeonMapWdgt>(MapWidget);
@@ -375,6 +402,10 @@ void ARAPC::HandleRuneChoiceRequested(const FRuneChoiceRequest& Request)
 		return;
 	}
 
+	if (bCloseMapOnRuneChoice)
+	{
+		CloseMap();
+	}
 	RuneChoiceWidget->SetIsFocusable(true);
 	RuneChoiceWidget->AddToViewport(RuneChoiceWidgetZOrder);
 	if (!IsRuneChoiceOpen())
