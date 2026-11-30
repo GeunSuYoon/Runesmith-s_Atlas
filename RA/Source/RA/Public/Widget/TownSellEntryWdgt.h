@@ -53,7 +53,7 @@ protected:
 
 	/** 제작식이 없어 팔 수 없을 때 */
 	UPROPERTY(EditDefaultsOnly, Category = "Town|Text")
-	FText NoPriceText = NSLOCTEXT("Town", "SellNoPrice", "판매 불가");
+	FText NoPriceText = NSLOCTEXT("Town", "SellNoPrice", "Not sellable");
 
 private:
 	UFUNCTION()

@@ -64,11 +64,11 @@ protected:
 
 	/** {Owned} */
 	UPROPERTY(EditDefaultsOnly, Category = "Town|Text")
-	FText OwnedFormat = NSLOCTEXT("Town", "ShopOwned", "보유 {Owned}");
+	FText OwnedFormat = NSLOCTEXT("Town", "ShopOwned", "Owned {Owned}");
 
 	/** {Required} */
 	UPROPERTY(EditDefaultsOnly, Category = "Town|Text")
-	FText LockedFormat = NSLOCTEXT("Town", "ShopLocked", "누적 거래 {Required}G 이상");
+	FText LockedFormat = NSLOCTEXT("Town", "ShopLocked", "Unlocks at {Required}G spent");
 
 private:
 	UFUNCTION()
