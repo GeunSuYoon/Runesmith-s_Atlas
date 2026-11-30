@@ -11,7 +11,7 @@ class UTexture2D;
 UENUM(BlueprintType)
 enum class EItemCategory : uint8
 {
-	/** 적 부산물: 귀환하면 자동 판매(SellPrice) */
+	/** 적 부산물: 귀환하면 거점 창고에 쌓이고 상점에서 SellPrice로 판다(2026-11-30 사용자 결정, 자동 판매 없음) */
 	Byproduct,
 	/** 제작 재료(강철 주괴·질긴 가죽·룬 원석) */
 	Material,
@@ -62,7 +62,7 @@ public:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Item", meta = (ClampMin = "0"))
 	int32 MaxPerExpedition = 0;
 
-	/** 판매가(골드, 개당). 부산물은 귀환 때 자동 판매(M2-6), 그 밖은 상점 판매(M2-3) */
+	/** 판매가(골드, 개당). 부산물·재료·남는 제작서 모두 상점 판매(UTownSubsys::SellItem) */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Economy", meta = (ClampMin = "0"))
 	int32 SellPrice = 0;
 

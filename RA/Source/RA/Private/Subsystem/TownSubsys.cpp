@@ -167,6 +167,19 @@ void UTownSubsys::Initialize(FSubsystemCollectionBase& Collection)
 {
 	Super::Initialize(Collection);
 	Expedition = Collection.InitializeDependency<UExpeditionSubsys>();
+	if (Expedition)
+	{
+		Expedition->OnTownStateChanged.AddUniqueDynamic(this, &UTownSubsys::HandleTownStateChanged);
+	}
+}
+
+void UTownSubsys::Deinitialize()
+{
+	if (Expedition)
+	{
+		Expedition->OnTownStateChanged.RemoveDynamic(this, &UTownSubsys::HandleTownStateChanged);
+	}
+	Super::Deinitialize();
 }
 
 UExpeditionSubsys* UTownSubsys::GetExpedition() const
@@ -694,4 +707,30 @@ int32 UTownSubsys::UnprepareLoadoutSlot(int32 SlotIndex, int32 Count)
 	UE_LOG(LogTown, Log, TEXT("Returned %d x %s to storage."), Moved, *ItemId.ToString());
 	Expedition->NotifyTownStateChanged();
 	return Moved;
+}
+
+void UTownSubsys::HandleTownStateChanged()
+{
+	if (!Expedition || Expedition->IsExpeditionActive())
+	{
+		return;
+	}
+
+	FTownState& State = Expedition->GetMutableTownState();
+	const int32 Capacity = GetLoadoutCapacity();
+	if (State.PreparedLoadout.Num() <= Capacity)
+	{
+		return;
+	}
+
+	while (State.PreparedLoadout.Num() > Capacity)
+	{
+		const FItemStack Slot = State.PreparedLoadout.Pop();
+		if (!Slot.IsEmpty())
+		{
+			AddStorageStack(State.TownItems, Slot.ItemId, Slot.Count);
+		}
+	}
+	UE_LOG(LogTown, Log, TEXT("Loadout capacity dropped to %d; returned extra slots to storage."), Capacity);
+	Expedition->NotifyTownStateChanged();
 }
