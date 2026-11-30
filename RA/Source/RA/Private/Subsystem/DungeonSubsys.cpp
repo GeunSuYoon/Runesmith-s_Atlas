@@ -697,7 +697,12 @@ bool UDungeonSubsys::BuildFloor(int32 FloorIndex)
 		if (Definition->bLockCellsDuringCombat && Placement.Kind == EDungeonPlacementKind::Discovery && PendingEnemies.Contains(Placement.Coord))
 		{
 			PendingRewards.FindOrAdd(Placement.Coord).Add(Placement);
+			UE_LOG(LogDungeon, Log, TEXT("발견물 %s 칸 (%d,%d): 전투 후 등장"), *Placement.RowName.ToString(), Placement.Coord.X, Placement.Coord.Y);
 			continue;
+		}
+		if (Placement.Kind == EDungeonPlacementKind::Discovery)
+		{
+			UE_LOG(LogDungeon, Log, TEXT("발견물 %s 칸 (%d,%d): 바로 등장(적 없는 칸)"), *Placement.RowName.ToString(), Placement.Coord.X, Placement.Coord.Y);
 		}
 		SpawnPlacement(Placement);
 	}
