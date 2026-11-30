@@ -143,7 +143,7 @@ README 5장 6종의 1·2·3중첩을 **데이터 추가만으로** 표현하도�
 | 시드 | 추첨 난수열은 `RunSeed`로 초기화한다(README 1장 "룬 성소 보상은 RunSeed"). |
 | 룬 성소 | `ARuneShrineAct`(`IInteractIntf`) 발견물. `DiscoveryTable` 행으로 배치된다. 고르면 사용 처리된다. |
 | 건너뛰기 없음 + 전체 리롤 (2026-11-26, 사용자 결정) | 3지선다가 열리면 반드시 하나를 고른다. 대신 "새로고침 (n/m)" 버튼으로 지금 보이는 후보를 빼고 같은 풀에서 새로 뽑는다(`URuneChoiceSubsys::RerollRuneChoice`). 횟수는 한 출정(던전 월드) 동안 성소·전투 보상이 함께 쓰고, 최대치 m은 던전 정의 `RuneChoiceRerolls`(옛 광산 기본 2). 뽑을 다른 룬이 없으면 횟수를 쓰지 않는다. |
-| 전투 보상 | 칸의 적 무리를 모두 처치하면 `UEnemyEncounterSubsys`가 확률로 `RequestCombatRewardChoice(폰, Source)`를 부른다(아래 "적 기반" 결정). |
+| 전투 보상 | 칸의 적 무리를 모두 처치하면 `UEnemyEncounterSubsys`가 확률로 `RequestCombatRewardChoice(폰, Source)`를 부른다(아래 "적 기반" 결정). **옛 광산은 끔(2026-11-30 사용자 결정): `DA_Dungeon_OldMine.CombatRewardChance` = 0.** 코드와 데이터 칸은 남겨 다른 던전에서 다시 켤 수 있다. 임시 룬은 룬 성소로만 얻는다. |
 | 소켓 | 무기 소켓 수 제한은 M2-2에서 `ConfirmRuneChoice`에 더한다. 지금은 제한 없이 더한다. |
 
 ### 적 기반·피격 반응·AI (2026-11-26, M2-4, 피격 연출은 사용자 결정)
@@ -162,7 +162,7 @@ README 5장 6종의 1·2·3중첩을 **데이터 추가만으로** 표현하도�
 | 팀 필터 | `RACombat::IsValidAttackTarget`(`GAS/RACombatUtils`): 같은 `Team.*` 태그를 가진 대상과 죽은 대상을 뺀다. 진영 태그가 없는 대상(금 간 벽·허수아비)은 누구에게나 맞는다. `UComboAttackGA::bIgnoreSameTeam`(기본 true)과 적 공격 GA·투사체가 같은 함수를 쓴다. 룬 효과 액터는 기존대로 `TargetTagRequirements`. |
 | AI | **BehaviorTree**. BT 노드 접미사(BTT·BTD·BTS)가 규칙에 이미 있고, 에디터 MCP BehaviorTree 도구는 조회 전용이라 블랙보드·BT는 에디터에서 손으로 만들고 MCP로 노드 구성을 확인한다(T017). StateTree는 C++ 노드 규칙·MCP 검증이 없어 쓰지 않는다. `AEnemyAIC`가 폰의 `BehaviorTree`를 실행한다. 공용 노드: `UEnemyTargetBTS`(목표 감지·거리·`CanAct`·바라보기), `UEnemyAttackBTT`(공격 GA 활성화 후 종료 대기), `UEnemyRepositionBTT`(둘레 돌기 / 거리 유지 지점 → 표준 MoveTo). 블랙보드 `BB_Enemy` 키: `TargetActor`(Object/Actor)·`TargetDistance`(Float)·`InAttackRange`(Bool)·`CanAct`(Bool)·`IsAttacking`(Bool)·`MoveLocation`(Vector). |
 | 내비게이션 | 모듈을 런타임에 스폰하므로 동적 내비메시(`DefaultEngine.ini` `[/Script/NavigationSystem.RecastNavMesh] RuntimeGeneration=Dynamic`, 이미 설정됨) + 던전 레벨·테스트 레벨에 격자 전체(층이 같은 원점에 지어진다)를 덮는 `NavMeshBoundsVolume` 하나. 모듈 바닥·벽(엔진 큐브)이 내비에 영향을 준다. |
-| 칸 정리와 전투 보상 | `UEnemyEncounterSubsys`(월드 서브시스템): 적이 `BeginPlay`에서 (현재 층, 칸)으로 등록하고, 죽으면 빠진다. 칸의 마지막 적이 죽으면 `OnEncounterCleared` → 던전 정의 `CombatRewardChance`(옛 광산 기본 0.5, `bCombatRewardRoomsOnly`) 확률로 `RequestCombatRewardChoice`. 칸마다 출정당 한 번만 판정, 난수열은 `RunSeed`. 다른 3지선다가 열려 있으면 대기했다가 닫힌 뒤 연다. 층 이동으로 사라진 적은 정리로 치지 않는다. |
+| 칸 정리와 전투 보상 | `UEnemyEncounterSubsys`(월드 서브시스템): 적이 `BeginPlay`에서 (현재 층, 칸)으로 등록하고, 죽으면 빠진다. 칸의 마지막 적이 죽으면 `OnEncounterCleared` → 던전 정의 `CombatRewardChance`(기본 0.5, 옛 광산은 0으로 끔 — 2026-11-30 사용자 결정, `bCombatRewardRoomsOnly`) 확률로 `RequestCombatRewardChoice`. 칸마다 출정당 한 번만 판정, 난수열은 `RunSeed`. 다른 3지선다가 열려 있으면 대기했다가 닫힌 뒤 연다. 층 이동으로 사라진 적은 정리로 치지 않는다. |
 | 부산물 드롭 | `FEnemyDropRow`(아이템 `FPrimaryAssetId`, 확률, 개수) 테이블 → 사망 시 `ALootDropAct`(`Item/`) 스폰. 획득·배낭 연결은 M2-5. 드롭 난수는 시드와 무관(FMath). |
 
 **광산 일반 적 5종 (README 7.1.1) — 데이터와 고유 동작**
