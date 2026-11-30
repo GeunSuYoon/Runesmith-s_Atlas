@@ -1,5 +1,4 @@
 #include "Widget/RuneChoiceEntryWdgt.h"
-#include "Widget/RuneChoiceWdgt.h"
 
 #include "Components/Button.h"
 #include "Components/Image.h"
@@ -8,14 +7,12 @@
 #include "Engine/Texture2D.h"
 #include "Engine/World.h"
 #include "Subsystem/RuneChoiceSubsys.h"
+#include "Widget/RuneChoiceWdgt.h"
 
 void URuneChoiceEntryWdgt::SetChoice(int32 InChoiceIndex, URuneDefinitionDA* Rune, int32 CurrentStack)
 {
 	ChoiceIndex = Rune ? InChoiceIndex : INDEX_NONE;
-	if (SelectButton)
-	{
-		SelectButton->SetIsEnabled(ChoiceIndex != INDEX_NONE);
-	}
+	SetSelectable(true);
 
 	const int32 NextStack = Rune ? FMath::Min(CurrentStack + 1, Rune->MaxStack) : 0;
 	if (NameText)
@@ -74,6 +71,13 @@ void URuneChoiceEntryWdgt::HandleSelectClicked()
 		return;
 	}
 
+	if (URuneChoiceWdgt* Owner = OwnerChoice.Get())
+	{
+		SetSelectable(false);
+		Owner->SelectChoice(ChoiceIndex);
+		return;
+	}
+
 	UWorld* World = GetWorld();
 	URuneChoiceSubsys* RuneChoice = World ? World->GetSubsystem<URuneChoiceSubsys>() : nullptr;
 	if (RuneChoice)
@@ -88,7 +92,10 @@ void URuneChoiceEntryWdgt::HandleSelectClicked()
 
 void URuneChoiceEntryWdgt::SetSelectable(bool bSelectable)
 {
-	// TODO(T024): SelectButton->SetIsEnabled
+	if (SelectButton)
+	{
+		SelectButton->SetIsEnabled(bSelectable && ChoiceIndex != INDEX_NONE);
+	}
 }
 
 void URuneChoiceEntryWdgt::SetChoiceOwner(URuneChoiceWdgt* InOwner)
