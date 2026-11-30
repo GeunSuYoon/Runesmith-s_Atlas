@@ -79,4 +79,12 @@ public:
 	 */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Use")
 	TSubclassOf<UGameplayAbility> UseAbility;
+
+	/**
+	 * 제작서(분류 Recipe)가 해금하는 제작식 (M2-3, 2026-11-30 사용자 결정).
+	 * 이 아이템이 거점 보관함에 들어오는 순간(UTownSubsys::AddTownItems) 아직 해금되지 않은 제작식이 있으면 해금하고 아이템은 사라진다.
+	 * 모두 이미 해금되어 있으면 보통 아이템처럼 보관함에 쌓인다(상점에 SellPrice로 판다).
+	 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Recipe", meta = (AllowedTypes = "Recipe", EditCondition = "Category == EItemCategory::Recipe"))
+	TArray<FPrimaryAssetId> UnlockRecipes;
 };

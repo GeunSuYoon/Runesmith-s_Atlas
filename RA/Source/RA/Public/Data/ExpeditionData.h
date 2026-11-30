@@ -103,6 +103,33 @@ struct RA_API FTownState
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Town")
 	FGuid EquippedArmorId;
 
+	/**
+	 * 거점 보관함의 아이템 (M2-3, 보관함 [재료·부산물] 탭). 같은 아이템은 한 줄에 자동으로 쌓이고 칸·스택 한도가 없다(README 6.1).
+	 * 재료·부산물·소비템·남는 제작서가 들어간다. 부산물도 자동 판매하지 않고 여기 보관했다가 상점에서 판다(2026-11-30 사용자 결정).
+	 * 늘리고 줄이는 곳은 UTownSubsys(AddTownItems·RemoveTownItem)뿐이다.
+	 */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Town")
+	TArray<FItemStack> TownItems;
+
+	/** 해금된 제작식 ID ("Recipe:DA_Recipe_..."). bUnlockedByDefault 제작식은 넣지 않아도 보인다 (M2-3) */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Town")
+	TArray<FPrimaryAssetId> UnlockedRecipes;
+
+	/** 영구 해금된 룬 ID ("Rune:DA_Rune_..."). 대장간 룬 제작 조건 (README 5장). 해금률 누적은 M2-6 */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Town")
+	TArray<FPrimaryAssetId> UnlockedRunes;
+
+	/** 상점별 누적 지출 골드 (키 = 상점 ID "Shop:DA_Shop_..."). 진열 해금에 쓴다 (2026-11-30 사용자 결정) */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Town")
+	TMap<FPrimaryAssetId, int32> ShopSpent;
+
+	/**
+	 * 다음 출정 준비물 (M2-3). 보관함(TownItems)에서 옮겨 둔 것이고, 출정하면 FExpeditionLaunch::Loadout으로 넘어가 비워진다.
+	 * 칸 하나 = FItemStack 하나(아이템 MaxStack까지), 칸 수는 UTownSubsys::GetLoadoutCapacity.
+	 */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Town")
+	TArray<FItemStack> PreparedLoadout;
+
 	/** 시작 골드를 넣었는지. 새 게임에서 한 번만 UExpeditionDS::StartingGold를 넣는다. */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Town")
 	bool bInitialized = false;

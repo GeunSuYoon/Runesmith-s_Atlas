@@ -7,6 +7,8 @@
 #include "Component/InventoryComp.h"
 #include "Component/RuneCombatComp.h"
 #include "Item/LootDropAct.h"
+#include "Level/TownFacilityAct.h"
+#include "Widget/TownFacilityWdgt.h"
 #include "Widget/InventoryReplaceWdgt.h"
 #include "Data/RuneDefinitionDA.h"
 #include "Engine/AssetManager.h"
@@ -101,6 +103,17 @@ bool ARAPC::GetCursorAimYaw(float& OutYaw) const
 void ARAPC::BeginPlay()
 {
 	Super::BeginPlay();
+	if (IsLocalController())
+	{
+		for (const TSubclassOf<UUserWidget>& HUDClass : HUDWidgetClasses)
+		{
+			if (UUserWidget* HUDWidget = HUDClass ? CreateWidget<UUserWidget>(this, HUDClass) : nullptr)
+			{
+				HUDWidget->AddToViewport(HUDWidgetZOrder);
+				HUDWidgets.Add(HUDWidget);
+			}
+		}
+	}
 	if (IsLocalController() && QuickSlotBarClass)
 	{
 		QuickSlotBar = CreateWidget<UQuickSlotBarWdgt>(this, QuickSlotBarClass);
@@ -186,6 +199,11 @@ void ARAPC::SetupInputComponent()
 
 void ARAPC::OnMove(const FInputActionValue& Value)
 {
+	if (IsFacilityOpen())
+	{
+		return;
+	}
+
 	APawn* ControlledPawn = GetPawn();
 	const FVector2D Axis = Value.Get<FVector2D>();
 	if (!ControlledPawn || Axis.IsNearlyZero())
@@ -204,7 +222,7 @@ void ARAPC::OnMove(const FInputActionValue& Value)
 
 void ARAPC::OnDodge()
 {
-	if (IsRuneChoiceOpen() || IsReplaceOpen())
+	if (!bCombatInputEnabled || IsFacilityOpen() || IsRuneChoiceOpen() || IsReplaceOpen())
 	{
 		return;
 	}
@@ -217,7 +235,7 @@ void ARAPC::OnDodge()
 
 void ARAPC::OnAttack()
 {
-	if (IsRuneChoiceOpen() || IsReplaceOpen() || (MapWidget && MapWidget->IsInViewport()))
+	if (!bCombatInputEnabled || IsFacilityOpen() || IsRuneChoiceOpen() || IsReplaceOpen() || (MapWidget && MapWidget->IsInViewport()))
 	{
 		return;
 	}
@@ -253,7 +271,7 @@ void ARAPC::OnAttack()
 
 void ARAPC::OnInteract()
 {
-	if (IsRuneChoiceOpen() || IsReplaceOpen())
+	if (IsFacilityOpen() || IsRuneChoiceOpen() || IsReplaceOpen())
 	{
 		return;
 	}
@@ -292,6 +310,11 @@ void ARAPC::OnInteract()
 
 void ARAPC::OnToggleMap()
 {
+	if (!bMapInputEnabled || IsFacilityOpen())
+	{
+		return;
+	}
+
 	if (!MapWidget)
 	{
 		if (!MapWidgetClass)
@@ -328,6 +351,10 @@ bool ARAPC::CloseMap()
 
 void ARAPC::OnCloseUI()
 {
+	if (CloseFacilityScreen())
+	{
+		return;
+	}
 	if (CloseMap())
 	{
 		return;
@@ -354,6 +381,15 @@ void ARAPC::OnMapFloor(const FInputActionValue& Value)
 
 void ARAPC::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
+	CloseFacilityScreen();
+	for (UUserWidget* HUDWidget : HUDWidgets)
+	{
+		if (HUDWidget)
+		{
+			HUDWidget->RemoveFromParent();
+		}
+	}
+	HUDWidgets.Reset();
 	BindInventory(nullptr);
 	if (QuickSlotBar)
 	{
@@ -545,7 +581,7 @@ bool ARAPC::IsReplaceOpen() const
 
 void ARAPC::OnQuickSlot(int32 SlotNumber)
 {
-	if (!IsRuneChoiceOpen() && !IsReplaceOpen() && BoundInventory.IsValid() && BoundInventory->GetOwner() == GetPawn())
+	if (bCombatInputEnabled && !IsFacilityOpen() && !IsRuneChoiceOpen() && !IsReplaceOpen() && BoundInventory.IsValid() && BoundInventory->GetOwner() == GetPawn())
 	{
 		BoundInventory->UseQuickSlot(SlotNumber);
 	}
@@ -686,4 +722,63 @@ void ARAPC::RuneList()
 		ReportRuneCheat(*this, TEXT("RuneList: 폰에 RuneCombatComp가 없습니다."));
 	}
 #endif
+}
+
+// ---- 거점 시설 화면 (M2-3) ----
+
+bool ARAPC::OpenFacilityScreen(ATownFacilityAct* Facility)
+{
+	if (!IsLocalController() || !IsValid(Facility) || !Facility->GetScreenClass() || IsFacilityOpen() || IsRuneChoiceOpen() || IsReplaceOpen())
+	{
+		return false;
+	}
+
+	FacilityWidget = CreateWidget<UTownFacilityWdgt>(this, Facility->GetScreenClass());
+	if (!FacilityWidget)
+	{
+		return false;
+	}
+
+	CloseMap();
+	FacilityWidget->OnCloseRequested.AddUObject(this, &ARAPC::HandleFacilityCloseRequested);
+	FacilityWidget->AddToViewport(FacilityWidgetZOrder);
+	FacilityWidget->SetFacility(Facility);
+
+	FInputModeGameAndUI InputMode;
+	InputMode.SetWidgetToFocus(FacilityWidget->TakeWidget());
+	InputMode.SetHideCursorDuringCapture(false);
+	InputMode.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock);
+	SetInputMode(InputMode);
+	SetShowMouseCursor(true);
+	if (bPauseWhileFacility)
+	{
+		SetPause(true);
+	}
+	return true;
+}
+
+bool ARAPC::CloseFacilityScreen()
+{
+	if (!FacilityWidget)
+	{
+		return false;
+	}
+
+	FacilityWidget->OnCloseRequested.RemoveAll(this);
+	FacilityWidget->RemoveFromParent();
+	FacilityWidget = nullptr;
+	if (bPauseWhileFacility)
+	{
+		SetPause(false);
+	}
+	ApplyGameInputMode();
+	return true;
+}
+
+void ARAPC::HandleFacilityCloseRequested(UTownFacilityWdgt* Screen)
+{
+	if (Screen == FacilityWidget)
+	{
+		CloseFacilityScreen();
+	}
 }

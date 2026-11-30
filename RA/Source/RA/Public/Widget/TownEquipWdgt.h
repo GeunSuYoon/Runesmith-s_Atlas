@@ -30,6 +30,8 @@ class UTownEquipEntryWdgt;
  * - HandleOwnedRuneClicked(i): 칸 = SelectedSocketIndex가 유효하고 비어 있으면 그 칸, 아니면 첫 빈 영구 칸. 없으면 무시.
  *   SetWeaponRune(선택 무기, 칸, OwnedRunes[i]).
  * - 룬 정의는 에셋 매니저 PrimaryAssetId → 동기 로드로 찾는다.
+ * - M2-3: 모든 위젯이 선택(BindWidgetOptional)이다. 창고 [무기] 탭은 WeaponList·SocketContainer·OwnedRuneList, [방어구] 탭은 ArmorList만 있는
+ *   다른 WBP(같은 부모)로 쓴다. 없는 패널은 건너뛴다.
  */
 UCLASS(abstract)
 class RA_API UTownEquipWdgt : public UUserWidget
@@ -44,7 +46,7 @@ protected:
 	virtual void NativeConstruct() override;
 	virtual void NativeDestruct() override;
 
-	UPROPERTY(meta = (BindWidget))
+	UPROPERTY(meta = (BindWidgetOptional))
 	TObjectPtr<UPanelWidget> WeaponList;
 
 	UPROPERTY(meta = (BindWidgetOptional))
@@ -53,7 +55,7 @@ protected:
 	UPROPERTY(meta = (BindWidgetOptional))
 	TObjectPtr<UTextBlock> SelectedWeaponValue;
 
-	UPROPERTY(meta = (BindWidget))
+	UPROPERTY(meta = (BindWidgetOptional))
 	TObjectPtr<UPanelWidget> SocketContainer;
 
 	UPROPERTY(meta = (BindWidgetOptional))

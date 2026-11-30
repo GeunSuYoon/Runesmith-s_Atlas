@@ -5,6 +5,7 @@
 #include "Data/DungeonDefinitionDA.h"
 #include "Data/EquipmentDS.h"
 #include "Data/ExpeditionDS.h"
+#include "Data/TownDS.h"
 #include "Engine/GameInstance.h"
 #include "Engine/World.h"
 #include "GameFramework/Pawn.h"
@@ -60,6 +61,16 @@ void UExpeditionSubsys::Initialize(FSubsystemCollectionBase& Collection)
 		}
 		TownState.EquippedWeaponId = TownState.OwnedWeapons.IsEmpty() ? FGuid() : TownState.OwnedWeapons[0].Id;
 		TownState.EquippedArmorId = TownState.OwnedArmors.IsEmpty() ? FGuid() : TownState.OwnedArmors[0].Id;
+
+		// 거점 경제 (M2-3): 해금 룬, 개발용 시험 아이템
+		const UTownDS* Town = GetDefault<UTownDS>();
+		TownState.UnlockedRunes = Town->StartingUnlockedRunes;
+#if !UE_BUILD_SHIPPING
+		if (Town->bGrantTestItems)
+		{
+			TownState.TownItems = Town->TestTownItems;
+		}
+#endif
 		TownState.bInitialized = true;
 		OnTownStateChanged.Broadcast();
 	}
@@ -115,8 +126,11 @@ bool UExpeditionSubsys::StartNewExpedition(UDungeonDefinitionDA* Dungeon)
 	ActiveLaunch = {true, Dungeon, {}};
 	GetEquippedWeapon(ActiveLaunch.Weapon);
 	GetEquippedArmor(ActiveLaunch.Armor);
+	ActiveLaunch.Loadout = MoveTemp(TownState.PreparedLoadout);
+	TownState.PreparedLoadout.Reset();
 	if (!OpenLevel(Dungeon->DungeonLevel))
 	{
+		TownState.PreparedLoadout = MoveTemp(ActiveLaunch.Loadout);
 		ActiveLaunch = {};
 		return false;
 	}
@@ -149,9 +163,12 @@ bool UExpeditionSubsys::StartExpeditionWithStoredMap(FGuid MapId)
 	ActiveLaunch = {true, Map.Dungeon, Map};
 	GetEquippedWeapon(ActiveLaunch.Weapon);
 	GetEquippedArmor(ActiveLaunch.Armor);
+	ActiveLaunch.Loadout = MoveTemp(TownState.PreparedLoadout);
+	TownState.PreparedLoadout.Reset();
 	TownState.StoredMaps.RemoveAt(MapIndex);
 	if (!OpenLevel(Dungeon->DungeonLevel))
 	{
+		TownState.PreparedLoadout = MoveTemp(ActiveLaunch.Loadout);
 		TownState.StoredMaps.Insert(MoveTemp(ActiveLaunch.CarriedMap), MapIndex);
 		ActiveLaunch = {};
 		return false;
@@ -431,4 +448,14 @@ bool UExpeditionSubsys::GetEquippedArmor(FArmorInstance& OutArmor) const
 
 	OutArmor = FArmorInstance();
 	return false;
+}
+
+FTownState& UExpeditionSubsys::GetMutableTownState()
+{
+	return TownState;
+}
+
+void UExpeditionSubsys::NotifyTownStateChanged()
+{
+	OnTownStateChanged.Broadcast();
 }
