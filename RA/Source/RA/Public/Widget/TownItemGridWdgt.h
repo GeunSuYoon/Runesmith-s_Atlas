@@ -87,13 +87,13 @@ protected:
 	TArray<EItemCategory> CategoryFilter;
 
 	UPROPERTY(EditAnywhere, Category = "Town|Text")
-	FText SellLabel = NSLOCTEXT("Town", "ItemSell", "Sell");
+	FText SellLabel = NSLOCTEXT("Town", "ItemSell", "판매");
 
 	UPROPERTY(EditAnywhere, Category = "Town|Text")
-	FText PrepareLabel = NSLOCTEXT("Town", "ItemPrepare", "Pack");
+	FText PrepareLabel = NSLOCTEXT("Town", "ItemPrepare", "챙기기");
 
 	UPROPERTY(EditAnywhere, Category = "Town|Text")
-	FText UnprepareLabel = NSLOCTEXT("Town", "ItemUnprepare", "Unpack");
+	FText UnprepareLabel = NSLOCTEXT("Town", "ItemUnprepare", "빼기");
 
 private:
 	UFUNCTION()
