@@ -105,3 +105,10 @@ void ADungeonMarkAct::ApplyColor()
 		MeshMaterial->SetVectorParameterValue(MarkColorParamName, bSurveyed ? SurveyedColor : UnsurveyedColor);
 	}
 }
+
+FText ADungeonMarkAct::GetInteractLabel_Implementation(APawn* InstigatorPawn) const
+{
+	const UDungeonSubsys* Dungeon = GetWorld() ? GetWorld()->GetSubsystem<UDungeonSubsys>() : nullptr;
+	const FDungeonMarkRow* Row = Dungeon ? Dungeon->FindMarkRow(MarkRowName) : nullptr;
+	return Row ? Row->DisplayName : FText::FromName(MarkRowName);
+}

@@ -134,3 +134,8 @@ void ARuneShrineAct::ApplyColor(const FLinearColor& Color)
 		Material->SetVectorParameterValue(ColorParameter, Color);
 	}
 }
+
+FText ARuneShrineAct::GetInteractLabel_Implementation(APawn* InstigatorPawn) const
+{
+	return InteractLabel;
+}

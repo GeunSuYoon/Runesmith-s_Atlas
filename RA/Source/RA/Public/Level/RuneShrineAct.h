@@ -34,11 +34,16 @@ public:
 	// IInteractIntf
 	virtual bool CanInteract_Implementation(APawn* InstigatorPawn) const override;
 	virtual void Interact_Implementation(APawn* InstigatorPawn) override;
+	virtual FText GetInteractLabel_Implementation(APawn* InstigatorPawn) const override;
 
 	UFUNCTION(BlueprintPure, Category = "Rune Shrine")
 	bool IsUsed() const { return bUsed; }
 
 protected:
+	/** 상호작용 안내 문구 */
+	UPROPERTY(EditDefaultsOnly, Category = "Interact")
+	FText InteractLabel = NSLOCTEXT("Interact", "RuneShrine", "룬 성소");
+
 	virtual void BeginPlay() override;
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 

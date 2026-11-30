@@ -104,6 +104,14 @@ M1-3에서는 Tab 지도 화면 전체(지형·글자·배낭 자리)를 `Native
 | 잠긴 동안 | `RequestFloorChange`가 거절한다(계단으로 못 나감). 긴급 귀환 부적은 쓸 수 있다(비상 탈출 아이템). |
 | 층 이동 | 층을 다시 지으면 잠금 상태와 대기 적을 버리고 다시 채운다(처치 기억 없음, 알려진 제한과 같다). |
 
+### 상호작용 안내와 월드 이름표 (2026-11-30, 사용자 요청)
+
+| 항목 | 결정 |
+| :--- | :--- |
+| 상호작용 안내 | `ARAPC`가 매 틱 E로 상호작용할 대상(`FindBestInteractable`: 겹친 `IInteractIntf` 중 `CanInteract`이고 가장 가까운 것, E 입력과 같은 규칙)을 찾아 `InteractPromptClass`(`WBP_HUD_InteractPrompt`, `UInteractPromptWdgt`: 키 "E" + 이름)를 대상 위치 + `InteractPromptOffset`(기본 Z 120)을 화면에 투영한 자리에 띄운다. 대상이 바뀔 때 `IInteractIntf::GetInteractLabel`로 문구를 넣는다(비면 위젯의 `DefaultLabel` "상호작용"). 시설 화면·3지선다·교체 팝업이 떠 있으면 숨긴다. `PC_Player`·`PC_Player_Town` 모두 지정. |
+| 이름 | 거점 시설 = `FacilityName`, 바닥 부산물 = `InteractLabelFormat`("{Item} ×{Count}"), 표식 = 표식 행 `DisplayName`, 룬 성소·귀환 지점 = `InteractLabel`, 계단 = `DownLabel`/`UpLabel`. 문구는 각 클래스 `EditDefaultsOnly` 기본값. 새 상호작용 액터는 `GetInteractLabel`만 덮어쓰면 된다. |
+| 월드 이름표 | 맵에 글자를 둘 때 `TextRenderActor`(엔진 기본 글꼴에 한글이 없다)를 쓰지 않고 화면 공간 `UWidgetComponent` + `UWorldLabelWdgt`(`WBP_World_Label`)를 쓴다. 거점 시설은 `NameplateWidget`(Z 280)이 시작할 때 `FacilityName`을 넣는다. |
+
 ### 상호작용(E): 겹침 + 인터페이스 (2026-11-24, M1-3)
 
 조사 키 대상은 `IInteractIntf`로 통일한다. `ARAPC`는 폰과 **겹친** 액터 중 `CanInteract`가 true인 가장 가까운 것 하나에 `Interact`를 부른다. 범위는 각 액터의 겹침 영역(표식은 `InteractSphere`)이 정한다. 룬 성소·발견물(M2)도 이 인터페이스를 구현하면 입력 코드를 고치지 않고 붙는다.
@@ -308,6 +316,8 @@ UUserWidget
 ├ UTownEquipWdgt (abstract, 거점 장착·영구 룬, 본문 T024)            Widget/TownEquipWdgt
 ├ UTownEquipEntryWdgt (abstract, 무기·방어구 한 줄, 본문 T024)       Widget/TownEquipEntryWdgt
 ├ UQuickSlotBarWdgt (abstract, 기본 HUD 퀵슬롯 바, 오른쪽 아래)      Widget/QuickSlotBarWdgt
+├ UInteractPromptWdgt (abstract, 상호작용 안내 "E 이름")                  Widget/InteractPromptWdgt
+├ UWorldLabelWdgt (abstract, 월드 이름표, 화면 공간 위젯 컴포넌트용)      Widget/WorldLabelWdgt
 ├ UTownHUDWdgt (abstract, 거점 HUD: 골드·정산 대기, 본문 T027)          Widget/TownHUDWdgt
 ├ UTownFacilityWdgt (abstract, 거점 시설 화면 기반)                  Widget/TownFacilityWdgt
 │ ├ UTownStorageWdgt (abstract, 창고 5탭, 본문 T027)                  Widget/TownStorageWdgt
@@ -504,18 +514,18 @@ UAttributeSet
 | `/Game/RA/Item/Material/DA_Item_*` · `Item/Recipe/DA_Item_RecipeBook_*_Rare` | `UItemDefinitionDA` | 재료 3종(질긴 가죽 20/8G·강철 주괴 25/10G·룬 원석 35/14G, 구매/판매, MaxStack 10), 희귀 제작서 4종(망치·창·가죽·판금, 판매 60G, `UnlockRecipes` = 같은 이름 제작식). 수치 T029 |
 | `/Game/RA/Recipe/DA_Recipe_*` | `URecipeDefinitionDA` | 14종: 망치·창·가죽·판금 일반/희귀, 영구 룬 6종(`DA_Recipe_Rune_<룬>`). 처음부터 해금 = 일반 망치·일반 가죽·일반 판금·룬 6종(룬은 `UnlockedRunes`로 막힘), 잠금 = 희귀 4종·일반 창(1번 의뢰). 골드·재료 T029 |
 | `/Game/RA/Town/DA_Shop_Town` | `UShopDefinitionDA` | "거점 상점". 진열 = 회복 물약·질긴 가죽·강철 주괴(0) → 룬 원석·탐지 조명탄(누적 120G) → 긴급 귀환 부적(300G). 아이템·장비 매입 |
-| `/Game/RA/Town/Facility/BP_TownFacilityAct_*` | `ATownFacilityAct` | `Storage`(창고 → `WBP_Town_Storage`), `Forge`(대장간 → `WBP_Town_Forge`), `Shop`(상점 → `WBP_Town_Shop`, `DA_Shop_Town`), `Depart`(출정 게시판 → `WBP_Town_Depart`). 레벨에 놓인 인스턴스에도 같은 값을 지정했다 |
+| `/Game/RA/Town/Facility/BP_TownFacilityAct_*` | `ATownFacilityAct` | `Storage`(창고 → `WBP_Town_Storage`), `Forge`(대장간 → `WBP_Town_Forge`), `Shop`(상점 → `WBP_Town_Shop`, `DA_Shop_Town`), `Depart`(출정 게시판 → `WBP_Town_Depart`). 레벨에 놓인 인스턴스에도 같은 값을 지정했다. 이름표 `NameplateWidget.WidgetClass` = `WBP_World_Label`(인스턴스에도) |
 | `/Game/RA/Town/PC_Player_Town` | `ARAPC` (`PC_Player` 복제) | `bCombatInputEnabled`·`bMapInputEnabled` = false, `HUDWidgetClasses` = `WBP_Town_HUD`, `QuickSlotBarClass` 비움 |
-| `/Game/RA/Town/GM_Town` · `Lvl_Town` | `ARAGM` · (레벨) | M2-3부터 `DefaultPawnClass` = `BP_PlayerChar`, `PlayerControllerClass` = `PC_Player_Town`(이전 `PC_Town`·폰 없음). 레벨: 바닥 큐브 4000×4000(윗면 Z 0), `PlayerStart`(0, 0, 92), 시설 창고(800, −800)·대장간(800, 0)·상점(800, 800)·출정 게시판(−800, 0)과 이름 `TextRenderActor` |
+| `/Game/RA/Town/GM_Town` · `Lvl_Town` | `ARAGM` · (레벨) | M2-3부터 `DefaultPawnClass` = `BP_PlayerChar`, `PlayerControllerClass` = `PC_Player_Town`(이전 `PC_Town`·폰 없음). 레벨: 바닥 큐브 4000×4000(윗면 Z 0), `PlayerStart`(0, 0, 92), 시설 창고(800, −800)·대장간(800, 0)·상점(800, 800)·출정 게시판(−800, 0)(이름은 시설 이름표) |
 | `/Game/RA/UI/Town/WBP_Town_HUD` · `Storage` · `Depart` · `Shop` · `Forge` | `UTownHUDWdgt` · 시설 화면 | 시설 화면 공통 틀: `Backdrop`(반투명) → `PanelSize`(960×680) → `Panel` → `Content`(머리줄 `TitleText`·`CloseButton`). 창고: 탭 버튼 5개 + `TabSwitcher`(각 탭 ScrollBox 안에 `WBP_Town_EquipWeapon`·`WBP_Town_EquipArmor`·`WBP_Town_StorageRune`·`WBP_Town_ItemGrid`(보기)·`WBP_Town_StoredMapList`). 출정: `DepartList`·`PendingNotice`·보관 지도 목록·준비 칸 수·`LoadoutGrid`(준비 칸, 빼기)·`ConsumableGrid`(창고 소비템, 챙기기). 상점: 골드·누적 거래·다음 해금, 구매/판매 탭, `BuyList`, `EquipmentSellList`, `ItemSellGrid`(판매). 대장간: 골드·`RecipeList`. HUD: 왼쪽 위 골드, 가운데 정산 대기(`PendingSection`), 아래 조작 안내. 배치한 자식 위젯의 클래스 값은 인스턴스에 지정했다 |
 | `/Game/RA/UI/Town/WBP_Town_ItemEntry` · `ItemGrid` · `StoredMapList` · `StorageRune` · `EquipWeapon` · `EquipArmor` · `ShopEntry` · `SellEntry` · `RecipeEntry` | 각 위젯 클래스 | 줄 위젯과 목록. 엔트리 줄(아이템·상점·판매·제작식·장착·보관 지도·출정)은 모두 `EntryRoot`(VerticalBox) → 위쪽 구분선 `Divider`(Image 1px) + 카드 `EntryCard`(Border, 어두운 배경·여백 10/6) 안에 내용(2026-11-30 사용자 요청). `WBP_Town_EquipWeapon` = `WBP_Town_Equip` 복제에서 방어구 목록을 뺀 것, `WBP_Town_EquipArmor` = 방어구 목록만. `WBP_Town_RecipeEntry.ReasonTexts`에 막힌 이유 문구 |
 | `/Game/RA/Test/016_TownEconomy/*` | 테스트 016 | `Lvl_Test_TownEconomy`(`Lvl_Town` 복제, GameMode Override = `GM_Test_TownEconomy`), `GM_Test_TownEconomy`(`GM_Town` 복제: `BP_PlayerChar`·`PC_Player_Town`). 시험 재료는 `DefaultGame.ini` `[/Script/RA.TownDS]` `TestTownItems` |
 | `/Game/RA/Item/Material/DA_Item_*` · `Item/Recipe/DA_Item_RecipeBook_*_Rare` | `UItemDefinitionDA` | 재료 3종(질긴 가죽 20/8G·강철 주괴 25/10G·룬 원석 35/14G, 구매/판매, MaxStack 10), 희귀 제작서 4종(망치·창·가죽·판금, 판매 60G, `UnlockRecipes` = 같은 이름 제작식). 수치 T029 |
 | `/Game/RA/Recipe/DA_Recipe_*` | `URecipeDefinitionDA` | 14종: 망치·창·가죽·판금 일반/희귀, 영구 룬 6종(`DA_Recipe_Rune_<룬>`). 처음부터 해금 = 일반 망치·일반 가죽·일반 판금·룬 6종(룬은 `UnlockedRunes`로 막힘), 잠금 = 희귀 4종·일반 창(1번 의뢰). 골드·재료 T029 |
 | `/Game/RA/Town/DA_Shop_Town` | `UShopDefinitionDA` | "거점 상점". 진열 = 회복 물약·질긴 가죽·강철 주괴(0) → 룬 원석·탐지 조명탄(누적 120G) → 긴급 귀환 부적(300G). 아이템·장비 매입 |
-| `/Game/RA/Town/Facility/BP_TownFacilityAct_*` | `ATownFacilityAct` | `Storage`(창고 → `WBP_Town_Storage`), `Forge`(대장간 → `WBP_Town_Forge`), `Shop`(상점 → `WBP_Town_Shop`, `DA_Shop_Town`), `Depart`(출정 게시판 → `WBP_Town_Depart`). 레벨에 놓인 인스턴스에도 같은 값을 지정했다 |
+| `/Game/RA/Town/Facility/BP_TownFacilityAct_*` | `ATownFacilityAct` | `Storage`(창고 → `WBP_Town_Storage`), `Forge`(대장간 → `WBP_Town_Forge`), `Shop`(상점 → `WBP_Town_Shop`, `DA_Shop_Town`), `Depart`(출정 게시판 → `WBP_Town_Depart`). 레벨에 놓인 인스턴스에도 같은 값을 지정했다. 이름표 `NameplateWidget.WidgetClass` = `WBP_World_Label`(인스턴스에도) |
 | `/Game/RA/Town/PC_Player_Town` | `ARAPC` (`PC_Player` 복제) | `bCombatInputEnabled`·`bMapInputEnabled` = false, `HUDWidgetClasses` = `WBP_Town_HUD`, `QuickSlotBarClass` 비움 |
-| `/Game/RA/Town/GM_Town` · `Lvl_Town` | `ARAGM` · (레벨) | M2-3부터 `DefaultPawnClass` = `BP_PlayerChar`, `PlayerControllerClass` = `PC_Player_Town`(이전 `PC_Town`·폰 없음). 레벨: 바닥 큐브 4000×4000(윗면 Z 0), `PlayerStart`(0, 0, 92), 시설 창고(800, −800)·대장간(800, 0)·상점(800, 800)·출정 게시판(−800, 0)과 이름 `TextRenderActor` |
+| `/Game/RA/Town/GM_Town` · `Lvl_Town` | `ARAGM` · (레벨) | M2-3부터 `DefaultPawnClass` = `BP_PlayerChar`, `PlayerControllerClass` = `PC_Player_Town`(이전 `PC_Town`·폰 없음). 레벨: 바닥 큐브 4000×4000(윗면 Z 0), `PlayerStart`(0, 0, 92), 시설 창고(800, −800)·대장간(800, 0)·상점(800, 800)·출정 게시판(−800, 0)(이름은 시설 이름표) |
 | `/Game/RA/UI/Town/WBP_Town_HUD` · `Storage` · `Depart` · `Shop` · `Forge` | `UTownHUDWdgt` · 시설 화면 | 시설 화면 공통 틀: `Backdrop`(반투명) → `PanelSize`(960×680) → `Panel` → `Content`(머리줄 `TitleText`·`CloseButton`). 창고: 탭 버튼 5개 + `TabSwitcher`(각 탭 ScrollBox 안에 `WBP_Town_EquipWeapon`·`WBP_Town_EquipArmor`·`WBP_Town_StorageRune`·`WBP_Town_ItemGrid`(보기)·`WBP_Town_StoredMapList`). 출정: `DepartList`·`PendingNotice`·보관 지도 목록·준비 칸 수·`LoadoutGrid`(준비 칸, 빼기)·`ConsumableGrid`(창고 소비템, 챙기기). 상점: 골드·누적 거래·다음 해금, 구매/판매 탭, `BuyList`, `EquipmentSellList`, `ItemSellGrid`(판매). 대장간: 골드·`RecipeList`. HUD: 왼쪽 위 골드, 가운데 정산 대기(`PendingSection`), 아래 조작 안내. 배치한 자식 위젯의 클래스 값은 인스턴스에 지정했다 |
 | `/Game/RA/UI/Town/WBP_Town_ItemEntry` · `ItemGrid` · `StoredMapList` · `StorageRune` · `EquipWeapon` · `EquipArmor` · `ShopEntry` · `SellEntry` · `RecipeEntry` | 각 위젯 클래스 | 줄 위젯과 목록. 엔트리 줄(아이템·상점·판매·제작식·장착·보관 지도·출정)은 모두 `EntryRoot`(VerticalBox) → 위쪽 구분선 `Divider`(Image 1px) + 카드 `EntryCard`(Border, 어두운 배경·여백 10/6) 안에 내용(2026-11-30 사용자 요청). `WBP_Town_EquipWeapon` = `WBP_Town_Equip` 복제에서 방어구 목록을 뺀 것, `WBP_Town_EquipArmor` = 방어구 목록만. `WBP_Town_RecipeEntry.ReasonTexts`에 막힌 이유 문구 |
 | `/Game/RA/Test/016_TownEconomy/*` | 테스트 016 | `Lvl_Test_TownEconomy`(`Lvl_Town` 복제, GameMode Override = `GM_Test_TownEconomy`), `GM_Test_TownEconomy`(`GM_Town` 복제: `BP_PlayerChar`·`PC_Player_Town`). 시험 재료는 `DefaultGame.ini` `[/Script/RA.TownDS]` `TestTownItems` |
@@ -673,5 +683,5 @@ UAttributeSet
 - 룬: 룬 6종의 1~3중첩과 3지선다는 M2-1에서 본문(T009~T011)·에셋(T012~T013)까지 붙었다. 불꽃 3중첩·흡혈 처치 회복은 처치 훅(T015)이 붙으면 동작한다. 귀환 시 임시 룬 비우기는 M1-4에 연결했고, 해금률 누적 등 나머지 정산은 M2-6.
 - 던전: 귀환·보관·재출정은 M1-4에서 붙였고 저장은 M2-6에서 붙인다. 내비메시 범위 볼륨은 T017에서 던전·테스트 레벨에 놓는다.
 - 무기 메시 부착(`UWeaponDefinitionDA::Mesh`, `AttachSocketName`)은 데이터만 있고 부착 코드는 아직 없다. 망치 메시가 생기면 추가한다.
-- 거점 경제(M2-3): 통합 완료(테스트 016, 사용자 확인 전). 맵의 시설 이름 3D 표지(`TextRenderActor`)는 엔진 기본 글꼴에 한글이 없어 영어로 둔다(2026-11-30 사용자 결정, 화면 문구는 한국어 그대로). 제작서 아이템은 아직 던전에서 나오지 않는다(T029 제안: 보스 드롭·2층 발견물, M3-1). README 7.3의 1번 의뢰 보상 "가죽/판금 일반 제작서"와 달리 일반 가죽·판금 제작식은 처음부터 해금이다(T029). 개발용 `UTownDS::bGrantTestItems`가 켜져 있다(M2-6 뒤 끄기). 귀환 때 배낭·안전 주머니를 `AddTownItems`로 보관함에 넣는 것과 룬 해금률 누적은 M2-6이라, 그 전에는 개발용 `UTownDS::bGrantTestItems`로 재료·부산물을 지급해 시험한다. 걸어 다니는 거점이 생기면 M1-4 거점 화면(`ATownPC`·`UTownScreenWdgt`)은 테스트 006~008에서만 쓴다.
+- 거점 경제(M2-3): 통합 완료(테스트 016, 사용자 확인 전). 맵의 시설 이름은 3D 글자 대신 화면 공간 이름표(`WBP_World_Label`)로 한국어 표시(아래 "상호작용 안내와 월드 이름표"). 제작서 아이템은 아직 던전에서 나오지 않는다(T029 제안: 보스 드롭·2층 발견물, M3-1). README 7.3의 1번 의뢰 보상 "가죽/판금 일반 제작서"와 달리 일반 가죽·판금 제작식은 처음부터 해금이다(T029). 개발용 `UTownDS::bGrantTestItems`가 켜져 있다(M2-6 뒤 끄기). 귀환 때 배낭·안전 주머니를 `AddTownItems`로 보관함에 넣는 것과 룬 해금률 누적은 M2-6이라, 그 전에는 개발용 `UTownDS::bGrantTestItems`로 재료·부산물을 지급해 시험한다. 걸어 다니는 거점이 생기면 M1-4 거점 화면(`ATownPC`·`UTownScreenWdgt`)은 테스트 006~008에서만 쓴다.
 - 장비(M2-2): 새 게임 지급은 일반 망치 한 자루뿐이라, 제작(M2-3) 전까지는 개발용 `UEquipmentDS::bGrantTestEquipment`(현재 켜짐, Shipping 빌드는 무시)가 시험 장비(일반 창·희귀 망치·일반 가죽·희귀 판금, 룬 불꽃·수호·돌풍)를 더 지급해 거점 장착을 시험한다. M2-3 뒤 끄거나 지운다. 던전만 볼 때는 테스트 015의 `bApplyTestLoadout`. 가죽 `Leather.DodgeCooldownRatio`는 회피 쿨다운 배율 속성이 없어 연결하지 않았다(`UDodgeGA` 연동 필요). 판금 전설 `Plate.BossShieldRatio`는 M3-1 보스전 시작 보호막에서 쓴다(수호 룬 `Shield` Override와 겹치지 않게 처리 필요, T025 보고). 소켓 칸(76px)이 5칸 이상이면 배낭 화면 폭(320)을 넘는다(영웅·전설 무기, M2-3 이후 필요하면 `SocketContainer`를 WrapBox로).

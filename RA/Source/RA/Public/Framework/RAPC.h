@@ -17,6 +17,7 @@ class UQuickSlotBarWdgt;
 class ALootDropAct;
 class ATownFacilityAct;
 class UTownFacilityWdgt;
+class UInteractPromptWdgt;
 struct FInputActionValue;
 
 /**
@@ -53,6 +54,9 @@ struct FInputActionValue;
  *     SetFacility, 지도는 닫고 입력 모드는 FInputModeGameAndUI(포커스 = 화면), bPauseWhileFacility면 멈춘다. 떠 있는 동안 이동·공격·회피·조사·
  *     퀵슬롯·지도 입력은 무시한다. 화면의 OnCloseRequested(닫기 버튼) 또는 Esc → CloseFacilityScreen → 내리고 멈춤·입력 모드를 되돌린다.
  *     3지선다·교체 팝업이 떠 있으면 열지 않는다. 한 번에 하나만.
+ * - 상호작용 안내 (2026-11-30 사용자 요청): 매 틱 E로 상호작용할 대상(FindBestInteractable, OnInteract와 같은 규칙)이 있으면
+ *   InteractPromptClass(WBP_HUD_InteractPrompt) 위젯을 띄워 대상 위치 + InteractPromptOffset을 화면에 투영한 자리에 두고,
+ *   대상이 바뀔 때 IInteractIntf::GetInteractLabel로 문구를 넣는다. 대상이 없거나 시설 화면·3지선다·교체 팝업이 떠 있으면 숨긴다.
  * 입력 에셋과 조준 설정은 블루프린트 기본값에서 지정한다.
  */
 UCLASS(abstract)
@@ -213,6 +217,17 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "UI")
 	int32 HUDWidgetZOrder = 1;
 
+	/** 상호작용 안내 위젯 (WBP_HUD_InteractPrompt). 비우면 띄우지 않는다 */
+	UPROPERTY(EditDefaultsOnly, Category = "UI")
+	TSubclassOf<UInteractPromptWdgt> InteractPromptClass;
+
+	/** 대상 액터 위치에서 이만큼 위를 화면에 투영한 자리에 안내를 둔다 */
+	UPROPERTY(EditDefaultsOnly, Category = "UI")
+	FVector InteractPromptOffset = FVector(0.f, 0.f, 120.f);
+
+	UPROPERTY(EditDefaultsOnly, Category = "UI")
+	int32 InteractPromptZOrder = 5;
+
 	/** 시설 화면의 뷰포트 Z 순서 */
 	UPROPERTY(EditDefaultsOnly, Category = "UI")
 	int32 FacilityWidgetZOrder = 15;
@@ -259,6 +274,17 @@ private:
 	TObjectPtr<UQuickSlotBarWdgt> QuickSlotBar;
 
 	void HandleFacilityCloseRequested(UTownFacilityWdgt* Screen);
+
+	/** 폰과 겹친 IInteractIntf 액터 중 CanInteract이고 가장 가까운 것. 없으면 nullptr */
+	AActor* FindBestInteractable() const;
+
+	/** 상호작용 안내 위젯 표시·위치·문구 (PlayerTick) */
+	void UpdateInteractPrompt();
+
+	UPROPERTY(Transient)
+	TObjectPtr<UInteractPromptWdgt> InteractPrompt;
+
+	TWeakObjectPtr<AActor> InteractPromptTarget;
 
 	UPROPERTY(Transient)
 	TObjectPtr<UTownFacilityWdgt> FacilityWidget;

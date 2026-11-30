@@ -38,6 +38,7 @@ public:
 
 	virtual bool CanInteract_Implementation(APawn* InstigatorPawn) const override;
 	virtual void Interact_Implementation(APawn* InstigatorPawn) override;
+	virtual FText GetInteractLabel_Implementation(APawn* InstigatorPawn) const override;
 
 	UFUNCTION(BlueprintPure, Category = "Loot")
 	FPrimaryAssetId GetItemId() const { return ItemId; }
@@ -46,6 +47,10 @@ public:
 	int32 GetCount() const { return Count; }
 
 protected:
+	/** {Item} {Count} */
+	UPROPERTY(EditDefaultsOnly, Category = "Interact")
+	FText InteractLabelFormat = NSLOCTEXT("Interact", "Loot", "{Item} ×{Count}");
+
 	virtual void BeginPlay() override;
 
 	/** 값이 정해진 뒤 (BP 연출) */

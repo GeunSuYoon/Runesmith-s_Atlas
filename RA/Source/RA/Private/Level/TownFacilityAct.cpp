@@ -4,6 +4,7 @@
 #include "AbilitySystemComponent.h"
 #include "Components/SphereComponent.h"
 #include "Components/StaticMeshComponent.h"
+#include "Components/WidgetComponent.h"
 #include "Engine/DataAsset.h"
 #include "Engine/StaticMesh.h"
 #include "Framework/RAPC.h"
@@ -12,6 +13,7 @@
 #include "Materials/MaterialInterface.h"
 #include "UObject/ConstructorHelpers.h"
 #include "Widget/TownFacilityWdgt.h"
+#include "Widget/WorldLabelWdgt.h"
 
 ATownFacilityAct::ATownFacilityAct()
 {
@@ -45,6 +47,22 @@ ATownFacilityAct::ATownFacilityAct()
 	InteractSphere->SetCollisionResponseToAllChannels(ECR_Ignore);
 	InteractSphere->SetCollisionResponseToChannel(ECC_Pawn, ECR_Overlap);
 	InteractSphere->SetGenerateOverlapEvents(true);
+
+	NameplateWidget = CreateDefaultSubobject<UWidgetComponent>(TEXT("NameplateWidget"));
+	NameplateWidget->SetupAttachment(Root);
+	NameplateWidget->SetRelativeLocation(FVector(0.f, 0.f, 280.f));
+	NameplateWidget->SetWidgetSpace(EWidgetSpace::Screen);
+	NameplateWidget->SetDrawAtDesiredSize(true);
+	NameplateWidget->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+}
+
+void ATownFacilityAct::BeginPlay()
+{
+	Super::BeginPlay();
+	if (UWorldLabelWdgt* Label = Cast<UWorldLabelWdgt>(NameplateWidget->GetUserWidgetObject()))
+	{
+		Label->SetLabel(FacilityName);
+	}
 }
 
 bool ATownFacilityAct::CanInteract_Implementation(APawn* InstigatorPawn) const
@@ -70,4 +88,9 @@ void ATownFacilityAct::Interact_Implementation(APawn* InstigatorPawn)
 	{
 		OnFacilityOpened(InstigatorPawn);
 	}
+}
+
+FText ATownFacilityAct::GetInteractLabel_Implementation(APawn* InstigatorPawn) const
+{
+	return FacilityName;
 }

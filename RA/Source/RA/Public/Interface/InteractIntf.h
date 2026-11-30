@@ -29,4 +29,13 @@ public:
 	/** 상호작용을 실행한다. */
 	UFUNCTION(BlueprintNativeEvent, BlueprintCallable, Category = "Interact")
 	void Interact(APawn* InstigatorPawn);
+
+	/**
+	 * 상호작용 안내에 보일 이름 (M2-3, 2026-11-30 사용자 요청: 가까이 가면 상호작용 위젯). 예: "상점", "벌레 껍질 ×2".
+	 * ARAPC가 지금 E로 상호작용할 대상의 이 값을 UInteractPromptWdgt에 넘긴다. 비어 있으면 위젯의 기본 문구를 쓴다.
+	 * 문구는 각 액터의 데이터(시설 이름·아이템 이름·표식 행 이름) 또는 EditDefaultsOnly FText에서 가져온다.
+	 */
+	UFUNCTION(BlueprintNativeEvent, BlueprintCallable, Category = "Interact")
+	FText GetInteractLabel(APawn* InstigatorPawn) const;
+	virtual FText GetInteractLabel_Implementation(APawn* InstigatorPawn) const { return FText::GetEmpty(); }
 };

@@ -91,3 +91,8 @@ void ADungeonReturnAct::BeginPlay()
 		Material->SetVectorParameterValue(ReturnColorParamName, ReturnColor);
 	}
 }
+
+FText ADungeonReturnAct::GetInteractLabel_Implementation(APawn* InstigatorPawn) const
+{
+	return InteractLabel;
+}

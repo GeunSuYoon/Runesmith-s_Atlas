@@ -7,6 +7,7 @@
 
 class UPrimaryDataAsset;
 class USphereComponent;
+class UWidgetComponent;
 class UStaticMeshComponent;
 class UTownFacilityWdgt;
 
@@ -43,8 +44,11 @@ public:
 	virtual bool CanInteract_Implementation(APawn* InstigatorPawn) const override;
 	/** 폰의 컨트롤러가 ARAPC면 OpenFacilityScreen(this), 열렸으면 OnFacilityOpened */
 	virtual void Interact_Implementation(APawn* InstigatorPawn) override;
+	virtual FText GetInteractLabel_Implementation(APawn* InstigatorPawn) const override;
 
 protected:
+	virtual void BeginPlay() override;
+
 	/** 화면이 열린 직후 (BP 연출: NPC 인사 등) */
 	UFUNCTION(BlueprintImplementableEvent, Category = "Town Facility")
 	void OnFacilityOpened(APawn* InstigatorPawn);
@@ -72,4 +76,11 @@ private:
 	/** 사용 범위. 플레이어 캡슐이 이 구와 겹치면 E로 연다 */
 	UPROPERTY(VisibleAnywhere, Category = "Town Facility")
 	TObjectPtr<USphereComponent> InteractSphere;
+
+	/**
+	 * 머리 위 이름표 (화면 공간, 2026-11-30 사용자 요청). 위젯 클래스는 BP 컴포넌트에서 WBP_World_Label(UWorldLabelWdgt)로 지정한다.
+	 * BeginPlay에서 위젯이 UWorldLabelWdgt면 SetLabel(FacilityName).
+	 */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Town Facility", meta = (AllowPrivateAccess = "true"))
+	TObjectPtr<UWidgetComponent> NameplateWidget;
 };

@@ -9,6 +9,7 @@
 #include "Item/LootDropAct.h"
 #include "Level/TownFacilityAct.h"
 #include "Widget/TownFacilityWdgt.h"
+#include "Widget/InteractPromptWdgt.h"
 #include "Widget/InventoryReplaceWdgt.h"
 #include "Data/RuneDefinitionDA.h"
 #include "Engine/AssetManager.h"
@@ -40,6 +41,7 @@ void ARAPC::PlayerTick(float DeltaTime)
 	{
 		UpdateFaceCursor(DeltaTime);
 	}
+	UpdateInteractPrompt();
 }
 
 void ARAPC::UpdateFaceCursor(float DeltaTime)
@@ -282,25 +284,7 @@ void ARAPC::OnInteract()
 		return;
 	}
 
-	// 폰과 겹친 상호작용 액터 중 가장 가까운 것 하나
-	TArray<AActor*> Overlapping;
-	ControlledPawn->GetOverlappingActors(Overlapping);
-
-	AActor* Best = nullptr;
-	double BestDistSq = TNumericLimits<double>::Max();
-	for (AActor* Actor : Overlapping)
-	{
-		if (!Actor || !Actor->Implements<UInteractIntf>() || !IInteractIntf::Execute_CanInteract(Actor, ControlledPawn))
-		{
-			continue;
-		}
-		const double DistSq = FVector::DistSquared2D(Actor->GetActorLocation(), ControlledPawn->GetActorLocation());
-		if (DistSq < BestDistSq)
-		{
-			BestDistSq = DistSq;
-			Best = Actor;
-		}
-	}
+	AActor* Best = FindBestInteractable();
 
 	if (Best)
 	{
@@ -781,4 +765,81 @@ void ARAPC::HandleFacilityCloseRequested(UTownFacilityWdgt* Screen)
 	{
 		CloseFacilityScreen();
 	}
+}
+
+// ---- 상호작용 안내 ----
+
+AActor* ARAPC::FindBestInteractable() const
+{
+	APawn* ControlledPawn = GetPawn();
+	if (!ControlledPawn)
+	{
+		return nullptr;
+	}
+
+	// 폰과 겹친 상호작용 액터 중 가장 가까운 것 하나
+	TArray<AActor*> Overlapping;
+	ControlledPawn->GetOverlappingActors(Overlapping);
+
+	AActor* Best = nullptr;
+	double BestDistSq = TNumericLimits<double>::Max();
+	for (AActor* Actor : Overlapping)
+	{
+		if (!Actor || !Actor->Implements<UInteractIntf>() || !IInteractIntf::Execute_CanInteract(Actor, ControlledPawn))
+		{
+			continue;
+		}
+		const double DistSq = FVector::DistSquared2D(Actor->GetActorLocation(), ControlledPawn->GetActorLocation());
+		if (DistSq < BestDistSq)
+		{
+			BestDistSq = DistSq;
+			Best = Actor;
+		}
+	}
+	return Best;
+}
+
+void ARAPC::UpdateInteractPrompt()
+{
+	if (!IsLocalController() || !InteractPromptClass)
+	{
+		return;
+	}
+
+	AActor* Target = (IsFacilityOpen() || IsRuneChoiceOpen() || IsReplaceOpen()) ? nullptr : FindBestInteractable();
+	FVector2D ScreenPos;
+	if (Target && !ProjectWorldLocationToScreen(Target->GetActorLocation() + InteractPromptOffset, ScreenPos, true))
+	{
+		Target = nullptr;
+	}
+
+	if (!Target)
+	{
+		if (InteractPrompt && InteractPrompt->IsInViewport())
+		{
+			InteractPrompt->RemoveFromParent();
+		}
+		InteractPromptTarget.Reset();
+		return;
+	}
+
+	if (!InteractPrompt)
+	{
+		InteractPrompt = CreateWidget<UInteractPromptWdgt>(this, InteractPromptClass);
+		if (!InteractPrompt)
+		{
+			return;
+		}
+		InteractPrompt->SetAlignmentInViewport(FVector2D(0.5f, 1.f));
+	}
+	if (!InteractPrompt->IsInViewport())
+	{
+		InteractPrompt->AddToViewport(InteractPromptZOrder);
+	}
+	if (InteractPromptTarget.Get() != Target)
+	{
+		InteractPromptTarget = Target;
+		InteractPrompt->SetLabel(IInteractIntf::Execute_GetInteractLabel(Target, GetPawn()));
+	}
+	InteractPrompt->SetPositionInViewport(ScreenPos, false);
 }
