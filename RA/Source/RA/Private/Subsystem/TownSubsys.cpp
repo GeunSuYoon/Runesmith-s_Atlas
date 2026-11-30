@@ -171,6 +171,19 @@ void UTownSubsys::Initialize(FSubsystemCollectionBase& Collection)
 	{
 		Expedition->OnTownStateChanged.AddUniqueDynamic(this, &UTownSubsys::HandleTownStateChanged);
 	}
+
+#if !UE_BUILD_SHIPPING
+	// 개발용 시험 아이템: 새 게임(보관함·해금 제작식·상점 지출이 모두 빈 상태)일 때만 보통 경로로 넣는다.
+	const UTownDS* TownSettings = GetDefault<UTownDS>();
+	if (Expedition && TownSettings->bGrantTestItems)
+	{
+		const FTownState& State = Expedition->GetTownState();
+		if (State.TownItems.IsEmpty() && State.UnlockedRecipes.IsEmpty() && State.ShopSpent.IsEmpty())
+		{
+			AddTownItems(TownSettings->TestTownItems);
+		}
+	}
+#endif
 }
 
 void UTownSubsys::Deinitialize()

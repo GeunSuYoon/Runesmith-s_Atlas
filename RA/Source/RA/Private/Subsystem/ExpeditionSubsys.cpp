@@ -65,12 +65,7 @@ void UExpeditionSubsys::Initialize(FSubsystemCollectionBase& Collection)
 		// 거점 경제 (M2-3): 해금 룬, 개발용 시험 아이템
 		const UTownDS* Town = GetDefault<UTownDS>();
 		TownState.UnlockedRunes = Town->StartingUnlockedRunes;
-#if !UE_BUILD_SHIPPING
-		if (Town->bGrantTestItems)
-		{
-			TownState.TownItems = Town->TestTownItems;
-		}
-#endif
+		// 시험 아이템(bGrantTestItems)은 UTownSubsys::Initialize가 AddTownItems로 넣는다(제작서 해금 경로를 같이 시험하려고).
 		TownState.bInitialized = true;
 		OnTownStateChanged.Broadcast();
 	}
