@@ -1,11 +1,17 @@
 #include "Data/ItemDefinitionDA.h"
 
+#include "Abilities/GameplayAbility.h"
 #include "Engine/AssetManager.h"
 #include "RA.h"
 
 FPrimaryAssetId UItemDefinitionDA::GetPrimaryAssetId() const
 {
 	return FPrimaryAssetId(TEXT("Item"), GetFName());
+}
+
+bool UItemDefinitionDA::IsUsableConsumable() const
+{
+	return Category == EItemCategory::Consumable && UseAbility != nullptr;
 }
 
 UItemDefinitionDA* UItemDefinitionDA::Resolve(const FPrimaryAssetId& ItemId)

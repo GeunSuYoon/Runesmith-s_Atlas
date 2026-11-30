@@ -50,6 +50,26 @@ namespace
 		return Count - Remaining;
 	}
 
+	/** 이미 그 아이템이 있는 칸에만 MaxStack까지 더 쌓는다(빈 칸은 쓰지 않는다). 넣은 개수 */
+	int32 StackOnto(TArray<FItemStack>& Slots, FPrimaryAssetId ItemId, int32 Count, int32 MaxStack)
+	{
+		int32 Remaining = Count;
+		for (FItemStack& Slot : Slots)
+		{
+			if (Remaining == 0)
+			{
+				break;
+			}
+			if (!Slot.IsEmpty() && Slot.ItemId == ItemId && Slot.Count < MaxStack)
+			{
+				const int32 Added = FMath::Min(Remaining, MaxStack - Slot.Count);
+				Slot.Count += Added;
+				Remaining -= Added;
+			}
+		}
+		return Count - Remaining;
+	}
+
 	bool IsAvailableDrop(const ALootDropAct* Drop)
 	{
 		return IsValid(Drop) && !Drop->IsActorBeingDestroyed() && Drop->GetCount() > 0;
@@ -66,6 +86,7 @@ void UInventoryComp::BeginPlay()
 	Super::BeginPlay();
 	BackpackSlots.SetNum(GetBackpackSlotCount());
 	SafePouchSlots.SetNum(GetSafePouchSlotCount());
+	QuickSlots.SetNum(GetQuickSlotCount());
 	const UGameInstance* Game = GetWorld()->GetGameInstance();
 	const UExpeditionSubsys* Expedition = Game ? Game->GetSubsystem<UExpeditionSubsys>() : nullptr;
 	const TArray<FItemStack>& Items = Expedition && Expedition->IsExpeditionActive()
@@ -85,7 +106,8 @@ int32 UInventoryComp::AddItem(FPrimaryAssetId ItemId, int32 Count)
 		return 0;
 	}
 	const int32 Allowed = AllowedCount(*this, *Definition, Count);
-	const int32 Added = FillBackpack(BackpackSlots, ItemId, Allowed, Definition->MaxStack);
+	const int32 Stacked = StackOnto(QuickSlots, ItemId, Allowed, Definition->MaxStack);
+	const int32 Added = Stacked + FillBackpack(BackpackSlots, ItemId, Allowed - Stacked, Definition->MaxStack);
 	UE_LOG(LogRA, Log, TEXT("[Inventory] Added %d/%d %s (allowed %d)"), Added, Count, *ItemId.ToString(), Allowed);
 	if (Added > 0)
 	{
@@ -97,11 +119,13 @@ int32 UInventoryComp::AddItem(FPrimaryAssetId ItemId, int32 Count)
 bool UInventoryComp::CanAddAny(FPrimaryAssetId ItemId) const
 {
 	const UItemDefinitionDA* Definition = UItemDefinitionDA::Resolve(ItemId);
-	return Definition && Definition->MaxStack > 0 && AllowedCount(*this, *Definition, 1) > 0
-		&& BackpackSlots.ContainsByPredicate([&](const FItemStack& Slot)
-		{
-			return Slot.IsEmpty() || (Slot.ItemId == ItemId && Slot.Count < Definition->MaxStack);
-		});
+	if (!Definition || Definition->MaxStack <= 0 || AllowedCount(*this, *Definition, 1) == 0)
+	{
+		return false;
+	}
+	const auto HasRoom = [&](const FItemStack& Slot) { return !Slot.IsEmpty() && Slot.ItemId == ItemId && Slot.Count < Definition->MaxStack; };
+	return QuickSlots.ContainsByPredicate(HasRoom)
+		|| BackpackSlots.ContainsByPredicate([&](const FItemStack& Slot) { return Slot.IsEmpty() || HasRoom(Slot); });
 }
 
 bool UInventoryComp::TryPickup(ALootDropAct* Drop)
@@ -123,7 +147,8 @@ bool UInventoryComp::TryPickup(ALootDropAct* Drop)
 		UE_LOG(LogRA, Log, TEXT("[Inventory] Expedition limit reached for %s"), *ItemId.ToString());
 		return false;
 	}
-	const int32 Added = FillBackpack(BackpackSlots, ItemId, Allowed, Definition->MaxStack);
+	const int32 Stacked = StackOnto(QuickSlots, ItemId, Allowed, Definition->MaxStack);
+	const int32 Added = Stacked + FillBackpack(BackpackSlots, ItemId, Allowed - Stacked, Definition->MaxStack);
 	if (Added == 0)
 	{
 		UE_LOG(LogRA, Log, TEXT("[Inventory] Backpack full for %s"), *ItemId.ToString());
@@ -150,7 +175,18 @@ bool UInventoryComp::ReplaceWithDrop(EInventorySection Section, int32 Index, ALo
 		Slots[Index] = Previous;
 		return TryPickup(Drop);
 	}
-	UE_LOG(LogRA, Log, TEXT("[Inventory] Replacing slot %d, discarding %d %s"), Index, Previous.Count, *Previous.ItemId.ToString());
+
+	// 꺼낸 아이템은 버리지 않고 주운 드롭 자리에 같은 드롭 클래스로 떨어뜨린다(2026-11-30 사용자 결정).
+	if (!Previous.IsEmpty())
+	{
+		FActorSpawnParameters Params;
+		Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+		if (ALootDropAct* Dropped = GetWorld()->SpawnActor<ALootDropAct>(Drop->GetClass(), Drop->GetActorLocation(), FRotator::ZeroRotator, Params))
+		{
+			Dropped->InitializeDrop(Previous.ItemId, Previous.Count);
+		}
+	}
+	UE_LOG(LogRA, Log, TEXT("[Inventory] Replacing slot %d, dropped %d %s on the ground"), Index, Previous.Count, *Previous.ItemId.ToString());
 	return TryPickup(Drop);
 }
 
@@ -181,6 +217,12 @@ bool UInventoryComp::MoveSlot(EInventorySection FromSection, int32 FromIndex, EI
 	{
 		return false;
 	}
+	// 퀵슬롯에는 쓸 수 있는 소모품만 들어간다(맞바꿀 때 반대쪽으로 가는 아이템도 같다).
+	if (!CanPlaceInSection(From, ToSection) || !CanPlaceInSection(To, FromSection))
+	{
+		UE_LOG(LogRA, Log, TEXT("[Inventory] Only usable consumables can go into quick slots."));
+		return false;
+	}
 	if (!To.IsEmpty() && From.ItemId == To.ItemId)
 	{
 		const UItemDefinitionDA* Definition = UItemDefinitionDA::Resolve(From.ItemId);
@@ -206,24 +248,12 @@ bool UInventoryComp::MoveSlot(EInventorySection FromSection, int32 FromIndex, EI
 
 bool UInventoryComp::UseQuickSlot(int32 QuickSlot)
 {
-	if (QuickSlot <= 0)
+	if (!QuickSlots.IsValidIndex(QuickSlot - 1) || QuickSlots[QuickSlot - 1].IsEmpty())
 	{
+		UE_LOG(LogRA, Verbose, TEXT("[Inventory] No item in quick slot %d"), QuickSlot);
 		return false;
 	}
-	for (EInventorySection Section : {EInventorySection::Backpack, EInventorySection::SafePouch})
-	{
-		const TArray<FItemStack>& Slots = GetSlots(Section);
-		for (int32 Index = 0; Index < Slots.Num(); ++Index)
-		{
-			const UItemDefinitionDA* Definition = Slots[Index].IsEmpty() ? nullptr : UItemDefinitionDA::Resolve(Slots[Index].ItemId);
-			if (Definition && Definition->QuickSlot == QuickSlot)
-			{
-				return UseSlot(Section, Index);
-			}
-		}
-	}
-	UE_LOG(LogRA, Verbose, TEXT("[Inventory] No item in quick slot %d"), QuickSlot);
-	return false;
+	return UseSlot(EInventorySection::QuickSlot, QuickSlot - 1);
 }
 
 bool UInventoryComp::UseSlot(EInventorySection Section, int32 Index)
@@ -290,13 +320,14 @@ FInventorySnapshot UInventoryComp::GetSnapshot() const
 	FInventorySnapshot Snapshot;
 	Snapshot.Backpack = BackpackSlots;
 	Snapshot.SafePouch = SafePouchSlots;
+	Snapshot.QuickSlots = QuickSlots;
 	return Snapshot;
 }
 
 int32 UInventoryComp::CountItem(FPrimaryAssetId ItemId) const
 {
 	int64 Held = 0;
-	for (EInventorySection Section : {EInventorySection::Backpack, EInventorySection::SafePouch})
+	for (EInventorySection Section : {EInventorySection::Backpack, EInventorySection::SafePouch, EInventorySection::QuickSlot})
 	{
 		for (const FItemStack& Slot : GetSlots(Section))
 		{
@@ -311,7 +342,22 @@ int32 UInventoryComp::CountItem(FPrimaryAssetId ItemId) const
 
 const TArray<FItemStack>& UInventoryComp::GetSlots(EInventorySection Section) const
 {
-	return Section == EInventorySection::SafePouch ? SafePouchSlots : BackpackSlots;
+	switch (Section)
+	{
+	case EInventorySection::SafePouch: return SafePouchSlots;
+	case EInventorySection::QuickSlot: return QuickSlots;
+	default: return BackpackSlots;
+	}
+}
+
+bool UInventoryComp::CanPlaceInSection(const FItemStack& Stack, EInventorySection Section)
+{
+	if (Stack.IsEmpty() || Section != EInventorySection::QuickSlot)
+	{
+		return true;
+	}
+	const UItemDefinitionDA* Definition = UItemDefinitionDA::Resolve(Stack.ItemId);
+	return Definition && Definition->IsUsableConsumable();
 }
 
 FItemStack UInventoryComp::GetSlot(EInventorySection Section, int32 Index) const
@@ -322,7 +368,12 @@ FItemStack UInventoryComp::GetSlot(EInventorySection Section, int32 Index) const
 
 TArray<FItemStack>& UInventoryComp::GetMutableSlots(EInventorySection Section)
 {
-	return Section == EInventorySection::SafePouch ? SafePouchSlots : BackpackSlots;
+	switch (Section)
+	{
+	case EInventorySection::SafePouch: return SafePouchSlots;
+	case EInventorySection::QuickSlot: return QuickSlots;
+	default: return BackpackSlots;
+	}
 }
 
 void UInventoryComp::BroadcastChanged()

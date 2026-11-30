@@ -20,6 +20,7 @@
 #include "InputActionValue.h"
 #include "Interface/InteractIntf.h"
 #include "Widget/DungeonMapWdgt.h"
+#include "Widget/QuickSlotBarWdgt.h"
 #include "Widget/RuneChoiceWdgt.h"
 #include "RA.h"
 
@@ -100,7 +101,19 @@ bool ARAPC::GetCursorAimYaw(float& OutYaw) const
 void ARAPC::BeginPlay()
 {
 	Super::BeginPlay();
+	if (IsLocalController() && QuickSlotBarClass)
+	{
+		QuickSlotBar = CreateWidget<UQuickSlotBarWdgt>(this, QuickSlotBarClass);
+		if (QuickSlotBar)
+		{
+			QuickSlotBar->AddToViewport(QuickSlotBarZOrder);
+		}
+	}
 	BindInventory(GetPawn());
+	if (QuickSlotBar)
+	{
+		QuickSlotBar->BindInventory(BoundInventory.Get());
+	}
 
 	// 이전 레벨(거점 화면 등)이 남긴 UI 전용 입력 모드를 게임 입력으로 되돌린다. 입력 모드는 레벨을 옮겨도 뷰포트에 남는다.
 	if (IsLocalController())
@@ -315,6 +328,11 @@ void ARAPC::OnMapFloor(const FInputActionValue& Value)
 void ARAPC::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
 	BindInventory(nullptr);
+	if (QuickSlotBar)
+	{
+		QuickSlotBar->RemoveFromParent();
+		QuickSlotBar = nullptr;
+	}
 	HandleReplaceClosed();
 	if (URuneChoiceSubsys* RuneChoice = GetWorld()->GetSubsystem<URuneChoiceSubsys>())
 	{
@@ -433,6 +451,10 @@ void ARAPC::BindInventory(APawn* InPawn)
 	if (Inventory)
 	{
 		Inventory->OnPickupBlocked.AddUniqueDynamic(this, &ARAPC::HandlePickupBlocked);
+	}
+	if (QuickSlotBar)
+	{
+		QuickSlotBar->BindInventory(Inventory);
 	}
 }
 

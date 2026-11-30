@@ -28,12 +28,13 @@ class UTextBlock;
  * - RefreshSelection: 칸마다 SetSelected. SelectedNameText·SelectedDescriptionText(있으면)에 선택 아이템 DisplayName·Description(없으면 비움).
  *   버튼 보이기(Visible/Collapsed, 2026-11-26 사용자 결정):
  *   - Discard·Move = 선택이 있을 때.
- *   - Use = 선택 아이템 정의에 UseAbility가 있고 QuickSlot == 0일 때만(1·2·3 퀵슬롯에 올라간 소비템은 키로 쓰므로 버리기만 보인다).
- *     그래서 퀵슬롯이 없는 소비템은 [버리기]와 [사용]이 함께 보이고, 그 밖의 아이템은 [버리기]만 보인다.
+ *   - Use = 선택 아이템이 쓸 수 있는 소모품(IsUsableConsumable)일 때(어느 구역이든, 2026-11-30 사용자 결정).
+ * - 퀵슬롯 구역(QuickSlotContainer, 있으면): 키 1·2·3 칸. 소모품을 끌어다 놓아 플레이어가 자유롭게 지정한다(소모품만 들어간다, MoveSlot이 막는다).
  * - DiscardButton: 선택 칸 DiscardSlot(즉시 파기, 바닥에 떨어뜨리지 않는다). 선택을 푼다.
  * - 끌기: 칸끼리는 UInventorySlotWdgt가 MoveSlot, 지도 쪽 버리기 구역(UInventoryDiscardZoneWdgt)에 놓으면 DiscardSlot.
  *   둘 다 OnInventoryChanged로 이 화면이 다시 채워진다.
- * - MoveButton: 선택 칸을 반대 구역으로 MoveSlot(반대 구역의 첫 빈 칸, 없으면 반대 구역 0번 칸과 맞바꿈). 선택을 옮긴 칸으로.
+ * - MoveButton: 선택 칸을 반대 구역으로 MoveSlot(배낭 ↔ 안전 주머니, 퀵슬롯이면 배낭으로. 반대 구역의 첫 빈 칸, 없으면 0번 칸과 맞바꿈).
+ *   선택을 옮긴 칸으로.
  * - UseButton: 선택 칸 UseSlot.
  * - PlaceholderText는 쓰지 않는다(있으면 Collapsed).
  */
@@ -59,6 +60,10 @@ protected:
 	/** 안전 주머니 칸을 담는 패널 */
 	UPROPERTY(meta = (BindWidgetOptional))
 	TObjectPtr<UPanelWidget> SafePouchContainer;
+
+	/** 퀵슬롯 칸(키 1·2·3)을 담는 패널. 칸 위젯의 KeyText에 번호가 나온다 */
+	UPROPERTY(meta = (BindWidgetOptional))
+	TObjectPtr<UPanelWidget> QuickSlotContainer;
 
 	/** M1 안내 문구 (M2-5부터 숨긴다) */
 	UPROPERTY(meta = (BindWidgetOptional))
@@ -128,4 +133,7 @@ private:
 
 	UPROPERTY(Transient)
 	TArray<TObjectPtr<UInventorySlotWdgt>> SafePouchSlots;
+
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<UInventorySlotWdgt>> QuickSlotWidgets;
 };

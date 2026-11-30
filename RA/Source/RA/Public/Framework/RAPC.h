@@ -13,6 +13,7 @@ class URuneChoiceWdgt;
 class URuneDefinitionDA;
 class UInventoryComp;
 class UInventoryReplaceWdgt;
+class UQuickSlotBarWdgt;
 class ALootDropAct;
 struct FInputActionValue;
 
@@ -35,7 +36,8 @@ struct FInputActionValue;
  *   위젯이 떠 있는 동안 공격·회피·조사 입력은 무시한다.
  * - 배낭 (M2-5, 본문 T021):
  *   - 지도(Tab)가 떠 있는 동안 공격 입력은 무시한다(배낭 칸 클릭이 공격으로 나가지 않게). 이동·회피는 그대로.
- *   - 퀵슬롯: QuickSlotActions[i](IA_QuickSlot1~3) → 폰 UInventoryComp::UseQuickSlot(i + 1). 3지선다·교체 팝업이 떠 있으면 무시.
+ *   - 퀵슬롯: QuickSlotActions[i](IA_QuickSlot1~3) → 폰 UInventoryComp::UseQuickSlot(i + 1)(퀵슬롯 구역 i번 칸). 3지선다·교체 팝업이 떠 있으면 무시.
+ *     QuickSlotBarClass(WBP_HUD_QuickSlotBar)를 BeginPlay에 만들어 늘 띄우고 BindInventory 때 같은 인벤토리에 묶는다(2026-11-30 사용자 결정).
  *   - 교체 팝업: OnPossess·BeginPlay에서 폰의 UInventoryComp::OnPickupBlocked를 구독(폰이 바뀌면 다시)하고, 오면
  *     ReplaceWidgetClass(WBP_Inventory_Replace)를 만들어 ReplaceWidgetZOrder로 띄우고 Open(인벤토리, Drop).
  *     이미 떠 있으면 무시. 3지선다와 같은 입력 모드·커서 처리, bPauseWhileReplace면 게임을 멈춘다.
@@ -144,6 +146,13 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "UI")
 	int32 ReplaceWidgetZOrder = 20;
 
+	/** 기본 HUD 퀵슬롯 바(WBP_HUD_QuickSlotBar, 오른쪽 아래). BeginPlay에 만들어 늘 띄우고 폰의 인벤토리에 묶는다. 비우면 띄우지 않는다 */
+	UPROPERTY(EditDefaultsOnly, Category = "UI")
+	TSubclassOf<UQuickSlotBarWdgt> QuickSlotBarClass;
+
+	UPROPERTY(EditDefaultsOnly, Category = "UI")
+	int32 QuickSlotBarZOrder = 1;
+
 	/** true면 교체 팝업이 떠 있는 동안 게임을 멈춘다 */
 	UPROPERTY(EditDefaultsOnly, Category = "UI")
 	bool bPauseWhileReplace = true;
@@ -181,6 +190,9 @@ private:
 
 	UPROPERTY(Transient)
 	TObjectPtr<UInventoryReplaceWdgt> ReplaceWidget;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UQuickSlotBarWdgt> QuickSlotBar;
 
 	void OnMove(const FInputActionValue& Value);
 	void OnDodge();

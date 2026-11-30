@@ -32,6 +32,11 @@ enum class EInventorySection : uint8
 	Backpack,
 	/** 안전 주머니: 사망해도 보존한다 */
 	SafePouch,
+	/**
+	 * 퀵슬롯(키 1·2·3, 2026-11-30 사용자 결정): 쓸 수 있는 소모품(UseAbility가 있는 Consumable)만 올린다.
+	 * 어느 소모품이든 어느 칸에나 올릴 수 있다. 배낭과 같이 사망하면 잃는다(M2-6).
+	 */
+	QuickSlot,
 };
 
 /** 배낭·안전 주머니 내용 그대로 (칸 순서 유지). 귀환 정산(M2-6)과 출정 준비물(M2-3)에 쓴다 */
@@ -45,4 +50,7 @@ struct RA_API FInventorySnapshot
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Inventory")
 	TArray<FItemStack> SafePouch;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Inventory")
+	TArray<FItemStack> QuickSlots;
 };

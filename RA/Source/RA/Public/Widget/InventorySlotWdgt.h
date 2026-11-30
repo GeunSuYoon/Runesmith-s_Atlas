@@ -62,6 +62,10 @@ protected:
 	UPROPERTY(meta = (BindWidgetOptional))
 	TObjectPtr<UTextBlock> NameText;
 
+	/** 퀵슬롯 칸이면 키 번호(1·2·3), 아니면 숨긴다 */
+	UPROPERTY(meta = (BindWidgetOptional))
+	TObjectPtr<UTextBlock> KeyText;
+
 	/** 선택 표시(테두리 등) */
 	UPROPERTY(meta = (BindWidgetOptional))
 	TObjectPtr<UWidget> SelectedFrame;

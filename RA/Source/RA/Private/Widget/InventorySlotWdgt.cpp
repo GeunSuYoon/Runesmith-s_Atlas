@@ -99,6 +99,12 @@ void UInventorySlotWdgt::SetSlot(EInventorySection InSection, int32 InIndex, con
 	{
 		NameText->SetText(Item ? Item->DisplayName : FText::GetEmpty());
 	}
+	if (KeyText)
+	{
+		const bool bQuickSlot = Section == EInventorySection::QuickSlot && Index >= 0;
+		KeyText->SetText(bQuickSlot ? FText::AsNumber(Index + 1) : FText::GetEmpty());
+		KeyText->SetVisibility(bQuickSlot ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Collapsed);
+	}
 }
 
 void UInventorySlotWdgt::SetSelected(bool bSelected)
