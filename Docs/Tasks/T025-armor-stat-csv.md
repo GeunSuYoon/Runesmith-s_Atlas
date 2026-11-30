@@ -65,3 +65,8 @@
      - **회피 쿨다운 배율 연결:** 현재 `UStatAttrSet`에 회피 쿨다운 배율 속성이 없고 `UDodgeGA::ApplyCooldown`이 `CooldownDuration`을 직접 넘기고 있어, `Leather.DodgeCooldownRatio`를 반영할 속성 또는 `UDodgeGA` 연동이 필요하다.
      - **플레이어 `State.StaggerResist` 실효성:** 현재 `BP_PlayerChar`의 `HitReactComp`는 `StaggerDuration = 0`, `PushDistance = 0`, `HitMontage = 없음`(T017)이라, 플레이어 경직·밀림이 0인 상태에서는 판금 희귀 이상의 `State.StaggerResist`가 체감되지 않는다. 보스 강공격 등에 경직/밀림을 넣거나 플레이어 기본 피격 반응을 조정할 때 함께 검토할 필요가 있다.
 
+
+## 통합 검토 (Claude, 2026-11-30)
+- 수정 범위: CSV·요청서만. 형식은 `Rune/Stack.csv`와 같다(CRLF).
+- 반영: `CT_Armor_Stat`으로 가져와 가죽·판금 GE가 읽는다(GE 레벨 = 등급 번호). 정수 값 표대로 `DA_Armor_Leather`·`DA_Armor_Plate`의 등급별 칸 보너스·경직 저항 태그를 넣었다.
+- 보류: `Leather.DodgeCooldownRatio`(회피 쿨다운 배율 속성 없음), `Plate.BossShieldRatio`(M3-1). 무적 시간 0.8초 조정 의견은 M3-3 밸런스 때 본다.

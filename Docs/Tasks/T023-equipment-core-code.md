@@ -90,3 +90,10 @@
 ### 남은 문제
 
 등급 테이블·시작 지급 장비 설정과 창·방어구 에셋은 에디터 통합이 필요하다. 사망 시 장비 소실 처리는 M2-6 범위다.
+
+## 통합 검토 (Claude, 2026-11-30)
+- 수정 범위: 요청서 "수정 가능한 파일" 안(`ComboAttackGA.h`는 private 멤버 추가만). 예외 수정 커밋 없음.
+- 검토 결과: 헤더 계약과 본문이 맞다. 임시 소켓 수 = max(0, 등급 `MaxSockets` − 낀 영구 룬 수), 새 게임 지급·`SetWeaponRune`(칸 수 조정, 기존 룬 반환)·출정 사본 모두 계약대로. 망치는 모든 타 `DashDistance` 0이라 대시 경로를 타지 않는다.
+- 통합 때 바꾼 것: 방어구 GE를 레벨 1 대신 **레벨 = 인스턴스 등급 번호(1~5)**로 건다(`EquipmentComp.cpp`, 헤더 주석 `EquipmentComp.h`·`ArmorDefinitionDA.h`). 레벨 1로는 CT의 등급 열을 고를 수 없어 등급마다 GE를 따로 만들어야 했기 때문이다.
+- 에셋: `DT_Equipment_Grade`, `UEquipmentDS` 설정(`DefaultGame.ini`), `CT_Armor_Stat`, `DA_Armor_Leather`·`DA_Armor_Plate`와 GE 3개, `DA_Weapon_Spear`. 테스트 폴더는 `Content/RA/Test/015_WeaponSocket/`(T024와 함께).
+- 빌드: 머지 후·수정 후 각각 프로젝트 파일 재생성 성공, `RAEditor Win64 Development` 빌드 성공.

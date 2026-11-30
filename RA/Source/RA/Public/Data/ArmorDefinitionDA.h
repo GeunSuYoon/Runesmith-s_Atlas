@@ -18,7 +18,7 @@ struct RA_API FArmorGradeEffect
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Armor")
 	EEquipmentGrade Grade = EEquipmentGrade::Common;
 
-	/** 착용 동안 주인에게 거는 지속 GE (이동 속도·최대 체력·피해 감소·회피 쿨감 등). 레벨 1 */
+	/** 착용 동안 주인에게 거는 GE (이동 속도·최대 체력·피해 감소 등). 레벨 = 인스턴스 등급 번호(일반 1 ~ 전설 5)라 CurveTable 열로 등급별 수치를 읽는다 */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Armor")
 	TArray<TSubclassOf<UGameplayEffect>> GrantedEffects;
 

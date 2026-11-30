@@ -25,7 +25,7 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE(FEquipmentChangedSignature);
  *   2) 무기: UWeaponDefinitionDA를 에셋 매니저로 찾아(없으면 경고 후 무기 건너뜀) 주인 ACombatChar::SetEquippedWeapon.
  *      영구 룬 Id들을 URuneDefinitionDA로 풀어(무효·없는 Id는 건너뜀) URuneCombatComp::SetBaseRunes.
  *      UEquipmentDS::FindGrade(무기 등급)으로 MaxSockets를 구해 SetTempRuneCapacity(max(0, MaxSockets - 낀 영구 룬 수)).
- *   3) 방어구: 유효하면 UArmorDefinitionDA::Resolve → FindGradeEffect(등급) → GrantedEffects를 주인 ASC에 레벨 1로 적용(핸들 기억),
+ *   3) 방어구: 유효하면 UArmorDefinitionDA::Resolve → FindGradeEffect(등급) → GrantedEffects를 주인 ASC에 레벨 = 방어구 등급 번호(일반 1 ~ 전설 5, CT 열)로 적용(핸들 기억, Instant GE는 한 번 실행),
  *      GrantedTags를 루스 태그로, UInventoryComp::SetSlotBonus(Backpack, SafePouch).
  *   4) Weapon·Armor 저장 → OnEquipmentChanged.
  * - EndPlay: 방어구 효과를 뗀다.

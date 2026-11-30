@@ -104,6 +104,8 @@ void UEquipmentComp::ApplyLoadout(const FWeaponInstance& InWeapon, const FArmorI
 			{
 				FGameplayEffectContextHandle Context = ASC->MakeEffectContext();
 				Context.AddSourceObject(Definition);
+				// 레벨 = 등급 번호(일반 1 ~ 전설 5). GE 수치는 CurveTable의 그 열에서 읽는다.
+				const float ArmorLevel = static_cast<float>(static_cast<int32>(InArmor.Grade) + 1);
 				for (const TSubclassOf<UGameplayEffect>& Effect : GradeEffect->GrantedEffects)
 				{
 					if (!Effect)
@@ -111,7 +113,7 @@ void UEquipmentComp::ApplyLoadout(const FWeaponInstance& InWeapon, const FArmorI
 						continue;
 					}
 
-					const FGameplayEffectSpecHandle Spec = ASC->MakeOutgoingSpec(Effect, 1.f, Context);
+					const FGameplayEffectSpecHandle Spec = ASC->MakeOutgoingSpec(Effect, ArmorLevel, Context);
 					if (Spec.IsValid())
 					{
 						const FActiveGameplayEffectHandle Handle = ASC->ApplyGameplayEffectSpecToSelf(*Spec.Data.Get());

@@ -60,3 +60,9 @@
 - `Architecture.md`에 반영할 내용은 UI 표의 배낭 소켓·거점 장착 패널 연결과 `URuneChoiceWdgt`·`URuneChoiceEntryWdgt`의 후보 클릭 흐름이다. 기존 후보 항목의 직접 확정 설명에는 부모 위젯이 있는 경우의 교체 분기를 추가한다.
 - 남은 검증은 T023의 장비 로직과 에디터 자산을 통합한 뒤의 WBP 컴파일 및 사용자 PIE다.
 - 검증 중 NarshaMCP 플러그인의 의존성 선언 경고가 출력됐다. 프로젝트 파일 생성과 최종 빌드는 성공했다.
+
+## 통합 검토 (Claude, 2026-11-30)
+- 수정 범위: 요청서의 `.cpp` 6개 안. 예외 수정 커밋 없음.
+- 검토 결과: 헤더 계약과 본문이 맞다. `SelectChoice`는 먼저 `ConfirmRuneChoice`를 부르므로 소켓이 남아 있으면 예전처럼 바로 확정된다. 교체 패널이 열린 동안 후보·새로고침 버튼은 비활성, 뒤로 가면 다시 활성. 문구는 모두 WBP, C++ 기본 문구는 `UnarmoredText`(EditDefaultsOnly)뿐.
+- 에셋: `WBP_Rune_SocketSlot`, `WBP_Weapon_Sockets`(→ `WBP_Backpack`), `WBP_Town_Equip`·`WBP_Town_EquipEntry`(→ `WBP_Town_Screen`), `WBP_Rune_Choice` 교체 패널. 모두 컴파일 성공.
+- 테스트 폴더: `Content/RA/Test/015_WeaponSocket/`(제안한 `015_SocketUI` 대신 T023과 묶음). 거점 장착은 테스트 006 레벨을 그대로 쓴다.
