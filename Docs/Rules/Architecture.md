@@ -102,7 +102,7 @@ M1-3에서는 Tab 지도 화면 전체(지형·글자·배낭 자리)를 `Native
 | 잠금 | `UDungeonSubsys::Tick` → `UpdateCombatLock`: 플레이어 칸에 대기 적이 있고 플레이어가 네 변에서 모두 `LockInsetDistance` 이상 안쪽이면(통로에서 문에 끼지 않게) `LockCombatCell` → 통로 변마다 문(경계 중앙, 금 간 벽과 같은 자리) → 대기 적 스폰 → `OnCombatLockChanged(칸, true)`. 전투 중 그 칸의 금 간 벽을 부수면 그 틈에도 문을 세운다(`SetEdge`). |
 | 해제 | 매 틱 `UEnemyEncounterSubsys::GetAliveCount(현재 층, 칸)`가 0이면 `UnlockCombatCell` → 문 `OpenDoor`(BP `OnDoorOpened` 후 제거) → `OnCombatLockChanged(칸, false)`. 스폰된 적이 없으면 다음 틱에 바로 풀린다. |
 | 잠긴 동안 | `RequestFloorChange`가 거절한다(계단으로 못 나감). 긴급 귀환 부적은 쓸 수 있다(비상 탈출 아이템). |
-| 층 이동 | 층을 다시 지으면 잠금 상태와 대기 적을 버리고 다시 채운다(처치 기억 없음, 알려진 제한과 같다). |
+| 층 이동 | 층을 다시 지으면 잠금 상태와 대기 적을 버리고 다시 채운다. 단 이번 출정에서 전투를 끝낸 칸(`UnlockCombatCell` 때 기록)은 적을 다시 놓지 않고 그 칸의 발견물·표식을 바로 놓으며, 사용한 발견물(룬 성소)은 사용한 상태로 되살린다(2026-11-30 사용자 요청, `UDungeonSubsys::RunFloorStates`: 층별 끝낸 칸·사용한 배치 번호 `FDungeonPlacement::PlacementIndex`. 성소는 `NotifyPlacementUsed` → 다시 지을 때 `ARuneShrineAct::RestoreUsed`). 지도 기록과 따로 두어 재출정(새 RunSeed)에는 이어지지 않는다. |
 
 ### 상호작용 안내와 월드 이름표 (2026-11-30, 사용자 요청)
 
@@ -678,7 +678,7 @@ UAttributeSet
 - 적 공격 경로 표시와 실제 공격이 아직 완전히 맞지 않는다(2026-11-26 사용자 확인, 다음 작업으로 미룸). 원인 조사는 로그 `[EnemyAI] ... aim locked`(표시 길이·남은 시간)와 `charge end`(실제로 달린 거리·멈춘 이유 hit/wall/time)·`charge interrupted`를 비교해서 한다. 표시 시간(준비 − 뒷걸음 시간 + `PreAttackDelay`)이 0.2~0.25초로 짧은 적(벌레·박쥐·거미)도 있다.
 - 적 공격 태그: `UEnemyAttackGA`가 모두 `Ability.EnemyAttack`을 가지므로 `UEnemyAttackBTT`의 기본 태그로는 공격 GA가 여럿인 적(보스 M3-1)의 공격이 한꺼번에 나간다. 보스 전에 하위 태그만 쓰게 하거나 하나만 고르게 한다.
 - 적 BP에서 `PushDistance` > 0이면 `StaggerDuration` > 0 또는 `CancelAbilityTags` = `Ability.EnemyAttack`으로 둔다(밀림과 돌진 루트 모션이 동시에 걸리지 않게).
-- 적: 층을 옮겼다 돌아오면 같은 `RunSeed` 배치로 적이 다시 스폰된다(처치 기억 없음). 전투 보상은 칸당 한 번만이라 반복 이득은 없다. 필요하면 층 기록에 처치한 배치 인덱스를 남긴다.
+- 적: 층을 옮겼다 돌아와도 이번 출정에서 끝낸 전투 칸의 적은 다시 나오지 않는다(위 "전투 잠금" 층 이동). 전투 잠금을 끈 던전(`bLockCellsDuringCombat` = false)은 칸별 처치를 기록하지 않아 층을 옮기면 적이 다시 스폰된다.
 - 플레이어 사망: 체력 0이면 `State.Dead`만 붙고 구출·정산은 M2-6이다.
 - 룬: 룬 6종의 1~3중첩과 3지선다는 M2-1에서 본문(T009~T011)·에셋(T012~T013)까지 붙었다. 불꽃 3중첩·흡혈 처치 회복은 처치 훅(T015)이 붙으면 동작한다. 귀환 시 임시 룬 비우기는 M1-4에 연결했고, 해금률 누적 등 나머지 정산은 M2-6.
 - 던전: 귀환·보관·재출정은 M1-4에서 붙였고 저장은 M2-6에서 붙인다. 내비메시 범위 볼륨은 T017에서 던전·테스트 레벨에 놓는다.

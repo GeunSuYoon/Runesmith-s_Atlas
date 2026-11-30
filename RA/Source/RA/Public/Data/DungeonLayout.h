@@ -114,6 +114,10 @@ struct RA_API FDungeonPlacement
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Dungeon")
 	TSoftClassPtr<AActor> ActorClass;
+
+	/** 적·발견물: 그 층 GeneratePlacements 결과에서의 번호(같은 층·RunSeed면 같다). 사용한 발견물을 이번 출정 동안 기억할 때 쓴다. 표식은 INDEX_NONE */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Dungeon")
+	int32 PlacementIndex = INDEX_NONE;
 };
 
 /** 두 칸 사이 경계 하나 (Coord 칸의 Dir 쪽 변) */

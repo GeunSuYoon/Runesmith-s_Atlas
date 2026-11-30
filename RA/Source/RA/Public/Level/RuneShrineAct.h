@@ -39,6 +39,9 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Rune Shrine")
 	bool IsUsed() const { return bUsed; }
 
+	/** 이미 쓴 성소로 되살린다(층을 다시 지을 때 UDungeonSubsys가 부른다). OnShrineUsed는 부르지 않는다 */
+	void RestoreUsed();
+
 protected:
 	/** 상호작용 안내 문구 */
 	UPROPERTY(EditDefaultsOnly, Category = "Interact")
