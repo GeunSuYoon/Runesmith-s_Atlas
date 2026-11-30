@@ -35,6 +35,14 @@ void UExpeditionSubsys::Initialize(FSubsystemCollectionBase& Collection)
 		TownState.OwnedWeapons = Equipment->StartingWeapons;
 		TownState.OwnedArmors = Equipment->StartingArmors;
 		TownState.OwnedRunes = Equipment->StartingRunes;
+#if !UE_BUILD_SHIPPING
+		if (Equipment->bGrantTestEquipment)
+		{
+			TownState.OwnedWeapons.Append(Equipment->TestWeapons);
+			TownState.OwnedArmors.Append(Equipment->TestArmors);
+			TownState.OwnedRunes.Append(Equipment->TestRunes);
+		}
+#endif
 
 		for (FWeaponInstance& Weapon : TownState.OwnedWeapons)
 		{
