@@ -39,8 +39,8 @@
 ## 완료 기준
 - [x] `Generate Visual Studio project files` 후 `RAEditor Win64 Development` 빌드 성공 (AGENTS.md 6장, 결과를 각각 보고)
 - [x] 수치가 하드코딩되지 않음 (소켓 수·소실 확률은 등급 테이블, 대시는 무기 데이터)
-- [ ] 출정 없이 Play한 기존 테스트 레벨(001~014)은 동작이 바뀌지 않는다(`bApplyTestLoadout` 기본 false → 아무것도 안 함) — 사용자 PIE 확인 필요
-- [ ] 거점에서 출정하면 장착 무기의 영구 룬이 `BaseRunes`, 임시 소켓 수가 `MaxSockets - 영구 룬 수`가 된다(로그 `[Equipment]`로 확인) — 사용자 PIE 확인 필요
+- [x] 출정 없이 Play한 기존 테스트 레벨(001~014)은 동작이 바뀌지 않는다(`bApplyTestLoadout` 기본 false → 아무것도 안 함) — 사용자 확인 완료(2026-11-30)
+- [x] 거점에서 출정하면 장착 무기의 영구 룬이 `BaseRunes`, 임시 소켓 수가 `MaxSockets - 영구 룬 수`가 된다(로그 `[Equipment]`로 확인) — 사용자 확인 완료(2026-11-30)
 - [x] 동작 확인(PIE)은 사용자 확인 필요로 남겼다
 
 ## 에디터에서 해야 할 일

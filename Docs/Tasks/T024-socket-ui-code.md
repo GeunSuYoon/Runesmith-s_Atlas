@@ -66,3 +66,4 @@
 - 검토 결과: 헤더 계약과 본문이 맞다. `SelectChoice`는 먼저 `ConfirmRuneChoice`를 부르므로 소켓이 남아 있으면 예전처럼 바로 확정된다. 교체 패널이 열린 동안 후보·새로고침 버튼은 비활성, 뒤로 가면 다시 활성. 문구는 모두 WBP, C++ 기본 문구는 `UnarmoredText`(EditDefaultsOnly)뿐.
 - 에셋: `WBP_Rune_SocketSlot`, `WBP_Weapon_Sockets`(→ `WBP_Backpack`), `WBP_Town_Equip`·`WBP_Town_EquipEntry`(→ `WBP_Town_Screen`), `WBP_Rune_Choice` 교체 패널. 모두 컴파일 성공.
 - 테스트 폴더: `Content/RA/Test/015_WeaponSocket/`(제안한 `015_SocketUI` 대신 T023과 묶음). 거점 장착은 테스트 006 레벨을 그대로 쓴다.
+- 사용자 확인 완료(2026-11-30): 테스트 015, 거점 장착·영구 룬 교체, 출정·귀환 장착 유지.
