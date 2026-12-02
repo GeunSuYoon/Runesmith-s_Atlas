@@ -141,6 +141,15 @@ public:
 	 */
 	void NotifyPlacementUsed(AActor* PlacedActor);
 
+	/**
+	 * 지도 기록(모든 층)에서 조사한 표식의 행 이름(FDungeonMarkRow). 같은 행을 여러 개 조사했으면 여러 번 들어간다 (M3-1 의뢰 조건).
+	 * 층 지형이 캐시된 층(지어 본 층, 들고 간 지도에 기록이 있는 층)만 센다.
+	 */
+	void GetSurveyedMarkRowNames(TArray<FName>& OutRowNames) const;
+
+	/** 보스 배치의 행 이름 (FDungeonPlacement::RowName, 데이터 테이블 행이 아니다) */
+	static inline const FName BossPlacementRowName = TEXT("Boss");
+
 	UFUNCTION(BlueprintPure, Category = "Dungeon")
 	int32 GetMapSeed() const { return Layout.MapSeed; }
 
@@ -249,6 +258,16 @@ private:
 	void DestroySpawnedActors();
 	FDungeonFloorRecord* GetCurrentFloorRecordMutable();
 	void SpawnModules();
+
+	/** 그 칸 중심 + 귀환 지점 클래스의 GetSpawnOffset에 귀환 지점(던전 정의 ReturnClass, 비면 기본)을 스폰한다 */
+	static AActor* SpawnReturnPoint(UWorld* World, const UDungeonDefinitionDA& InDefinition, const FTransform& Origin, FIntPoint Coord,
+		const FActorSpawnParameters& SpawnParams);
+
+	/**
+	 * 현재 층에 보스 칸이 있고 이번 출정에서 그 칸 전투를 끝냈으며 층 정의 bReturnPointAfterBoss면 그 칸에 귀환 지점을 놓는다 (M3-1).
+	 * UnlockCombatCell(보스 처치 순간)과 BuildFloor(같은 출정에서 층을 다시 지을 때)가 부른다. 층마다 한 번.
+	 */
+	void SpawnBossReturnPointIfCleared();
 	AActor* SpawnPlacement(const FDungeonPlacement& Placement);
 	/** SpawnPlacement + 표식이면 InitializeMark (층 생성·전투 후 등장 공용) */
 	AActor* SpawnLayoutPlacement(const FDungeonPlacement& Placement);
@@ -323,4 +342,7 @@ private:
 
 	FIntPoint LockedCell = FIntPoint(INDEX_NONE, INDEX_NONE);
 	bool bCombatLocked = false;
+
+	/** 현재 층에 보스방 귀환 지점을 놓았는지 (BuildFloor 때 false) */
+	bool bBossReturnSpawned = false;
 };

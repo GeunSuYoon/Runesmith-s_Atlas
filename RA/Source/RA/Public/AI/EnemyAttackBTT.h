@@ -13,7 +13,8 @@ class UGameplayAbility;
  *
  * 동작 계약
  * - ExecuteTask: 폰 ASC가 없거나 AEnemyChar::CanAct()가 false면 Failed.
- *   ASC->TryActivateAbilitiesByTag(AbilityTag 하나짜리 컨테이너)가 실패하면(쿨다운 등):
+ *   AbilityTag 어빌리티 중 하나를 고른다(M3-1 패턴 선택: 활성화 가능 + 목표 거리가 UEnemyAttackGA 패턴 거리 안, PatternWeight 비중).
+ *   고를 것이 없거나 활성화가 실패하면(쿨다운 등):
  *   bWaitUntilReady면 InProgress로 남아 매 틱 다시 시도한다(쿨다운 동안 제자리 대기. 다가가기 가지로 넘어가지 않는다).
  *   대기 중 CanAct가 false거나 WaitWhileKey(기본 InAttackRange, Bool)가 false가 되면 Failed. bWaitUntilReady가 꺼져 있으면 바로 Failed.
  *   성공하면 ASC->OnAbilityEnded를 구독하고 InProgress. 활성화된 어빌리티의 AbilityTags에 AbilityTag가 있으면 그 종료를 기다린다.

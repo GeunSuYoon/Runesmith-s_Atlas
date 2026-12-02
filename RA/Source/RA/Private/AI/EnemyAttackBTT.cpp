@@ -6,6 +6,7 @@
 #include "BehaviorTree/BehaviorTreeComponent.h"
 #include "BehaviorTree/BlackboardComponent.h"
 #include "Enemy/EnemyChar.h"
+#include "GAS/Ability/EnemyAttackGA.h"
 #include "GAS/RAGameplayTags.h"
 
 #include <type_traits>
@@ -30,6 +31,57 @@ namespace
 	};
 
 	static_assert(std::is_trivially_copyable_v<FEnemyAttackBTTMemory>);
+
+	/**
+	 * Tag를 가진 어빌리티 중 하나만 고른다 (M3-1 패턴 선택). 활성화할 수 있고(CanActivateAbility) 목표 거리가 패턴 거리 조건 안인 것 중
+	 * PatternWeight 비중으로 하나(UEnemyAttackGA가 아닌 어빌리티는 비중 1, 거리 조건 없음). 고를 것이 없으면 무효 핸들.
+	 */
+	FGameplayAbilitySpecHandle PickAttackPattern(UAbilitySystemComponent& ASC, const AEnemyChar& Enemy, const FGameplayTag& Tag)
+	{
+		TArray<FGameplayAbilitySpec*> Specs;
+		ASC.GetActivatableGameplayAbilitySpecsByAllMatchingTags(FGameplayTagContainer(Tag), Specs, false);
+
+		const AActor* Target = Enemy.GetCombatTarget();
+		const float Distance = IsValid(Target) ? FVector::Dist2D(Target->GetActorLocation(), Enemy.GetActorLocation()) : 0.f;
+		const FGameplayAbilityActorInfo* ActorInfo = ASC.AbilityActorInfo.Get();
+
+		TArray<TPair<FGameplayAbilitySpecHandle, float>, TInlineAllocator<8>> Candidates;
+		float TotalWeight = 0.f;
+		for (const FGameplayAbilitySpec* Spec : Specs)
+		{
+			const UGameplayAbility* Ability = Spec ? Spec->Ability.Get() : nullptr;
+			if (!Ability || Spec->IsActive() || !Ability->CanActivateAbility(Spec->Handle, ActorInfo))
+			{
+				continue;
+			}
+
+			float Weight = 1.f;
+			if (const UEnemyAttackGA* Attack = Cast<UEnemyAttackGA>(Ability))
+			{
+				if (!Attack->IsPatternInRange(Distance))
+				{
+					continue;
+				}
+				Weight = Attack->GetPatternWeight();
+			}
+			if (Weight > 0.f)
+			{
+				Candidates.Emplace(Spec->Handle, Weight);
+				TotalWeight += Weight;
+			}
+		}
+
+		float Roll = FMath::FRand() * TotalWeight;
+		for (const TPair<FGameplayAbilitySpecHandle, float>& Candidate : Candidates)
+		{
+			Roll -= Candidate.Value;
+			if (Roll <= 0.f)
+			{
+				return Candidate.Key;
+			}
+		}
+		return Candidates.Num() > 0 ? Candidates.Last().Key : FGameplayAbilitySpecHandle();
+	}
 }
 
 UEnemyAttackBTT::UEnemyAttackBTT()
@@ -131,7 +183,9 @@ EBTNodeResult::Type UEnemyAttackBTT::TryStartAttack(UBehaviorTreeComponent& Owne
 		}
 	});
 
-	const bool bActivated = ASC->TryActivateAbilitiesByTag(FGameplayTagContainer(AbilityTag));
+	// 공격 GA가 여럿이면 하나만 고른다 (M3-1). 예전 TryActivateAbilitiesByTag는 같은 태그 어빌리티를 모두 활성화했다.
+	const FGameplayAbilitySpecHandle Picked = PickAttackPattern(*ASC, *Enemy, AbilityTag);
+	const bool bActivated = Picked.IsValid() && ASC->TryActivateAbility(Picked);
 	ASC->OnAbilityEnded.Remove(DuringActivation);
 	if (!bActivated)
 	{

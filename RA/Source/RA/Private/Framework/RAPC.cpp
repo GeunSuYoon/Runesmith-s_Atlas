@@ -23,7 +23,10 @@
 #include "GAS/RAGameplayTags.h"
 #include "InputActionValue.h"
 #include "Interface/InteractIntf.h"
+#include "Data/QuestDefinitionDA.h"
 #include "Subsystem/ExpeditionSubsys.h"
+#include "Subsystem/QuestSubsys.h"
+#include "Widget/QuestCompleteWdgt.h"
 #include "Widget/DungeonMapWdgt.h"
 #include "Widget/ExpeditionReportWdgt.h"
 #include "Widget/QuickSlotBarWdgt.h"
@@ -388,6 +391,12 @@ void ARAPC::EndPlay(const EEndPlayReason::Type EndPlayReason)
 		ReportWidget->OnCloseRequested.RemoveAll(this);
 		ReportWidget->RemoveFromParent();
 		ReportWidget = nullptr;
+	}
+	if (QuestCompleteWidget)
+	{
+		QuestCompleteWidget->OnCloseRequested.RemoveAll(this);
+		QuestCompleteWidget->RemoveFromParent();
+		QuestCompleteWidget = nullptr;
 	}
 	CloseFacilityScreen();
 	for (UUserWidget* HUDWidget : HUDWidgets)
@@ -947,12 +956,21 @@ bool ARAPC::OpenReportScreen()
 	Screen->OnCloseRequested.AddUObject(this, &ARAPC::HandleReportCloseRequested);
 	Screen->SetIsFocusable(true);
 	Screen->AddToViewport(FacilityWidgetZOrder);
-
-	const TSharedRef<SWidget> FocusWidget = Screen->TakeWidget();
 	if (ReportWidget != Screen)
 	{
 		return false;
 	}
+	FocusScreen(Screen);
+	return true;
+}
+
+void ARAPC::FocusScreen(UUserWidget* Screen)
+{
+	if (!Screen)
+	{
+		return;
+	}
+	const TSharedRef<SWidget> FocusWidget = Screen->TakeWidget();
 	FInputModeGameAndUI InputMode;
 	InputMode.SetWidgetToFocus(FocusWidget);
 	InputMode.SetHideCursorDuringCapture(false);
@@ -960,27 +978,74 @@ bool ARAPC::OpenReportScreen()
 	SetInputMode(InputMode);
 	SetShowMouseCursor(true);
 	UpdateInteractPrompt();
-	return true;
 }
 
 bool ARAPC::CloseReportScreen()
 {
 	if (!ReportWidget)
 	{
-		return false;
+		// 결과창 뒤의 의뢰 완료 화면만 떠 있으면 그것을 내린다.
+		if (!QuestCompleteWidget)
+		{
+			return false;
+		}
+		QuestCompleteWidget->OnCloseRequested.RemoveAll(this);
+		QuestCompleteWidget->RemoveFromParent();
+		QuestCompleteWidget = nullptr;
+		ApplyGameInputMode();
+		return true;
 	}
 
 	ReportWidget->OnCloseRequested.RemoveAll(this);
 	ReportWidget->RemoveFromParent();
 	ReportWidget = nullptr;
 
+	TArray<FPrimaryAssetId> CompletedQuests;
 	UGameInstance* GameInstance = GetGameInstance();
 	if (UExpeditionSubsys* Expedition = GameInstance ? GameInstance->GetSubsystem<UExpeditionSubsys>() : nullptr)
 	{
+		CompletedQuests = Expedition->GetLastReport().CompletedQuests;
 		Expedition->ClearLastReport();
+	}
+
+	// 의뢰 완료 화면 (M3-1, MVP 완료)
+	if (OpenQuestCompleteScreen(UQuestSubsys::FindCompletionQuest(CompletedQuests)))
+	{
+		return true;
 	}
 	ApplyGameInputMode();
 	return true;
+}
+
+bool ARAPC::OpenQuestCompleteScreen(UQuestDefinitionDA* Quest)
+{
+	if (!IsLocalController() || !Quest || !QuestCompleteWidgetClass || QuestCompleteWidget)
+	{
+		return false;
+	}
+
+	UQuestCompleteWdgt* Screen = CreateWidget<UQuestCompleteWdgt>(this, QuestCompleteWidgetClass);
+	if (!Screen)
+	{
+		return false;
+	}
+
+	QuestCompleteWidget = Screen;
+	Screen->ShowQuest(Quest);
+	Screen->OnCloseRequested.AddUObject(this, &ARAPC::HandleQuestCompleteCloseRequested);
+	Screen->SetIsFocusable(true);
+	Screen->AddToViewport(FacilityWidgetZOrder);
+	FocusScreen(Screen);
+	UE_LOG(LogRA, Log, TEXT("[Quest] 완료 화면: %s"), *Quest->GetName());
+	return true;
+}
+
+void ARAPC::HandleQuestCompleteCloseRequested(UQuestCompleteWdgt* Screen)
+{
+	if (Screen == QuestCompleteWidget)
+	{
+		CloseReportScreen();
+	}
 }
 
 void ARAPC::HandleReportCloseRequested(UExpeditionReportWdgt* Screen)

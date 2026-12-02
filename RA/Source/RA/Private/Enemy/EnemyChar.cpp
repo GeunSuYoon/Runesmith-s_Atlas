@@ -39,6 +39,17 @@ const FEnemyDataRow* AEnemyChar::GetEnemyData() const
 	return Handle.IsNull() ? nullptr : Handle.GetRow<FEnemyDataRow>(TEXT("AEnemyChar::EnemyData"));
 }
 
+FText AEnemyChar::GetEnemyDisplayName() const
+{
+	if (!DisplayName.IsEmpty())
+	{
+		return DisplayName;
+	}
+	FString ClassName = GetClass()->GetName();
+	ClassName.RemoveFromEnd(TEXT("_C"));
+	return FText::FromString(ClassName);
+}
+
 void AEnemyChar::ApplyEnemyData()
 {
 	const FEnemyDataRow* Data = GetEnemyData();

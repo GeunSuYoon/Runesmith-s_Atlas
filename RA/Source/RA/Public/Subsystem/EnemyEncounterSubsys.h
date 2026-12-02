@@ -24,6 +24,10 @@ struct RA_API FEnemyEncounterKey
 };
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FOnEncounterCleared, FEnemyEncounterKey, Key, AActor*, Killer);
+/** 보스가 나타나거나(bAlive = true, RegisterEnemy) 사라질 때(죽음·층 이동으로 제거) (M3-1) */
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FOnBossChanged, AEnemyChar*, Boss, bool, bAlive);
+/** 적이 죽을 때마다 (M3-1, 의뢰 진행 표시 갱신용) */
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnEnemyKilled, AEnemyChar*, Enemy);
 
 /**
  * 칸별 적 무리 추적과 전투 보상 3지선다 (M2-4, 본문 T015).
@@ -68,6 +72,25 @@ public:
 	UPROPERTY(BlueprintAssignable, Category = "Encounter")
 	FOnEncounterCleared OnEncounterCleared;
 
+	// ---- 처치 기록·보스 (M3-1) ----
+	// - NotifyEnemyDied가 이번 출정(월드)의 처치 수를 적 클래스별로 센다(RunKillCounts). 층을 옮겨도 남는다.
+	// - bIsBoss 적이 RegisterEnemy되면 OnBossChanged(적, true), 죽거나 UnregisterEnemy되면 OnBossChanged(적, false).
+	//   살아 있는 보스는 GetActiveBoss로 얻는다(여럿이면 마지막에 등록된 것).
+
+	/** 이번 출정에서 EnemyClass(또는 그 자식 클래스) 적을 처치한 수 */
+	UFUNCTION(BlueprintPure, Category = "Encounter")
+	int32 GetRunKillCount(TSubclassOf<AEnemyChar> EnemyClass) const;
+
+	/** 살아 있는 보스. 없으면 nullptr */
+	UFUNCTION(BlueprintPure, Category = "Encounter")
+	AEnemyChar* GetActiveBoss() const;
+
+	UPROPERTY(BlueprintAssignable, Category = "Encounter")
+	FOnBossChanged OnBossChanged;
+
+	UPROPERTY(BlueprintAssignable, Category = "Encounter")
+	FOnEnemyKilled OnEnemyKilled;
+
 private:
 	FEnemyEncounterKey MakeKey(const AEnemyChar* Enemy) const;
 	void RollCombatReward(const FEnemyEncounterKey& Key);
@@ -79,6 +102,10 @@ private:
 	TMap<FEnemyEncounterKey, int32> Alive;
 	TMap<TWeakObjectPtr<AEnemyChar>, FEnemyEncounterKey> EnemyKeys;
 	TSet<FEnemyEncounterKey> RewardRolledKeys;
+	/** 이번 출정 처치 수 (정확한 클래스별) */
+	TMap<TWeakObjectPtr<UClass>, int32> RunKillCounts;
+	/** 살아 있는 보스 (등록 순서) */
+	TArray<TWeakObjectPtr<AEnemyChar>> ActiveBosses;
 	FRandomStream RewardStream;
 	bool bRewardStreamInitialized = false;
 	int32 PendingRewards = 0;

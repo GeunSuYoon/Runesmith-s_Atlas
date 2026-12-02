@@ -10,6 +10,7 @@ class ADungeonModuleAct;
 class ADungeonStairsAct;
 class ADungeonReturnAct;
 class ADungeonDoorAct;
+class AEnemyChar;
 class UTexture2D;
 class URuneChoicePoolDA;
 
@@ -171,9 +172,23 @@ struct RA_API FDungeonFloorDef
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Floor")
 	bool bPlaceOptionalMarks = true;
 
-	/** 보스층 표시. 보스 배치·의뢰 조건(M3-1)이 읽는다. */
+	/** 보스층 표시. 보스 배치(M3-1)가 읽는다. */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Floor")
 	bool bIsBossFloor = false;
+
+	/**
+	 * 보스층의 보스 (M3-1). bIsBossFloor이고 비어 있지 않으면 입구에서 가장 먼 칸(FDungeonLayout::BossCoord) 중심에 하나 놓는다.
+	 * 전투 잠금이 켜진 던전이면 다른 적처럼 그 칸에 들어갈 때 문을 닫고 스폰한다. 보스 BP는 AEnemyChar::bIsBoss를 켠다.
+	 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Floor", meta = (EditCondition = "bIsBossFloor"))
+	TSoftClassPtr<AEnemyChar> BossClass;
+
+	/**
+	 * 보스를 처치하면(보스 칸 전투 잠금이 풀리면) 그 칸에 귀환 지점(던전 정의 ReturnClass)을 놓는다 (M3-1, 2026-12-02 사용자 결정).
+	 * 같은 출정에서 층을 다시 지어도 처치한 보스 칸이면 바로 놓는다. 전투 잠금(bLockCellsDuringCombat)이 꺼진 던전에서는 동작하지 않는다.
+	 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Floor", meta = (EditCondition = "bIsBossFloor"))
+	bool bReturnPointAfterBoss = true;
 };
 
 /**

@@ -46,7 +46,7 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Expedition")
 	FMapValuation EvaluatePendingMap() const;
 
-	/** 보관 지도의 판매가. 보관 지도에는 의뢰 완료금을 넣지 않는다(의뢰는 귀환 정산 때 한 번). 없으면 빈 값 */
+	/** 보관 지도의 판매가 (지도 기록에 남은 의뢰 완료금 포함, M3-1). 없으면 빈 값 */
 	UFUNCTION(BlueprintPure, Category = "Expedition")
 	FMapValuation EvaluateStoredMap(FGuid MapId) const;
 
@@ -73,7 +73,7 @@ public:
 	 * 2. bSurvived: UDungeonSubsys의 정의·GetMapRecord로 PendingResult(+ Inventory 기록)를 만든다(SourceMapId = 들고 간 지도 ID).
 	 *    !bSurvived: PendingResult를 비운다(이번 지도·들고 간 지도를 잃는다).
 	 * 3. ActiveLaunch를 비운다(이후 저장이 거점 상태로 돌아간다).
-	 * 4. 정산: bSurvived면 SettleReturn, 아니면 SettleRescue. 결과는 LastReport.
+	 * 4. 정산: bSurvived면 SettleReturn 후 UQuestSubsys::CompleteQuestsOnReturn(의뢰 완료, M3-1), 아니면 SettleRescue. 결과는 LastReport.
 	 * 5. OnTownStateChanged → UExpeditionDS::TownLevel을 연다. TownLevel이 없으면 상태만 바꾸고 false.
 	 */
 	UFUNCTION(BlueprintCallable, Category = "Expedition")
@@ -195,10 +195,7 @@ public:
 	FTownStateChangedSignature OnTownStateChanged;
 
 protected:
-	/**
-	 * 의뢰 완료금 자리 (M3-1). 이번 출정 기록으로 완료한 의뢰의 보수를 돌려준다. 지금은 항상 0.
-	 * M3-1에서 의뢰 데이터를 붙일 때 이 함수만 채운다.
-	 */
+	/** 의뢰 완료금 (M3-1) = UQuestSubsys::GetQuestRewardGold(Record): 지도 기록의 CompletedQuests 각 RewardGold 합 */
 	int32 GetQuestReward(const UDungeonDefinitionDA* Dungeon, const FDungeonMapRecord& Record) const;
 
 private:

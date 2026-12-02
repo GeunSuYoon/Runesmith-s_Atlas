@@ -2,6 +2,7 @@
 
 #include "AbilitySystemBlueprintLibrary.h"
 #include "Data/DungeonDefinitionDA.h"
+#include "Enemy/EnemyChar.h"
 #include "Engine/World.h"
 #include "GAS/RAGameplayTags.h"
 #include "GameFramework/Pawn.h"
@@ -391,6 +392,27 @@ bool UDungeonSubsys::GenerateLayout(const UDungeonDefinitionDA& Definition, int3
 		}
 	}
 
+	// 6-2. 보스 칸 (M3-1): 보스층이고 보스가 지정됐으면 입구·계단 칸을 뺀 칸 중 입구에서 가장 먼 칸(같으면 Active 순서상 처음).
+	// 난수를 쓰지 않아 다른 지형 결과가 바뀌지 않는다.
+	if (FloorDef && FloorDef->bIsBossFloor && !FloorDef->BossClass.IsNull())
+	{
+		int32 BestDistance = INDEX_NONE;
+		for (const FIntPoint& Coord : Active)
+		{
+			const FDungeonCell* Cell = OutLayout.FindCell(Coord);
+			if (Cell->Role != EDungeonCellRole::Entrance && Cell->Role != EDungeonCellRole::Exit && Cell->DistanceFromEntrance > BestDistance)
+			{
+				BestDistance = Cell->DistanceFromEntrance;
+				OutLayout.BossCoord = Coord;
+				OutLayout.bHasBoss = true;
+			}
+		}
+		if (!OutLayout.bHasBoss)
+		{
+			UE_LOG(LogDungeon, Warning, TEXT("%s: %d층(보스층)에 보스 칸을 놓을 자리가 없습니다."), *Definition.GetName(), FloorIndex + 1);
+		}
+	}
+
 	// 7. 모듈 고르기 (보조 난수열)
 	{
 		FRandomStream ModuleStream((int32)HashCombine((uint32)FloorSeed, (uint32)ModuleSalt));
@@ -552,6 +574,20 @@ void UDungeonSubsys::GeneratePlacements(const UDungeonDefinitionDA& Definition, 
 			}
 		}
 	}
+
+	// 보스 (M3-1): 맨 뒤에 더해 다른 배치의 번호(PlacementIndex)와 난수 순서를 바꾸지 않는다. 칸 중심에 놓는다.
+	if (Layout.bHasBoss)
+	{
+		if (const FDungeonFloorDef* FloorDef = Definition.GetFloor(Layout.FloorIndex))
+		{
+			FDungeonPlacement Boss;
+			Boss.Kind = EDungeonPlacementKind::Enemy;
+			Boss.Coord = Layout.BossCoord;
+			Boss.RowName = BossPlacementRowName;
+			Boss.ActorClass = TSoftClassPtr<AActor>(FloorDef->BossClass.ToSoftObjectPath());
+			OutPlacements.Add(Boss);
+		}
+	}
 }
 
 int32 UDungeonSubsys::ResolveSeed(int32 Seed)
@@ -657,6 +693,7 @@ bool UDungeonSubsys::BuildFloor(int32 FloorIndex)
 
 	DestroySpawnedActors();
 	ResetCombatLock();
+	bBossReturnSpawned = false;
 	Layout = MoveTemp(NewLayout);
 	CurrentFloor = Layout.FloorIndex;
 	bHasPlayerCell = false;
@@ -723,6 +760,7 @@ bool UDungeonSubsys::BuildFloor(int32 FloorIndex)
 	UE_LOG(LogDungeon, Log, TEXT("던전 %d/%d층 생성: %s  %s  RunSeed=%d  적·발견물 %d\n%s"),
 		CurrentFloor + 1, GetNumFloors(), *Definition->GetName(), *DescribeLayout(Layout), RunSeed, RunPlacements.Num(), *Layout.ToAsciiString());
 
+	SpawnBossReturnPointIfCleared();
 	OnFloorChanged.Broadcast(CurrentFloor);
 	return true;
 }
@@ -730,6 +768,69 @@ bool UDungeonSubsys::BuildFloor(int32 FloorIndex)
 FVector UDungeonSubsys::GridToWorld(const FTransform& Origin, float CellSize, FIntPoint Coord)
 {
 	return Origin.TransformPositionNoScale(FVector(Coord.X * CellSize, Coord.Y * CellSize, 0.f));
+}
+
+AActor* UDungeonSubsys::SpawnReturnPoint(UWorld* World, const UDungeonDefinitionDA& InDefinition, const FTransform& Origin, FIntPoint Coord,
+	const FActorSpawnParameters& SpawnParams)
+{
+	if (!World)
+	{
+		return nullptr;
+	}
+
+	UClass* ReturnClass = InDefinition.ReturnClass.LoadSynchronous();
+	if (!ReturnClass)
+	{
+		ReturnClass = ADungeonReturnAct::StaticClass();
+	}
+
+	const ADungeonReturnAct* Defaults = ReturnClass->GetDefaultObject<ADungeonReturnAct>();
+	const FVector ReturnLocation = GridToWorld(Origin, InDefinition.CellSize, Coord) + Origin.TransformVector(Defaults->GetSpawnOffset());
+	return World->SpawnActor<ADungeonReturnAct>(ReturnClass, ReturnLocation, Origin.Rotator(), SpawnParams);
+}
+
+void UDungeonSubsys::SpawnBossReturnPointIfCleared()
+{
+	const FDungeonFloorDef* FloorDef = Definition ? Definition->GetFloor(CurrentFloor) : nullptr;
+	if (!FloorDef || !FloorDef->bReturnPointAfterBoss || !Layout.bHasBoss || bBossReturnSpawned)
+	{
+		return;
+	}
+	const FFloorRunState* FloorState = RunFloorStates.Find(CurrentFloor);
+	if (!FloorState || !FloorState->ClearedCells.Contains(Layout.BossCoord))
+	{
+		return;
+	}
+
+	FActorSpawnParameters SpawnParams;
+	SpawnParams.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+	if (AActor* ReturnPoint = SpawnReturnPoint(GetWorld(), *Definition, GridOrigin, Layout.BossCoord, SpawnParams))
+	{
+		SpawnedActors.Add(ReturnPoint);
+		bBossReturnSpawned = true;
+		UE_LOG(LogDungeon, Log, TEXT("보스 처치: %d층 보스 칸 (%d,%d)에 귀환 지점"), CurrentFloor + 1, Layout.BossCoord.X, Layout.BossCoord.Y);
+	}
+}
+
+void UDungeonSubsys::GetSurveyedMarkRowNames(TArray<FName>& OutRowNames) const
+{
+	OutRowNames.Reset();
+	for (int32 FloorIndex = 0; FloorIndex < MapRecord.Floors.Num(); ++FloorIndex)
+	{
+		const FDungeonLayout* FloorLayout = FindFloorLayout(FloorIndex);
+		if (!FloorLayout)
+		{
+			continue;
+		}
+		for (const FIntPoint& Coord : MapRecord.Floors[FloorIndex].SurveyedMarks)
+		{
+			const FDungeonCell* Cell = FloorLayout->FindCell(Coord);
+			if (Cell && !Cell->MarkRowName.IsNone())
+			{
+				OutRowNames.Add(Cell->MarkRowName);
+			}
+		}
+	}
 }
 
 void UDungeonSubsys::SpawnLayoutModules(UWorld* World, const UDungeonDefinitionDA& InDefinition, const FDungeonLayout& InLayout, const FTransform& Origin,
@@ -771,16 +872,7 @@ void UDungeonSubsys::SpawnLayoutModules(UWorld* World, const UDungeonDefinitionD
 
 	if (InLayout.FloorIndex == 0)
 	{
-		UClass* ReturnClass = InDefinition.ReturnClass.LoadSynchronous();
-		if (!ReturnClass)
-		{
-			ReturnClass = ADungeonReturnAct::StaticClass();
-		}
-
-		const ADungeonReturnAct* Defaults = ReturnClass->GetDefaultObject<ADungeonReturnAct>();
-		const FVector ReturnLocation = GridToWorld(Origin, CellSize, InLayout.EntranceCoord)
-			+ Origin.TransformVector(Defaults->GetSpawnOffset());
-		if (ADungeonReturnAct* ReturnPoint = World->SpawnActor<ADungeonReturnAct>(ReturnClass, ReturnLocation, Origin.Rotator(), SpawnParams))
+		if (AActor* ReturnPoint = SpawnReturnPoint(World, InDefinition, Origin, InLayout.EntranceCoord, SpawnParams))
 		{
 			OutActors.Add(ReturnPoint);
 		}
@@ -1308,6 +1400,7 @@ void UDungeonSubsys::UnlockCombatCell()
 		}
 	}
 	UE_LOG(LogDungeon, Log, TEXT("전투 잠금 해제: 칸 (%d,%d), 발견물 %d개 등장"), Coord.X, Coord.Y, Rewards.Num());
+	SpawnBossReturnPointIfCleared();
 	OnCombatLockChanged.Broadcast(Coord, false);
 }
 

@@ -185,6 +185,14 @@ struct RA_API FDungeonMapRecord
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Dungeon")
 	TArray<FDungeonFloorRecord> Floors;
 
+	/**
+	 * 이 지도로 완료한 의뢰 ID ("Quest:DA_Quest_...", M3-1). 무사 귀환 정산(UExpeditionSubsys::FinishExpedition)이 넣는다.
+	 * 지도 판매가의 의뢰 완료금 = 여기 있는 의뢰들의 UQuestDefinitionDA::RewardGold 합(UQuestSubsys::GetQuestRewardGold).
+	 * 지도를 판매하면 함께 사라지므로 완료금은 한 번만 받는다. 의뢰 완료 기록 자체는 FTownState::CompletedQuests.
+	 */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Dungeon")
+	TArray<FPrimaryAssetId> CompletedQuests;
+
 	int32 GetTotalVisitedCells() const;
 	int32 GetTotalSurveyedMarks() const;
 
@@ -227,6 +235,16 @@ struct RA_API FDungeonLayout
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Dungeon")
 	FIntPoint ExitCoord = FIntPoint::ZeroValue;
+
+	/**
+	 * 보스 칸이 있는지 (M3-1). 층 정의가 bIsBossFloor이고 BossClass가 있으면 GenerateLayout이 입구·계단 칸을 뺀 칸 중
+	 * 입구에서 가장 먼 칸을 보스 칸으로 정한다. GeneratePlacements가 그 칸 중심에 보스 적 배치를 더한다.
+	 */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Dungeon")
+	bool bHasBoss = false;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Dungeon")
+	FIntPoint BossCoord = FIntPoint::ZeroValue;
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Dungeon")
 	TArray<FDungeonCell> Cells;

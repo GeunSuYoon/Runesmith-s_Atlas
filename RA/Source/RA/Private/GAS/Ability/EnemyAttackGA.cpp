@@ -60,7 +60,7 @@ void UEnemyAttackGA::ActivateAbility(const FGameplayAbilitySpecHandle Handle, co
 		return;
 	}
 
-	if (const FEnemyDataRow* Data = Enemy->GetEnemyData())
+	if (const FEnemyDataRow* Data = bApplyEnemyDataAttack ? Enemy->GetEnemyData() : nullptr)
 	{
 		ApplyEnemyData(*Data);
 	}

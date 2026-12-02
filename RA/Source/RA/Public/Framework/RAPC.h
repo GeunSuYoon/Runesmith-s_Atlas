@@ -19,6 +19,8 @@ class ATownFacilityAct;
 class UTownFacilityWdgt;
 class UInteractPromptWdgt;
 class UExpeditionReportWdgt;
+class UQuestCompleteWdgt;
+class UQuestDefinitionDA;
 struct FInputActionValue;
 
 /**
@@ -114,12 +116,17 @@ public:
 	 */
 	bool OpenReportScreen();
 
-	/** 결과창을 내리고 UExpeditionSubsys::ClearLastReport. Esc(CloseUIAction)와 결과창 닫기 버튼이 부른다. 내렸으면 true */
+	/**
+	 * 결과창을 내리고 UExpeditionSubsys::ClearLastReport. Esc(CloseUIAction)와 결과창 닫기 버튼이 부른다. 내렸으면 true.
+	 * 이번 귀환으로 완료한 의뢰 중 CompletionTitle이 있는 것이 있고 QuestCompleteWidgetClass가 있으면 이어서 완료 화면을 띄운다(M3-1).
+	 * 결과창이 없고 완료 화면만 떠 있으면 완료 화면을 내린다.
+	 */
 	UFUNCTION(BlueprintCallable, Category = "UI")
 	bool CloseReportScreen();
 
+	/** 결과창 또는 의뢰 완료 화면이 떠 있는가 (떠 있는 동안 이동·전투·조사·지도 입력 무시) */
 	UFUNCTION(BlueprintPure, Category = "UI")
-	bool IsReportOpen() const { return ReportWidget != nullptr; }
+	bool IsReportOpen() const { return ReportWidget != nullptr || QuestCompleteWidget != nullptr; }
 
 	/** 공격·회피·퀵슬롯 입력 켜기/끄기 (거점 연습장 등) */
 	UFUNCTION(BlueprintCallable, Category = "Input")
@@ -332,6 +339,22 @@ private:
 
 	UPROPERTY(Transient)
 	TObjectPtr<UExpeditionReportWdgt> ReportWidget;
+
+	/** 결과창 뒤에 띄우는 의뢰 완료 화면 (M3-1, MVP 완료). 거점 PC BP(PC_Player_Town)에 지정 */
+	UPROPERTY(EditDefaultsOnly, Category = "UI")
+	TSubclassOf<UQuestCompleteWdgt> QuestCompleteWidgetClass;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UQuestCompleteWdgt> QuestCompleteWidget;
+
+	/** 완료 화면을 띄운다. 클래스·의뢰가 없거나 이미 떠 있으면 false */
+	bool OpenQuestCompleteScreen(UQuestDefinitionDA* Quest);
+
+	/** 완료 화면의 닫기 요청 */
+	void HandleQuestCompleteCloseRequested(UQuestCompleteWdgt* Screen);
+
+	/** 결과창·완료 화면에 키보드 포커스를 주고 커서를 보인다 */
+	void FocusScreen(UUserWidget* Screen);
 
 	bool bPawnDead = false;
 
