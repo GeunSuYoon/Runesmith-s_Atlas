@@ -14,6 +14,7 @@
 #include "Data/RuneDefinitionDA.h"
 #include "Engine/AssetManager.h"
 #include "Engine/Engine.h"
+#include "Engine/GameInstance.h"
 #include "EnhancedInputComponent.h"
 #include "EnhancedInputSubsystems.h"
 #include "Engine/LocalPlayer.h"
@@ -22,7 +23,9 @@
 #include "GAS/RAGameplayTags.h"
 #include "InputActionValue.h"
 #include "Interface/InteractIntf.h"
+#include "Subsystem/ExpeditionSubsys.h"
 #include "Widget/DungeonMapWdgt.h"
+#include "Widget/ExpeditionReportWdgt.h"
 #include "Widget/QuickSlotBarWdgt.h"
 #include "Widget/RuneChoiceWdgt.h"
 #include "RA.h"
@@ -37,7 +40,7 @@ void ARAPC::PlayerTick(float DeltaTime)
 {
 	Super::PlayerTick(DeltaTime);
 
-	if (bFaceCursor)
+	if (bFaceCursor && !bPawnDead && !IsReportOpen())
 	{
 		UpdateFaceCursor(DeltaTime);
 	}
@@ -149,6 +152,10 @@ void ARAPC::BeginPlay()
 		RuneChoice->OnRuneChoiceRequested.AddUniqueDynamic(this, &ARAPC::HandleRuneChoiceRequested);
 		RuneChoice->OnRuneChoiceResolved.AddUniqueDynamic(this, &ARAPC::HandleRuneChoiceResolved);
 	}
+	if (ReportWidgetClass)
+	{
+		OpenReportScreen();
+	}
 }
 
 void ARAPC::SetupInputComponent()
@@ -201,7 +208,7 @@ void ARAPC::SetupInputComponent()
 
 void ARAPC::OnMove(const FInputActionValue& Value)
 {
-	if (IsFacilityOpen())
+	if (bPawnDead || IsFacilityOpen() || IsReportOpen())
 	{
 		return;
 	}
@@ -224,7 +231,7 @@ void ARAPC::OnMove(const FInputActionValue& Value)
 
 void ARAPC::OnDodge()
 {
-	if (!bCombatInputEnabled || IsFacilityOpen() || IsRuneChoiceOpen() || IsReplaceOpen())
+	if (bPawnDead || !bCombatInputEnabled || IsFacilityOpen() || IsReportOpen() || IsRuneChoiceOpen() || IsReplaceOpen())
 	{
 		return;
 	}
@@ -237,7 +244,8 @@ void ARAPC::OnDodge()
 
 void ARAPC::OnAttack()
 {
-	if (!bCombatInputEnabled || IsFacilityOpen() || IsRuneChoiceOpen() || IsReplaceOpen() || (MapWidget && MapWidget->IsInViewport()))
+	if (bPawnDead || !bCombatInputEnabled || IsFacilityOpen() || IsReportOpen() || IsRuneChoiceOpen() || IsReplaceOpen()
+		|| (MapWidget && MapWidget->IsInViewport()))
 	{
 		return;
 	}
@@ -273,7 +281,7 @@ void ARAPC::OnAttack()
 
 void ARAPC::OnInteract()
 {
-	if (IsFacilityOpen() || IsRuneChoiceOpen() || IsReplaceOpen())
+	if (bPawnDead || IsFacilityOpen() || IsReportOpen() || IsRuneChoiceOpen() || IsReplaceOpen())
 	{
 		return;
 	}
@@ -294,7 +302,7 @@ void ARAPC::OnInteract()
 
 void ARAPC::OnToggleMap()
 {
-	if (!bMapInputEnabled || IsFacilityOpen())
+	if (bPawnDead || !bMapInputEnabled || IsFacilityOpen() || IsReportOpen())
 	{
 		return;
 	}
@@ -335,7 +343,7 @@ bool ARAPC::CloseMap()
 
 void ARAPC::OnCloseUI()
 {
-	if (CloseFacilityScreen())
+	if (bPawnDead || CloseReportScreen() || CloseFacilityScreen())
 	{
 		return;
 	}
@@ -352,6 +360,11 @@ void ARAPC::OnCloseUI()
 
 void ARAPC::OnMapFloor(const FInputActionValue& Value)
 {
+	if (bPawnDead || IsFacilityOpen() || IsReportOpen())
+	{
+		return;
+	}
+
 	UDungeonMapWdgt* DungeonMap = Cast<UDungeonMapWdgt>(MapWidget);
 	const float Axis = Value.Get<float>();
 	if (!DungeonMap || !DungeonMap->IsInViewport() || FMath::IsNearlyZero(Axis))
@@ -365,6 +378,17 @@ void ARAPC::OnMapFloor(const FInputActionValue& Value)
 
 void ARAPC::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
+	if (DeathNoticeWidget)
+	{
+		DeathNoticeWidget->RemoveFromParent();
+		DeathNoticeWidget = nullptr;
+	}
+	if (ReportWidget)
+	{
+		ReportWidget->OnCloseRequested.RemoveAll(this);
+		ReportWidget->RemoveFromParent();
+		ReportWidget = nullptr;
+	}
 	CloseFacilityScreen();
 	for (UUserWidget* HUDWidget : HUDWidgets)
 	{
@@ -400,7 +424,8 @@ void ARAPC::EndPlay(const EEndPlayReason::Type EndPlayReason)
 
 void ARAPC::HandleRuneChoiceRequested(const FRuneChoiceRequest& Request)
 {
-	if (!IsLocalController() || Request.Chooser.Get() != GetPawn() || !Request.Chooser.IsValid() || IsRuneChoiceOpen())
+	if (!IsLocalController() || bPawnDead || IsReportOpen() || Request.Chooser.Get() != GetPawn()
+		|| !Request.Chooser.IsValid() || IsRuneChoiceOpen())
 	{
 		return;
 	}
@@ -511,7 +536,8 @@ void ARAPC::BindInventory(APawn* InPawn)
 
 void ARAPC::HandlePickupBlocked(ALootDropAct* Drop)
 {
-	if (!IsLocalController() || IsRuneChoiceOpen() || IsReplaceOpen() || !IsValid(Drop) || !BoundInventory.IsValid() || BoundInventory->GetOwner() != GetPawn())
+	if (!IsLocalController() || bPawnDead || IsReportOpen() || IsRuneChoiceOpen() || IsReplaceOpen()
+		|| !IsValid(Drop) || !BoundInventory.IsValid() || BoundInventory->GetOwner() != GetPawn())
 	{
 		return;
 	}
@@ -565,7 +591,8 @@ bool ARAPC::IsReplaceOpen() const
 
 void ARAPC::OnQuickSlot(int32 SlotNumber)
 {
-	if (bCombatInputEnabled && !IsFacilityOpen() && !IsRuneChoiceOpen() && !IsReplaceOpen() && BoundInventory.IsValid() && BoundInventory->GetOwner() == GetPawn())
+	if (!bPawnDead && bCombatInputEnabled && !IsFacilityOpen() && !IsReportOpen() && !IsRuneChoiceOpen()
+		&& !IsReplaceOpen() && BoundInventory.IsValid() && BoundInventory->GetOwner() == GetPawn())
 	{
 		BoundInventory->UseQuickSlot(SlotNumber);
 	}
@@ -712,7 +739,8 @@ void ARAPC::RuneList()
 
 bool ARAPC::OpenFacilityScreen(ATownFacilityAct* Facility)
 {
-	if (!IsLocalController() || !IsValid(Facility) || !Facility->GetScreenClass() || IsFacilityOpen() || IsRuneChoiceOpen() || IsReplaceOpen())
+	if (!IsLocalController() || bPawnDead || !IsValid(Facility) || !Facility->GetScreenClass()
+		|| IsFacilityOpen() || IsReportOpen() || IsRuneChoiceOpen() || IsReplaceOpen())
 	{
 		return false;
 	}
@@ -806,8 +834,9 @@ void ARAPC::UpdateInteractPrompt()
 		return;
 	}
 
-	AActor* Target = (IsFacilityOpen() || IsRuneChoiceOpen() || IsReplaceOpen()) ? nullptr : FindBestInteractable();
-	FVector2D ScreenPos;
+	AActor* Target = (bPawnDead || IsFacilityOpen() || IsReportOpen() || IsRuneChoiceOpen() || IsReplaceOpen())
+		? nullptr : FindBestInteractable();
+	FVector2D ScreenPos = FVector2D::ZeroVector;
 	if (Target && !ProjectWorldLocationToScreen(Target->GetActorLocation() + InteractPromptOffset, ScreenPos, true))
 	{
 		Target = nullptr;
@@ -845,25 +874,116 @@ void ARAPC::UpdateInteractPrompt()
 }
 
 // ============================================================================
-// 구출 사망·정산 결과창 (M2-6) — 본문 T031. 계약은 헤더 주석.
-// BeginPlay의 결과창 열기, 입력 핸들러의 bPawnDead·결과창 검사, Esc 처리도 T031에서 이 파일에 더한다.
+// 구출 사망·정산 결과창 (M2-6)
 // ============================================================================
 
 void ARAPC::HandlePawnDied()
 {
+	if (bPawnDead)
+	{
+		return;
+	}
 	bPawnDead = true;
+
+	CloseMap();
+	HandleReplaceClosed();
+	CloseFacilityScreen();
+	CloseReportScreen();
+	if (IsRuneChoiceOpen())
+	{
+		URuneChoiceSubsys* RuneChoice = GetWorld()->GetSubsystem<URuneChoiceSubsys>();
+		if (!RuneChoice || !RuneChoice->CancelRuneChoice())
+		{
+			// 빈 소켓이 있으면 선택 취소가 거절된다. 위젯은 즉시 닫고 요청은 월드 종료 때 정리한다.
+			HandleRuneChoiceResolved(nullptr, nullptr);
+		}
+	}
+	if (IsPaused())
+	{
+		SetPause(false);
+	}
+	UpdateInteractPrompt();
+
+	if (IsLocalController() && DeathNoticeClass)
+	{
+		DeathNoticeWidget = CreateWidget<UUserWidget>(this, DeathNoticeClass);
+		if (DeathNoticeWidget)
+		{
+			DeathNoticeWidget->AddToViewport(FacilityWidgetZOrder);
+		}
+	}
 }
 
 bool ARAPC::OpenReportScreen()
 {
-	return false;
+	if (!IsLocalController() || bPawnDead || !ReportWidgetClass || IsReportOpen() || IsFacilityOpen()
+		|| IsRuneChoiceOpen() || IsReplaceOpen() || (MapWidget && MapWidget->IsInViewport()))
+	{
+		return false;
+	}
+
+	const UGameInstance* GameInstance = GetGameInstance();
+	const UExpeditionSubsys* Expedition = GameInstance ? GameInstance->GetSubsystem<UExpeditionSubsys>() : nullptr;
+	if (!Expedition || !Expedition->HasLastReport())
+	{
+		return false;
+	}
+
+	UExpeditionReportWdgt* Screen = CreateWidget<UExpeditionReportWdgt>(this, ReportWidgetClass);
+	if (!Screen)
+	{
+		return false;
+	}
+
+	ReportWidget = Screen;
+	Screen->ShowReport(Expedition->GetLastReport());
+	if (ReportWidget != Screen)
+	{
+		return false;
+	}
+	Screen->OnCloseRequested.AddUObject(this, &ARAPC::HandleReportCloseRequested);
+	Screen->SetIsFocusable(true);
+	Screen->AddToViewport(FacilityWidgetZOrder);
+
+	const TSharedRef<SWidget> FocusWidget = Screen->TakeWidget();
+	if (ReportWidget != Screen)
+	{
+		return false;
+	}
+	FInputModeGameAndUI InputMode;
+	InputMode.SetWidgetToFocus(FocusWidget);
+	InputMode.SetHideCursorDuringCapture(false);
+	InputMode.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock);
+	SetInputMode(InputMode);
+	SetShowMouseCursor(true);
+	UpdateInteractPrompt();
+	return true;
 }
 
 bool ARAPC::CloseReportScreen()
 {
-	return false;
+	if (!ReportWidget)
+	{
+		return false;
+	}
+
+	ReportWidget->OnCloseRequested.RemoveAll(this);
+	ReportWidget->RemoveFromParent();
+	ReportWidget = nullptr;
+
+	UGameInstance* GameInstance = GetGameInstance();
+	if (UExpeditionSubsys* Expedition = GameInstance ? GameInstance->GetSubsystem<UExpeditionSubsys>() : nullptr)
+	{
+		Expedition->ClearLastReport();
+	}
+	ApplyGameInputMode();
+	return true;
 }
 
 void ARAPC::HandleReportCloseRequested(UExpeditionReportWdgt* Screen)
 {
+	if (Screen == ReportWidget)
+	{
+		CloseReportScreen();
+	}
 }
