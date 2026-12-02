@@ -919,6 +919,8 @@ bool ARAPC::OpenReportScreen()
 	if (!IsLocalController() || bPawnDead || !ReportWidgetClass || IsReportOpen() || IsFacilityOpen()
 		|| IsRuneChoiceOpen() || IsReplaceOpen() || (MapWidget && MapWidget->IsInViewport()))
 	{
+		UE_LOG(LogRA, Warning, TEXT("[Report] 결과창을 열지 않음: Local=%d Dead=%d Class=%s Open=%d Facility=%d Choice=%d Replace=%d"),
+			IsLocalController(), bPawnDead, *GetNameSafe(ReportWidgetClass), IsReportOpen(), IsFacilityOpen(), IsRuneChoiceOpen(), IsReplaceOpen());
 		return false;
 	}
 
@@ -928,6 +930,7 @@ bool ARAPC::OpenReportScreen()
 	{
 		return false;
 	}
+	UE_LOG(LogRA, Log, TEXT("[Report] 결과창 열기: 생존=%d"), Expedition->GetLastReport().bSurvived);
 
 	UExpeditionReportWdgt* Screen = CreateWidget<UExpeditionReportWdgt>(this, ReportWidgetClass);
 	if (!Screen)

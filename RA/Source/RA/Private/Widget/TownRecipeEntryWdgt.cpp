@@ -6,6 +6,7 @@
 #include "Data/EquipmentDS.h"
 #include "Data/ItemDefinitionDA.h"
 #include "Data/RecipeDefinitionDA.h"
+#include "Engine/GameInstance.h"
 #include "Engine/Texture2D.h"
 
 // ---- 아래 본문은 T028 (Codex) ----
@@ -67,7 +68,18 @@ void UTownRecipeEntryWdgt::SetEntry(int32 InIndex, const URecipeDefinitionDA* Re
 	if (ReasonText)
 	{
 		const FText* Text = Reason == ECraftBlockReason::None ? nullptr : ReasonTexts.Find(Reason);
-		ReasonText->SetText(Text ? *Text : FText::GetEmpty());
+		FText Display = Text ? *Text : FText::GetEmpty();
+		// 룬이 잠겨 있으면 누적 해금률을 문구에 넣는다(M2-6, 사용자 요청 12-02). 문구 인자: {Percent} = 지금 해금률, {PerReturn} = 귀환 한 번에 룬 하나당 증가량(%)
+		const UGameInstance* GameInstance = GetGameInstance();
+		const UTownSubsys* Town = GameInstance ? GameInstance->GetSubsystem<UTownSubsys>() : nullptr;
+		if (Text && Reason == ECraftBlockReason::RuneLocked && Town)
+		{
+			FFormatNamedArguments Args;
+			Args.Add(TEXT("Percent"), FText::AsNumber(FMath::FloorToInt(Town->GetRuneUnlockProgress(Recipe->OutputId) * 100.f)));
+			Args.Add(TEXT("PerReturn"), FText::AsNumber(FMath::RoundToInt(Town->GetRuneProgressPerReturn(Recipe->OutputId) * 100.f)));
+			Display = FText::Format(*Text, Args);
+		}
+		ReasonText->SetText(Display);
 		ReasonText->SetVisibility(Text && !Text->IsEmpty() ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Collapsed);
 	}
 }
