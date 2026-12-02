@@ -21,13 +21,7 @@
 #include "Subsystem/EnemyTelegraphSubsys.h"
 #include "Subsystem/FeedbackSubsys.h"
 #include "TimerManager.h"
-#include "UObject/UObjectAnnotation.h"
 
-namespace
-{
-	// Aim can lock before windup ends, so track playback for each ability instance here.
-	FUObjectAnnotationSparseBool PlayedAttackFeedback;
-}
 
 UEnemyAttackGA::UEnemyAttackGA()
 {
@@ -85,7 +79,7 @@ void UEnemyAttackGA::ActivateAbility(const FGameplayAbilitySpecHandle Handle, co
 	}
 
 	HitActors.Reset();
-	PlayedAttackFeedback.Clear(this);
+	bAttackFeedbackPlayed = false;
 	AttackDirection = Enemy->GetActorForwardVector().GetSafeNormal2D();
 	if (const AActor* Target = GetAttackTarget(); IsValid(Target))
 	{
@@ -343,9 +337,9 @@ void UEnemyAttackGA::EndWindup()
 	{
 		SetAttackDirection(Target->GetActorLocation() - Avatar->GetActorLocation());
 	}
-	if (IsActive() && IsValid(Avatar) && !AttackFeedback.IsEmpty() && !PlayedAttackFeedback.Get(this))
+	if (IsActive() && IsValid(Avatar) && !AttackFeedback.IsEmpty() && !bAttackFeedbackPlayed)
 	{
-		PlayedAttackFeedback.Set(this);
+		bAttackFeedbackPlayed = true;
 		UFeedbackSubsys::Play(Avatar, AttackFeedback, Avatar->GetActorLocation(), Avatar->GetActorRotation());
 	}
 }
