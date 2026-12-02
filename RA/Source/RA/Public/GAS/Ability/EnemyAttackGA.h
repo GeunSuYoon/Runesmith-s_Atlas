@@ -307,4 +307,7 @@ private:
 	FTimerHandle AnimTimer;
 	FVector AttackDirection = FVector::ForwardVector;
 	double LastEndTime = -1.0e9;
+
+	/** 이번 활성화에 AttackFeedback을 재생했는가 (EndWindup이 두 번 불려도 한 번만) */
+	bool bAttackFeedbackPlayed = false;
 };

@@ -18,6 +18,7 @@
 #include "Item/LootDropAct.h"
 #include "Subsystem/EnemyEncounterSubsys.h"
 #include "Subsystem/CinematicSubsys.h"
+#include "Subsystem/FeedbackSubsys.h"
 
 AEnemyChar::AEnemyChar()
 {
@@ -171,6 +172,7 @@ void AEnemyChar::HandleDeath()
 {
 	AActor* Killer = bDiedWithOwner ? nullptr : GetLastDamageInstigator();
 	Super::HandleDeath();
+	UFeedbackSubsys::Play(this, DeathFeedback, GetActorLocation(), GetActorRotation());
 
 	UAbilitySystemComponent* ASC = GetAbilitySystemComponent();
 	ASC->CancelAllAbilities();

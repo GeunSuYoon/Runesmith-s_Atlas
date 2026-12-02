@@ -280,7 +280,7 @@ M1-4의 거점(폰 없는 UI 전용 화면 `UTownScreenWdgt`)을 **걸어 다니
 | 보상 | 창 제작서(일반) = 의뢰 `RewardItems`(아이템 `DA_Item_RecipeBook_Spear_Common`, 창고에 들어오며 `DA_Recipe_Spear_Common` 해금). 희귀 제작서 4종 = 보스 드롭 `DT_Enemy_GiantSpider_Drop`(2026-12-02 사용자 결정). 통합 때 `DA_Shop_Town`의 임시 진열 4줄을 지우고 `BuyPrice` 0. |
 | 판금 전설 보호막 | `Plate.BossShieldRatio`(보스전 시작 보호막)는 연결하지 않는다: 전설 등급은 MVP 밖(README 4.1 "추가 목표")이라 얻을 수 없다. 연결할 때는 `OnBossChanged(true)`에서 플레이어에게 보호막 GE를 거는 방식으로 한다. |
 
-### 타격 피드백·조작 안내·연출 (2026-12-02, M3-2, 사용자 결정, 구조 `feat-m3-2-structure`, 본문 T036·T037·수치 T038)
+### 타격 피드백·조작 안내·연출 (2026-12-02, M3-2, 사용자 결정, 구조 #50, 본문 T036·T037·수치 T038, 통합 `feat-m3-2-integrate`)
 
 | 항목 | 결정 |
 | :--- | :--- |
@@ -289,7 +289,9 @@ M1-4의 거점(폰 없는 UI 전용 화면 `UTownScreenWdgt`)을 **걸어 다니
 | 옵션 | `UGameOptionSubsys`(게임 인스턴스, `config=GameUserSettings`): `bCameraShakeEnabled`·`CameraShakeScale`. 게임 저장(`URASG`)과 따로 `Saved/Config/<플랫폼>/GameUserSettings.ini`에 남는다. 항목은 Config 프로퍼티 + 게터/세터로 더한다. |
 | 이펙트·소리 에셋 (사용자 결정) | 연결 구조 + 엔진·Starter 기본 에셋 임시. 사람이 교체할 자리 목록은 통합 때 정리한다. |
 | 조작 안내 (사용자 결정) | 상시 HUD 패널 대신: 새 게임이면 **거점 안 훈련장**에서 단계 과제형 튜토리얼(건너뛰기 가능, 끝내면 `FTownState::bTutorialCompleted` 저장), 이후에는 Esc 시스템 메뉴 옆 조작 안내. |
-| 훈련장 | `ATrainingZoneVol`(거점 레벨 볼륨): 안에 있는 동안 `ARAPC::SetCombatInputEnabled`·`SetMapInputEnabled`(나가면 되돌림). 새 게임이면 BeginPlay 뒤 폰을 `TutorialStartPoint`로 옮기고 `UTutorialSubsys::StartTutorial(TutorialDefinition)`. 허수아비 등 연습 대상은 레벨 배치. |
+| 훈련장 | `ATrainingZoneVol`(거점 레벨 볼륨, 구역 판정은 `ZoneBox` 박스 컴포넌트 — 에디터 MCP로 스폰한 볼륨은 브러시 모양이 없어 통합 때 더했다): 안에 있는 동안 `ARAPC::SetCombatInputEnabled`·`SetMapInputEnabled`(나가면 되돌림). 새 게임이면 BeginPlay 뒤 폰을 `TutorialStartPoint`로 옮기고 `UTutorialSubsys::StartTutorial(TutorialDefinition)`. 허수아비 등 연습 대상은 레벨 배치. |
+| 거점 지도 (2026-12-02 사용자 요청) | 거점에서도 Tab이 열린다(`PC_Player_Town.bMapInputEnabled` = true, `MapWidgetClass` = `WBP_Town_Map`). 왼쪽 간이 지도 `UTownMapGridWdgt`(`WBP_Town_MapGrid`, NativePaint: 월드의 `ATownFacilityAct` 사각형·이름, `ATrainingZoneVol` 구역, 플레이어 점·방향. 범위는 이 액터들을 감싼 상자 + `WorldMargin`, 레벨 좌표를 코드에 두지 않는다) + 오른쪽 탐사 배낭(`WBP_Backpack`, 튜토리얼 퀵슬롯 단계용). 처음에는 훈련장 안에서만 Tab이 켜져, 시설로 가는 조사 단계 다음의 Tab 단계가 넘어가지 않았다. |
+| 허수아비 회복 (2026-12-02 사용자 요청) | `ATrainingDummyChar`(`ACombatChar` 자식, `BP_Town_TrainingDummy`의 부모): `Event.Stat.Damaged`마다 회복 타이머를 `RegenDelay`(0.5초)로 다시 걸고, 끝나면 체력 += 최대 체력 × `RegenRatio`(1). 연타 중에는 기다렸다가 마지막 타격 0.5초 뒤 회복. |
 | 튜토리얼 | `UTutorialDefinitionDA`(단계 = 제목·설명·완료 이벤트 태그·횟수·지급 아이템) + `UTutorialSubsys`(월드). 완료 이벤트는 `Tutorial.*`(ARAPC 입력 알림) 또는 플레이어 ASC GameplayEvent(`Event.Rune.BasicHit`·`ComboFinisherHit`). 표시 = `UTutorialWdgt`(거점 PC `HUDWidgetClasses`, 진행 중일 때만 보임, 건너뛰기 버튼). 코드에 단계·문구가 없다. |
 | 시스템 메뉴 (사용자 결정) | 다른 창이 없을 때 Esc → `USystemMenuWdgt`(계속·조작 안내·설정(셰이크)·게임 종료(확인), 튜토리얼 중이면 건너뛰기). 떠 있는 동안 게임을 멈춘다(`bPauseWhileSystemMenu`). 던전에서 종료하면 출발 직전 상태로 돌아간다는 경고(저장 규칙, M2-6). |
 | 체력 연출 (사용자 요청·결정) | `AEnemyChar::HealthCinematics`(`FEnemyHealthCinematic`: 체력 비율, `LS_` 시퀀스, 바인딩 태그, 도약 시간·높이, 착지·포효 피드백, 포효 애니메이션). 체력이 비율 이하로 처음 내려가면 `UCinematicSubsys::PlayEnemyCinematic`: 모든 `ACombatChar`에 `State.Cinematic`·`State.Invincible`(적 행동 정지·피해 0, 플레이어 콤보·회피 취소) → ARAPC가 HUD를 숨기고 입력 무시 → 적이 지금 칸 가운데로 포물선 도약(플레이어가 겹치면 밀어냄) → 포효 애니메이션·피드백 + 시퀀스(원점 = 칸 가운데·적 방향, `Boss`·`Player` 바인딩 태그를 런타임에 묶음, 끝나면 상태 복원) → 풀림. 시퀀스가 없으면 `HoldDuration` 정지. 거대 거미 = 0.5(소환 패턴과 같은 비율 — 연출이 끝난 뒤 소환이 나간다). 코드에 보스 이름이 없다. |
@@ -304,7 +306,8 @@ M1-4의 거점(폰 없는 UI 전용 화면 `UTownScreenWdgt`)을 **걸어 다니
 ACharacter
 └ ACombatChar (abstract, IAbilitySystemInterface)   Character/CombatChar
   ├ APlayerChar (abstract, 쿼터뷰 카메라)             Player/PlayerChar
-  └ AEnemyChar (abstract, 적 공용 기반, 본문 T015)    Enemy/EnemyChar
+  ├ AEnemyChar (abstract, 적 공용 기반, 본문 T015)    Enemy/EnemyChar
+  └ ATrainingDummyChar (abstract, 훈련장 허수아비: 맞은 뒤 회복) Character/TrainingDummyChar
 
 AAIController
 └ AEnemyAIC (적 공용, BehaviorTree 실행)              AI/EnemyAIC
@@ -390,6 +393,7 @@ UUserWidget
 ├ UBossHealthBarWdgt (abstract, 화면 위 보스 체력 바, 본문 T034)     Widget/BossHealthBarWdgt
 ├ UQuestCompleteWdgt (abstract, 의뢰 완료 화면, 본문 T034)           Widget/QuestCompleteWdgt
 ├ UTutorialWdgt (abstract, 훈련장 튜토리얼 안내, 본문 T037)         Widget/TutorialWdgt
+├ UTownMapGridWdgt (거점 간이 지도, NativePaint)                    Widget/TownMapGridWdgt
 ├ USystemMenuWdgt (abstract, Esc 시스템 메뉴·조작 안내·설정, 본문 T037) Widget/SystemMenuWdgt
 └ URuneChoiceEntryWdgt (abstract, 3지선다 후보 하나)                Widget/RuneChoiceEntryWdgt
 
@@ -624,6 +628,18 @@ UAttributeSet
 | `/Game/RA/UI/Map/WBP_Dungeon_QuestTracker` · `UI/HUD/WBP_HUD_BossBar` | `UQuestTrackerWdgt` · `UBossHealthBarWdgt` | 진행: `TrackerRoot`(어두운 Border, 여백 10/6) → `TrackerText`(13, 줄바꿈). `WBP_Dungeon_Map` `LeftVBox`의 `MapInfo` 바로 아래 `QuestTracker`(Tab을 누를 때만 보인다). 보스 바: `RootCanvas` → `BarRoot`(위 가운데, Y 24) → `BossNameText`(20 금색) + `BarSize`(640×20) → `HealthBar`(빨강) + `HealthText`. `PC_Player.HUDWidgetClasses` = 보스 바만 |
 | `/Game/RA/UI/Town/WBP_Town_QuestComplete` | `UQuestCompleteWdgt` | `Backdrop` → `PanelSize`(폭 680) → `Panel` → `TitleText`(30 금색)·`QuestNameText`·`MessageText`·`CloseButton`("확인 (Esc)"). `PC_Player_Town.QuestCompleteWidgetClass`. `WBP_Town_Report` `Body` 맨 위에 `QuestSection`("길드 의뢰" · `QuestText` · `QuestRewardList`) |
 | `/Game/RA/Test/018_BossQuest/*` | 테스트 018 | `Lvl_Test_BossQuest`(`Lvl_Town` 복제, GameMode Override = `GM_Test_BossQuest`), `GM_Test_BossQuest`(`GM_Town` 복제: `BP_PlayerChar`·`PC_Player_Town`). 출정 → `Lvl_OldMine` → 귀환 → `Lvl_Town`(TownLevel) |
+| `/Game/RA/Feedback/CS_Impact_Light` · `CS_Impact_Heavy` · `CS_Boss_Roar` | `UDefaultCameraShakeBase` | Perlin 패턴(T038): Light 0.18초·위치 Y5/Z4cm, Heavy 0.24초·Y10/Z9, Boss Roar 0.85초·Y12/Z14, 회전 Yaw 0 |
+| `/Game/RA/Feedback/NS_Feedback_HitSpark` · `ImpactBurst` · `Explosion` | `UNiagaraSystem` | 임시 이펙트(Niagara 템플릿 `DirectionalBurst`·`RadialBurst`·`SimpleExplosion` 복제). 소리는 넣지 않았다(엔진에 게임용 사운드 에셋 없음) |
+| 피드백 칸 연결 (M3-2) | 각 BP·DA | 망치·창 모든 타 `HitFeedback` = HitSpark(0.6), 3타 `ImpactFeedback` = Heavy(망치 1.0, 창 0.7) + ImpactBurst. `BP_PlayerChar.HitReactComp.ReactFeedback` = Light. 충격파 Heavy 0.85/1200cm + ImpactBurst, 화염 폭발 0.8/1400 + Explosion, 방어막 폭발 0.75/1000 + ImpactBurst(`StartFeedback`). 보스 돌진 `AttackFeedback` Heavy 0.85/1600. 적 6종 `DeathFeedback` = ImpactBurst(0.7). 금 간 벽 `BreakFeedback` = Explosion(0.8) |
+| `/Game/RA/Enemy/GiantSpider/LS_Boss_GiantSpider_Phase2` | `ULevelSequence` | 30fps, 0~54프레임(1.8초). 스폰 Cine Camera(원점 = 칸 가운데, +X = 보스 정면) 위치 (700,0,300) → (430,0,150) → (400,0,150) → (700,0,380), 피치 −18 → −4 → 2 → −28, Yaw 180, Camera Cut 0~54. 보스 바인딩은 없다(포효 모션은 코드의 `RoarAnimation`) |
+| `BP_EnemyGiantSpiderChar.HealthCinematics[0]` | `FEnemyHealthCinematic` | 0.5, 위 시퀀스, 도약 0.65초·340cm, 착지 `CS_Boss_Roar` 0.65 + Explosion 1.2, 포효 `MM_Attack_01`(0.7배속, 임시)·0.25초 뒤 `CS_Boss_Roar` 1.0 + ImpactBurst 1.5, 시퀀스 없을 때 1.8초 |
+| `/Game/RA/Tutorial/DA_Tutorial_Training` | `UTutorialDefinitionDA` | 7단계(T038): 이동 → 기본 공격 ×2(`Event.Rune.BasicHit`) → 3타 피니시 → 회피 → 조사(거점 시설 E) → Tab → 퀵슬롯(회복 물약 1개 지급). 끝 문구 |
+| `/Game/RA/UI/HUD/WBP_HUD_Tutorial` | `UTutorialWdgt` | `RootCanvas` → `TutorialRoot`(왼쪽, Y 22%, 어두운 Border) → `TutorialBox`(380) → `StepCounterText`·`StepTitleText`(22 금색)·`StepDescriptionText`(15 줄바꿈)·`ProgressText`·`SkipButton` / `CompletedPanel`(위 가운데, 기본 Collapsed) → `CompletedText`. `PC_Player_Town.HUDWidgetClasses` |
+| `/Game/RA/UI/System/WBP_System_Menu` | `USystemMenuWdgt` | `Backdrop`(검정 0.6, 가운데) → `MenuRow`: `MenuPanel`(300: "일시 정지" · `ResumeButton` · `OptionsButton` · `OptionsPanel`[`CameraShakeCheck` "카메라 흔들림 사용", 기본 Collapsed] · `SkipTutorialButton` · `QuitButton` · `QuitConfirmPanel`[확인 문구 · `QuitConfirmButton` · `QuitCancelButton`, 기본 Collapsed] · `ExpeditionQuitWarning`) · `ControlsPanel`("조작 안내" + 키 8줄, T038 문구). `PC_Player`·`PC_Player_Town.SystemMenuClass` |
+| `/Game/RA/UI/Town/WBP_Town_Map` · `WBP_Town_MapGrid` | `UUserWidget` · `UTownMapGridWdgt` | 거점 Tab 화면: `Backdrop`(검정 0.55, 가운데) → `MapRow`: "거점 지도" + `MapBox`(560×560) → `MapGrid` / `Spacer(24)` / `BackpackBox`(320) → `Backpack`(`WBP_Backpack`, 인스턴스 `SlotWidgetClass` 지정). 루트·자신 `SelfHitTestInvisible` |
+| `/Game/RA/Town/Training/BP_Town_TrainingDummy` · `DT_Town_TrainingDummy_Stats` | `ATrainingDummyChar` · `UDataTable` | `BP_Test_RuneEffects_Dummy` 복제 후 부모를 `ATrainingDummyChar`로 바꿈(체력 2000, `Team.Enemy`, 이동 0, 회복 0.5초·100%). 통계 테이블은 테스트 것 복제(CSV 원본 없음) |
+| `/Game/RA/Town/Lvl_Town` (M3-2 추가) | (레벨) | `TrainingZoneVol_0`(-1000, -1300, 300, `ZoneBox` 800×600×300 반경 → X −1800~−200, Y −1900~−700), `TutorialDefinition` = `DA_Tutorial_Training`, 시작 지점 `TargetPoint_0`(-1000, -950, 92, Yaw −90), 허수아비 2개(-1200, -1550)·(-800, -1600). 훈련장 구역 표시(바닥·이름표)는 없다 |
+| `/Game/RA/Test/019_TrainingFeedback/*` | 테스트 019 | `Lvl_Test_TrainingFeedback`(`Lvl_Town` 복제, 훈련장 포함, GameMode Override = `GM_Test_TrainingFeedback`), `GM_Test_TrainingFeedback`(`GM_Town` 복제: `BP_PlayerChar`·`PC_Player_Town`). PIE는 저장을 쓰지 않아(`bUseSaveInEditor` false) 매번 새 게임 → 튜토리얼이 시작된다 |
 | `/Game/RA/Rune/DA_RuneChoicePool_OldMine` | `URuneChoicePoolDA` | `Entries` = 룬 6종(`DA_Rune_Break` 비중 0.5, `DA_Rune_Guard`·`DA_Rune_Fire`·`DA_Rune_Gust`·`DA_Rune_Lightning`·`DA_Rune_Vampire` 각 1.0), `ChoiceCount` 3, `bExcludeMaxStacked` true |
 | `/Game/RA/Rune/Shrine/BP_RuneShrineAct` | `ARuneShrineAct` | 기본 모습(엔진 원뿔 — 표식 원기둥과 구분, 조사 반경 250). `DT_Dungeon_OldMine_Discovery` `RuneShrine` 행의 `ActorClass` |
 | `/Game/RA/Test/010_RuneChoice/GM_Test_RuneChoice` | `ARAGM` | `DefaultPawnClass` = `BP_PlayerChar`, `PlayerControllerClass` = `PC_Player`(재사용) |
@@ -761,6 +777,8 @@ UAttributeSet
 | `UTutorialDefinitionDA` · `UTutorialSubsys` | `Public/Data/TutorialDefinitionDA.h` · `Public/Subsystem/TutorialSubsys.h` | 훈련장 튜토리얼(M3-2, 본문 T037). `StartTutorial`·`NotifyTutorialEvent`·`SkipTutorial`·`GetCurrentStep`·`GetCurrentProgress`, `OnTutorialChanged`·`OnTutorialFinished`, 끝나면 `FTownState::bTutorialCompleted` 저장. |
 | `ATrainingZoneVol` | `Public/Level/TrainingZoneVol.h` | 거점 훈련장 볼륨(M3-2, 본문 T037). 겹치는 동안 전투·지도 입력 켜기, 새 게임이면 시작 지점으로 옮겨 튜토리얼 시작. |
 | `UTutorialWdgt` · `USystemMenuWdgt` | `Public/Widget/TutorialWdgt.h` · `Public/Widget/SystemMenuWdgt.h` | 튜토리얼 안내 패널(진행 중일 때만, 건너뛰기)·Esc 시스템 메뉴(계속·조작 안내·셰이크 옵션·종료 확인·튜토리얼 건너뛰기)(M3-2, 본문 T037). `ARAPC::OpenSystemMenu`·`CloseSystemMenu`. |
+| `UTownMapGridWdgt` | `Public/Widget/TownMapGridWdgt.h` | 거점 간이 지도(M3-2). 시설·훈련장·플레이어를 매 프레임 그린다. 색·크기·여백·"훈련장" 문구는 WBP 기본값. |
+| `ATrainingDummyChar` | `Public/Character/TrainingDummyChar.h` | 훈련장 허수아비(M3-2). 피해 이벤트 뒤 `RegenDelay`초에 `RegenRatio`만큼 회복. |
 | `URASG` | `Public/Save/RASG.h` | 저장 파일(M2-6). `SaveVersion`(현재 `CurrentVersion` 1), `TownState`, `PendingResult`. 로직 없음. |
 | `FRuneUnlockRow` | `Public/Data/RuneUnlockRow.h` | 룬 해금률 한 줄(M2-6). 행 이름 = 룬 에셋 이름, `ProgressPerReturn`(귀환 때 낀 룬 하나당 증가량 0~1). `UTownDS::RuneUnlockTable`. |
 | `UExpeditionReportWdgt` | `Public/Widget/ExpeditionReportWdgt.h` | 정산 결과창(M2-6, 본문 T031, `WBP_Town_Report`). `ShowReport(FExpeditionReport)`: 생존/구출 패널, 회수·소실 아이템 목록(`UTownItemEntryWdgt` 재사용), 제작식 해금 수, 룬 해금률 줄, 지도 소실, 잃은 장비·영구 룬, 망치 지급 안내. 문구 형식은 `EditDefaultsOnly`, 라벨은 WBP. 닫기 → `OnCloseRequested` → `ARAPC::CloseReportScreen`. |
@@ -798,6 +816,7 @@ UAttributeSet
 - 룬: 룬 6종의 1~3중첩과 3지선다는 M2-1에서 본문(T009~T011)·에셋(T012~T013)까지 붙었다. 불꽃 3중첩·흡혈 처치 회복은 처치 훅(T015)이 붙으면 동작한다. 귀환 시 임시 룬 비우기는 M1-4에 연결했고, 해금률 누적 등 나머지 정산은 M2-6.
 - 던전: 귀환·보관·재출정은 M1-4에서 붙였고 저장은 M2-6에서 붙인다. 내비메시 범위 볼륨은 T017에서 던전·테스트 레벨에 놓는다.
 - 무기 메시 부착(`UWeaponDefinitionDA::Mesh`, `AttachSocketName`)은 데이터만 있고 부착 코드는 아직 없다. 망치 메시가 생기면 추가한다.
+- 타격 피드백·조작 안내·연출(M3-2): 통합(`feat-m3-2-integrate`, 테스트 019), 사용자 확인 완료(12-03). 소리는 칸만 있고 에셋이 없다(사람이 `SW_`·`MS_`를 만들어 각 피드백 칸 `Sound`에 넣는다). 이펙트는 Niagara 템플릿 임시. 보스 포효 모션은 엔진 `MM_Attack_01` 임시, 시퀀스는 카메라만 있다(보스 애니메이션 트랙은 사람이 Sequencer에서 `Boss` 바인딩 태그를 단 포제서블로 추가할 수 있다). 훈련장 구역이 바닥에 표시되지 않는다(거점 Tab 지도에는 보인다). 보스 거미집 장판이 맵(격자) 바깥에 떨어질 때가 있다 — 2026-12-02 사용자 결정: 나중에 맵 바깥을 가리는 것으로 해결한다(코드 수정 없음).
 - 보스·의뢰(M3-1): 통합(`feat-m3-1-integrate`, 테스트 018), 사용자 확인 완료(12-02). 보스는 `BT_Enemy_Chase`라 사거리(900) 안에서 쓸 수 있는 패턴이 모두 쿨다운이면 제자리에서 기다린다(`UEnemyAttackBTT` `bWaitUntilReady`) — 근접 거리로 다가가지 않는 모습이 어색하면 보스 전용 BT(사용자가 손으로 만든다)나 패턴 거리 조정이 필요하다. 보스 연출(메시·애니메이션)은 광산 거미 메시 확대·엔진 공격 모션 임시. README 7.3 1번 의뢰 보상의 "가죽/판금 일반 제작서"는 처음부터 해금이라 주지 않는다(T029·T035).
 - 거점 경제(M2-3): 통합 완료(테스트 016, 사용자 확인 완료 11-30). 맵의 시설 이름은 3D 글자 대신 화면 공간 이름표(`WBP_World_Label`)로 한국어 표시(아래 "상호작용 안내와 월드 이름표"). 제작서 아이템은 아직 던전에서 나오지 않는다(T029 제안: 보스 드롭·2층 발견물, M3-1). README 7.3의 1번 의뢰 보상 "가죽/판금 일반 제작서"와 달리 일반 가죽·판금 제작식은 처음부터 해금이다(T029). 시험 지급(`UTownDS::bGrantTestItems`)은 M2-6 통합 때 껐다. (M3-1에서 해결: 보스 드롭, 임시 진열 제거) **희귀 제작서를 정상 플레이에서 얻을 곳이 없어**(2026-12-02 M2-7 점검) 3소켓 이상 무기(일반은 2소켓, 고급 제작식 없음)가 필요한 3중첩 공명, 희귀 장비 제작·판매, 소실 확률이 0보다 큰 등급(희귀 이상)의 사망 소실은 아직 본편 흐름으로 볼 수 없다. 관문 확인은 개발용 콘솔 명령(Shipping 제외, 거점에서만) `RA.GiveTownItem <아이템 에셋 이름> [개수]`(창고에 넣음, 제작서는 들어오며 해금)·`RA.GiveGold <골드>`로 한다(`UTownSubsys.cpp`). **획득처는 M3-1 보스 드롭으로 결정됐다(2026-12-02 사용자 결정). 그 전까지는 `RA.GiveTownItem`으로 시험한다. 임시 조치(2026-12-02 사용자 결정): `DA_Shop_Town`에 희귀 제작서 4종을 누적 지출 조건 없이 진열하고 구매가 150G(`BuyPrice`, 판매 60G)를 넣었다. M3-1 보스 드롭을 구현하면 이 진열 4줄을 지우고 `BuyPrice`를 0으로 되돌린다.** 걸어 다니는 거점이 생기면 M1-4 거점 화면(`ATownPC`·`UTownScreenWdgt`)은 테스트 006~008에서만 쓴다.
 - 장비(M2-2): 새 게임 지급은 일반 망치 한 자루뿐이라, 제작(M2-3) 전까지는 개발용 `UEquipmentDS::bGrantTestEquipment`(현재 켜짐, Shipping 빌드는 무시)가 시험 장비(일반 창·희귀 망치·일반 가죽·희귀 판금, 룬 불꽃·수호·돌풍)를 더 지급해 거점 장착을 시험한다. M2-3 뒤 끄거나 지운다. 던전만 볼 때는 테스트 015의 `bApplyTestLoadout`. 가죽 `Leather.DodgeCooldownRatio`는 회피 쿨다운 배율 속성이 없어 연결하지 않았다(`UDodgeGA` 연동 필요). 판금 전설 `Plate.BossShieldRatio`는 M3-1 보스전 시작 보호막에서 쓴다(수호 룬 `Shield` Override와 겹치지 않게 처리 필요, T025 보고). 소켓 칸(76px)이 5칸 이상이면 배낭 화면 폭(320)을 넘는다(영웅·전설 무기, M2-3 이후 필요하면 `SocketContainer`를 WrapBox로).
