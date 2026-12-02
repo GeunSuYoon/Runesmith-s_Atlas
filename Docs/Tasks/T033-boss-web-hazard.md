@@ -31,17 +31,22 @@
 - 감속 효과는 기존 `GE_Enemy_WebSpider_Slow`(`Status.Slow`, `SetByCaller.Duration`)를 GA의 `TargetEffects`로 재사용한다.
 
 ## 완료 기준
-- [ ] `Build.bat -projectfiles` 후 `RAEditor Win64 Development` 빌드 성공 (결과 두 단계를 각각 보고)
-- [ ] 수치가 하드코딩되지 않고 BP에서 수정 가능
-- [ ] 특정 적·던전 이름이 코드에 없다
+- [x] `Build.bat -projectfiles` 후 `RAEditor Win64 Development` 빌드 성공 (결과 두 단계를 각각 보고)
+- [x] 수치가 하드코딩되지 않고 BP에서 수정 가능
+- [x] 특정 적·던전 이름이 코드에 없다
 - [ ] 동작 확인(사용자 확인 필요, Claude 통합 후 테스트 018): 거미집 패턴 → 경로 표시(정사각형) → 그 자리에 장판 → 밟으면 감속, 벗어나면 곧 풀림, 장판 수명이 지나면 사라짐, 동시 개수 제한
 
 ## 에디터에서 해야 할 일
 - (Claude가 통합 때) `BP_Enemy_GiantSpider_Web`(`AEnemyHazardAct`, 엔진 Plane + 반투명 머티리얼), `GA_Enemy_GiantSpider_Web`(`UEnemyHazardGA`, `TargetEffects` = 감속 GE, `bApplyEnemyDataAttack` = false), 보스 BP에 부여
 
 ## 완료 보고 (수행자가 작성)
-- 변경한 파일:
-- 동작 설명:
-- 테스트 폴더: (Claude가 통합 때 만든다)
-- Architecture.md에 반영할 내용:
-- 남은 문제:
+- 변경한 파일: `EnemyHazardGA.cpp`, `EnemyHazardAct.cpp`, `EnemyHazardGA.h`.
+- 예외 수정: 공통 공격 클래스는 예고 사각형의 길이를 저장한다. 사용자 승인으로 `EnemyHazardGA.h`에 비공개 `LockedCastDistance`를 추가했다. 조준 고정 시 목표 거리와 예고 길이를 따로 저장하며, 목표가 장판 반지름보다 가까울 때도 사각형 중심이 첫 장판 위치와 일치한다.
+- 동작 설명: 적 AI가 패턴을 선택하면 공통 공격 클래스가 조준을 고정하고 첫 장판의 정사각형을 표시한다. 준비와 공격 전 딜레이가 끝나면 `UEnemyHazardGA`가 잠긴 목표 거리에서 첫 장판을 생성하고, 추가 장판을 그 주변에 흩뿌린다. 동시 제한을 넘으면 가장 오래된 장판을 제거한다. `AEnemyHazardAct`는 생성 즉시 그리고 설정된 주기마다 유효한 대상의 ASC에 효과를 적용한다. 주인이 사망하거나 제거되면 효과 적용이 멈추고 장판은 수명에 따라 사라진다. 어빌리티는 회복과 공격 후 딜레이가 끝나면 종료된다.
+- 조정 위치: GA BP의 `HazardClass`, `HazardCount`, `HazardScatterRadius`, `CastRange`, `MaxActiveHazards`, `HazardLifeSpanOverride`, 준비·회복과 전후 딜레이, `TargetEffects`의 `SetByCaller.Duration`. 장판 BP의 `Radius`, `LifeSpan`, `PulseInterval`, `MeshBaseSize`. 감속 갱신을 위해 지속 시간을 Pulse 주기보다 조금 길게 설정한다.
+- 프로젝트 파일 재생성: UE 5.8.4 `Build.bat -projectfiles` 성공.
+- RAEditor 빌드: UE 5.8.4 UnrealBuildTool `RAEditor Win64 Development` 성공. 첫 빌드에서 확인한 일회성 타이머 인수 누락을 수정한 뒤 컴파일·링크를 통과했다.
+- 테스트 폴더: Claude 통합 시 `Content/RA/Test/018_BossQuest/`에 `Lvl_Test_BossQuest`, `GM_Test_BossQuest`를 만든다(경로 제안). 기존 던전용 플레이어 폰·PC와 `/Game/RA/Enemy/Common/BP_EnemyTelegraphAct`, `/Game/RA/Enemy/WebSpider/GE_Enemy_WebSpider_Slow`를 재사용한다. 새 장판 BP·공격 GA를 보스에 연결하고 GA의 `bApplyEnemyDataAttack`, `bReaimAfterWindup`을 끈다. 플레이어의 Pawn 충돌 컴포넌트에 Overlap 이벤트가 켜져 있는지 확인한다.
+- 사용자 확인(PIE): 보스의 거미집 시전을 유도하고 예고 중 옆으로 이동한다. 일반 거리와 반지름보다 가까운 거리에서 모두 사각형 중심에 첫 장판이 생기는지 확인한다. 장판 안에서 감속이 갱신되고 밖에서는 설정한 효과 지속 시간 내에 해제되는지 확인한다. 여러 차례 시전해 오래된 장판부터 제거되고 남은 장판이 수명 후 사라지는지 확인한다. 장판이 있는 동안 보스를 처치해 추가 감속 적용이 멈추는지 확인한다.
+- Architecture.md에 반영할 내용: 조준 고정 시 사거리 제한을 적용한 목표 거리를 저장하고, 같은 거리를 예고 중심과 첫 장판 위치에 사용한다. 주인 사망 시 장판의 효과 적용이 중단된다.
+- 남은 문제: Claude의 에디터 에셋 연결과 사용자 PIE 확인.
