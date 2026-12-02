@@ -6,6 +6,7 @@
 #include "GameFramework/Character.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GAS/RAGameplayTags.h"
+#include "Subsystem/FeedbackSubsys.h"
 
 UDodgeGA::UDodgeGA()
 {
@@ -53,6 +54,7 @@ void UDodgeGA::ActivateAbility(const FGameplayAbilitySpecHandle Handle, const FG
 	}
 
 	MoveTask->ReadyForActivation();
+	UFeedbackSubsys::Play(Character, DodgeFeedback, Character->GetActorLocation(), Character->GetActorRotation());
 }
 
 void UDodgeGA::OnDodgeFinished()

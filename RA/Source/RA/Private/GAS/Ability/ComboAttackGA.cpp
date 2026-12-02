@@ -16,6 +16,7 @@
 #include "GAS/RAGameplayTags.h"
 #include "GAS/StatAttrSet.h"
 #include "Player/PlayerChar.h"
+#include "Subsystem/FeedbackSubsys.h"
 #include "Subsystem/HitStopSubsys.h"
 
 namespace
@@ -270,7 +271,7 @@ void UComboAttackGA::PerformHit(const FWeaponComboStep& Step)
 
 	const FGameplayTag RuneHookTag = Step.bIsFinisher ? RATags::Event_Rune_ComboFinisherHit : RATags::Event_Rune_BasicHit;
 	TSet<AActor*> AlreadyHit;
-	bool bHitCombatant = false;
+	TOptional<FVector> FirstCombatantLocation;
 
 	for (const FHitResult& Hit : Hits)
 	{
@@ -287,7 +288,11 @@ void UComboAttackGA::PerformHit(const FWeaponComboStep& Step)
 		}
 		AlreadyHit.Add(Target);
 		// 진영이 있는 대상(적)에 맞았을 때만 타격감을 준다. 금 간 벽 같은 진영 없는 대상은 제외.
-		bHitCombatant |= TargetASC->HasMatchingGameplayTag(RATags::Team_Enemy) || TargetASC->HasMatchingGameplayTag(RATags::Team_Player);
+		if (!FirstCombatantLocation.IsSet()
+			&& (TargetASC->HasMatchingGameplayTag(RATags::Team_Enemy) || TargetASC->HasMatchingGameplayTag(RATags::Team_Player)))
+		{
+			FirstCombatantLocation = Target->GetActorLocation();
+		}
 
 		FGameplayEffectSpecHandle Spec = MakeOutgoingGameplayEffectSpec(Weapon->DamageEffect, GetAbilityLevel());
 		if (Spec.IsValid())
@@ -299,6 +304,7 @@ void UComboAttackGA::PerformHit(const FWeaponComboStep& Step)
 				Spec.Data->AddDynamicAssetTag(RATags::Effect_Hit_Finisher);
 			}
 			SourceASC->ApplyGameplayEffectSpecToTarget(*Spec.Data.Get(), TargetASC);
+			UFeedbackSubsys::Play(Avatar, Step.HitFeedback, Target->GetActorLocation(), Avatar->GetActorRotation());
 
 			if (Step.bIsFinisher && IsValid(Target))
 			{
@@ -319,8 +325,9 @@ void UComboAttackGA::PerformHit(const FWeaponComboStep& Step)
 	}
 
 	// 타격감: 휘두름당 한 번.
-	if (bHitCombatant && IsValid(Avatar))
+	if (FirstCombatantLocation.IsSet() && IsValid(Avatar))
 	{
+		UFeedbackSubsys::Play(Avatar, Step.ImpactFeedback, FirstCombatantLocation.GetValue(), Avatar->GetActorRotation());
 		if (Step.ImpactHitStopDuration > 0.f)
 		{
 			if (UHitStopSubsys* HitStop = Avatar->GetWorld()->GetSubsystem<UHitStopSubsys>())

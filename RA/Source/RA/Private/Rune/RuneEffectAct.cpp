@@ -9,6 +9,7 @@
 #include "GAS/RAGameplayTags.h"
 #include "GameFramework/Pawn.h"
 #include "GameplayEffect.h"
+#include "Subsystem/FeedbackSubsys.h"
 
 ARuneEffectAct::ARuneEffectAct()
 {
@@ -102,6 +103,7 @@ void ARuneEffectAct::BeginPlay()
 	{
 		SetLifeSpan(LifeSpan);
 	}
+	UFeedbackSubsys::Play(this, StartFeedback, GetActorLocation(), GetActorRotation());
 	OnRuneEffectStarted();
 }
 
@@ -159,6 +161,7 @@ bool ARuneEffectAct::ApplyEffectToTarget(TSubclassOf<UGameplayEffect> Effect, AA
 
 	if (IsValid(this) && !IsActorBeingDestroyed())
 	{
+		UFeedbackSubsys::Play(this, ApplyFeedback, Target->GetActorLocation(), GetActorRotation());
 		// The existing Blueprint event is non-const.
 		const_cast<ARuneEffectAct*>(this)->OnRuneEffectApplied(Target);
 	}

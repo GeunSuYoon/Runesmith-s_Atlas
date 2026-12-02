@@ -11,6 +11,7 @@
 #include "GAS/RAGameplayTags.h"
 #include "GAS/StatAttrSet.h"
 #include "RA.h"
+#include "Subsystem/FeedbackSubsys.h"
 #include "Subsystem/HitStopSubsys.h"
 #include "TimerManager.h"
 
@@ -119,6 +120,10 @@ void UHitReactComp::OnDamaged(const FGameplayEventData* Payload)
 		}
 	}
 	StartInvincible();
+	if (const AActor* Owner = GetOwner())
+	{
+		UFeedbackSubsys::Play(this, ReactFeedback, Owner->GetActorLocation(), Owner->GetActorRotation());
+	}
 	OnHitReacted.Broadcast(Attacker, Damage, bSuperArmor);
 	ReceiveHitReacted(Attacker, Damage, bSuperArmor);
 }

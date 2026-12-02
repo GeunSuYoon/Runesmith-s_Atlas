@@ -10,6 +10,7 @@
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
 #include "Subsystem/DungeonSubsys.h"
+#include "Subsystem/FeedbackSubsys.h"
 #include "UObject/ConstructorHelpers.h"
 
 namespace
@@ -111,6 +112,7 @@ void ACrackedWallAct::BreakWall()
 	}
 
 	UE_LOG(LogDungeon, Log, TEXT("금 간 벽 파괴: 칸 (%d,%d) 방향 %d"), Coord.X, Coord.Y, (int32)Dir);
+	UFeedbackSubsys::Play(this, BreakFeedback, GetActorLocation(), GetActorRotation());
 	OnBroken();
 	Destroy();
 }

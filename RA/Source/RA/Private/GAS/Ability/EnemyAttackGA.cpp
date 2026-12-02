@@ -19,7 +19,15 @@
 #include "GameFramework/RootMotionSource.h"
 #include "RA.h"
 #include "Subsystem/EnemyTelegraphSubsys.h"
+#include "Subsystem/FeedbackSubsys.h"
 #include "TimerManager.h"
+#include "UObject/UObjectAnnotation.h"
+
+namespace
+{
+	// Aim can lock before windup ends, so track playback for each ability instance here.
+	FUObjectAnnotationSparseBool PlayedAttackFeedback;
+}
 
 UEnemyAttackGA::UEnemyAttackGA()
 {
@@ -77,6 +85,7 @@ void UEnemyAttackGA::ActivateAbility(const FGameplayAbilitySpecHandle Handle, co
 	}
 
 	HitActors.Reset();
+	PlayedAttackFeedback.Clear(this);
 	AttackDirection = Enemy->GetActorForwardVector().GetSafeNormal2D();
 	if (const AActor* Target = GetAttackTarget(); IsValid(Target))
 	{
@@ -334,6 +343,11 @@ void UEnemyAttackGA::EndWindup()
 	{
 		SetAttackDirection(Target->GetActorLocation() - Avatar->GetActorLocation());
 	}
+	if (IsActive() && IsValid(Avatar) && !AttackFeedback.IsEmpty() && !PlayedAttackFeedback.Get(this))
+	{
+		PlayedAttackFeedback.Set(this);
+		UFeedbackSubsys::Play(Avatar, AttackFeedback, Avatar->GetActorLocation(), Avatar->GetActorRotation());
+	}
 }
 
 void UEnemyAttackGA::PlayAttackAnimation()
@@ -426,6 +440,10 @@ bool UEnemyAttackGA::ApplyHitToTarget(AActor* Target)
 
 	ApplyEffects(TargetEffects, TargetASC);
 	ApplyEffects(SelfEffectsOnHit, SourceASC);
+	if (const AActor* Avatar = GetAvatarActorFromActorInfo())
+	{
+		UFeedbackSubsys::Play(Avatar, HitFeedback, Target->GetActorLocation(), Avatar->GetActorRotation());
+	}
 	OnAttackHit(Target);
 	return true;
 }
