@@ -1,5 +1,6 @@
 #include "Level/TrainingZoneVol.h"
 
+#include "Components/BoxComponent.h"
 #include "Components/BrushComponent.h"
 #include "Engine/World.h"
 #include "Framework/RAPC.h"
@@ -17,6 +18,12 @@ ATrainingZoneVol::ATrainingZoneVol()
 	GetBrushComponent()->SetCollisionProfileName(TEXT("Trigger"));
 	GetBrushComponent()->SetGenerateOverlapEvents(true);
 	SetActorHiddenInGame(true);
+
+	ZoneBox = CreateDefaultSubobject<UBoxComponent>(TEXT("ZoneBox"));
+	ZoneBox->SetupAttachment(GetRootComponent());
+	ZoneBox->SetBoxExtent(FVector(800.f, 600.f, 300.f));
+	ZoneBox->SetCollisionProfileName(TEXT("Trigger"));
+	ZoneBox->SetGenerateOverlapEvents(true);
 }
 
 void ATrainingZoneVol::BeginPlay()
