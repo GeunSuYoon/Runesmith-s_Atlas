@@ -6,6 +6,7 @@
 #include "Data/ArmorDefinitionDA.h"
 #include "Data/EquipmentDS.h"
 #include "Data/ItemDefinitionDA.h"
+#include "Data/QuestDefinitionDA.h"
 #include "Data/RuneDefinitionDA.h"
 #include "Data/WeaponDefinitionDA.h"
 #include "Engine/AssetManager.h"
@@ -109,6 +110,39 @@ void UExpeditionReportWdgt::ShowReport(const FExpeditionReport& Report)
 	}
 
 	SetReportVisibility(RescueWeaponNotice, Report.bRescueWeaponGranted);
+
+	const bool bHasCompletedQuests = !Report.CompletedQuests.IsEmpty();
+	SetReportVisibility(QuestSection, bHasCompletedQuests);
+	if (QuestText)
+	{
+		TArray<FText> Lines;
+		for (const FPrimaryAssetId& QuestId : Report.CompletedQuests)
+		{
+			const UQuestDefinitionDA* Quest = UQuestDefinitionDA::Resolve(QuestId);
+			FFormatNamedArguments Args;
+			Args.Add(TEXT("Quest"), Quest ? Quest->GetDisplayNameSafe() : FText::FromName(QuestId.PrimaryAssetName));
+			Lines.Add(FText::Format(QuestCompletedLineFormat, Args));
+		}
+		if (Report.QuestRewardGold > 0)
+		{
+			FFormatNamedArguments Args;
+			Args.Add(TEXT("Gold"), FText::AsNumber(Report.QuestRewardGold));
+			Lines.Add(FText::Format(QuestGoldLineFormat, Args));
+		}
+		for (const FPrimaryAssetId& RuneId : Report.QuestRewardRunes)
+		{
+			const URuneDefinitionDA* Rune = Cast<URuneDefinitionDA>(UAssetManager::Get().GetPrimaryAssetPath(RuneId).TryLoad());
+			FFormatNamedArguments Args;
+			Args.Add(TEXT("Rune"), Rune && !Rune->DisplayName.IsEmpty()
+				? Rune->DisplayName : FText::FromName(RuneId.PrimaryAssetName));
+			Lines.Add(FText::Format(QuestRuneLineFormat, Args));
+		}
+		QuestText->SetText(FText::Join(FText::FromString(TEXT("\n")), Lines));
+		SetReportVisibility(QuestText, bHasCompletedQuests);
+	}
+	FillItemList(QuestRewardList, Report.QuestRewardItems);
+	SetReportVisibility(QuestRewardList, bHasCompletedQuests && !Report.QuestRewardItems.IsEmpty());
+
 	OnReportShown(Report.bSurvived);
 }
 
