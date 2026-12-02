@@ -65,6 +65,14 @@ void UTownRecipeEntryWdgt::SetEntry(int32 InIndex, const URecipeDefinitionDA* Re
 		}
 		MaterialsText->SetText(FText::Join(FText::FromString(TEXT("\n")), MaterialLines));
 	}
+	if (OwnedText)
+	{
+		const UGameInstance* GameInstance = GetGameInstance();
+		const UTownSubsys* Town = GameInstance ? GameInstance->GetSubsystem<UTownSubsys>() : nullptr;
+		FFormatNamedArguments Args;
+		Args.Add(TEXT("Count"), FText::AsNumber(Town ? Town->GetOwnedCraftOutputCount(Recipe->GetPrimaryAssetId()) : 0));
+		OwnedText->SetText(FText::Format(OwnedFormat, Args));
+	}
 	if (ReasonText)
 	{
 		const FText* Text = Reason == ECraftBlockReason::None ? nullptr : ReasonTexts.Find(Reason);

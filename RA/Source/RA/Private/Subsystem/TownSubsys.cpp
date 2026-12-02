@@ -10,6 +10,9 @@
 #include "Data/TownDS.h"
 #include "Data/WeaponDefinitionDA.h"
 #include "Engine/AssetManager.h"
+#include "Engine/GameInstance.h"
+#include "Engine/World.h"
+#include "HAL/IConsoleManager.h"
 #include "Subsystem/ExpeditionSubsys.h"
 
 DEFINE_LOG_CATEGORY(LogTown);
@@ -18,6 +21,65 @@ namespace
 {
 	const TArray<FItemStack> EmptyItems;
 	const FPrimaryAssetType RuneAssetType(TEXT("Rune"));
+
+#if !UE_BUILD_SHIPPING
+	// 관문 확인용 개발 명령(M2-7). 본편 시험 지급(bGrantTestItems)을 켜지 않고 거점에서만 넣는다.
+	UTownSubsys* GetTownSubsystemForCommand(UWorld* World)
+	{
+		UTownSubsys* Town = UGameInstance::GetSubsystem<UTownSubsys>(World ? World->GetGameInstance() : nullptr);
+		if (!Town || !Town->CanUseTown())
+		{
+			UE_LOG(LogTown, Warning, TEXT("거점에서만 쓸 수 있습니다(출정 중·정산 대기 중 불가)."));
+			return nullptr;
+		}
+		return Town;
+	}
+
+	FAutoConsoleCommandWithWorldAndArgs GiveTownItemCommand(
+		TEXT("RA.GiveTownItem"),
+		TEXT("RA.GiveTownItem <아이템 에셋 이름 또는 Item:이름> [개수=1] — 창고에 넣는다(제작서는 들어오며 해금)."),
+		FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
+		{
+			UTownSubsys* Town = GetTownSubsystemForCommand(World);
+			if (!Town || Args.IsEmpty())
+			{
+				return;
+			}
+
+			FPrimaryAssetId ItemId = FPrimaryAssetId::FromString(Args[0]);
+			if (!ItemId.IsValid())
+			{
+				ItemId = FPrimaryAssetId(TEXT("Item"), FName(*Args[0]));
+			}
+			if (!UItemDefinitionDA::Resolve(ItemId))
+			{
+				UE_LOG(LogTown, Warning, TEXT("아이템을 찾지 못했습니다: %s"), *ItemId.ToString());
+				return;
+			}
+
+			const int32 Count = Args.IsValidIndex(1) ? FMath::Max(1, FCString::Atoi(*Args[1])) : 1;
+			const int32 Unlocked = Town->AddTownItems({{ItemId, Count}});
+			UE_LOG(LogTown, Log, TEXT("[Dev] %s × %d 지급, 해금된 제작식 %d"), *ItemId.ToString(), Count, Unlocked);
+		}));
+
+	FAutoConsoleCommandWithWorldAndArgs GiveGoldCommand(
+		TEXT("RA.GiveGold"),
+		TEXT("RA.GiveGold <골드> — 거점 골드를 더한다(음수면 뺀다, 0 아래로는 내려가지 않음)."),
+		FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
+		{
+			UTownSubsys* Town = GetTownSubsystemForCommand(World);
+			UExpeditionSubsys* Expedition = Town ? World->GetGameInstance()->GetSubsystem<UExpeditionSubsys>() : nullptr;
+			if (!Expedition || Args.IsEmpty())
+			{
+				return;
+			}
+
+			FTownState& State = Expedition->GetMutableTownState();
+			State.Gold = FMath::Max(0, State.Gold + FCString::Atoi(*Args[0]));
+			UE_LOG(LogTown, Log, TEXT("[Dev] 골드 = %d"), State.Gold);
+			Expedition->NotifyTownStateChanged();
+		}));
+#endif
 
 	bool TryUnlockRune(FTownState& State, const FPrimaryAssetId& RuneId)
 	{
@@ -423,6 +485,47 @@ bool UTownSubsys::Craft(FPrimaryAssetId RecipeId)
 	UE_LOG(LogTown, Log, TEXT("Crafted %s."), *RecipeId.ToString());
 	Expedition->NotifyTownStateChanged();
 	return true;
+}
+
+int32 UTownSubsys::GetOwnedCraftOutputCount(FPrimaryAssetId RecipeId) const
+{
+	const URecipeDefinitionDA* Recipe = URecipeDefinitionDA::Resolve(RecipeId);
+	if (!Recipe || !Expedition)
+	{
+		return 0;
+	}
+
+	const FTownState& State = Expedition->GetTownState();
+	int32 Count = 0;
+	switch (Recipe->OutputType)
+	{
+	case ERecipeOutputType::Weapon:
+		for (const FWeaponInstance& Weapon : State.OwnedWeapons)
+		{
+			Count += Weapon.Weapon == Recipe->OutputId && Weapon.Grade == Recipe->OutputGrade ? 1 : 0;
+		}
+		break;
+	case ERecipeOutputType::Armor:
+		for (const FArmorInstance& Armor : State.OwnedArmors)
+		{
+			Count += Armor.Armor == Recipe->OutputId && Armor.Grade == Recipe->OutputGrade ? 1 : 0;
+		}
+		break;
+	case ERecipeOutputType::Rune:
+		for (const FPrimaryAssetId& RuneId : State.OwnedRunes)
+		{
+			Count += RuneId == Recipe->OutputId ? 1 : 0;
+		}
+		for (const FWeaponInstance& Weapon : State.OwnedWeapons)
+		{
+			for (const FPrimaryAssetId& RuneId : Weapon.PermanentRunes)
+			{
+				Count += RuneId == Recipe->OutputId ? 1 : 0;
+			}
+		}
+		break;
+	}
+	return Count;
 }
 
 int32 UTownSubsys::GetShopSpent(const UShopDefinitionDA* Shop) const
@@ -837,7 +940,8 @@ TArray<FRuneUnlockChange> UTownSubsys::AddRuneUnlockProgress(const TArray<FPrima
 
 		const float Before = GetRuneUnlockProgress(RuneId);
 		const float After = FMath::Min(1.f, Before + ProgressPerReturn * Counts.FindChecked(RuneId));
-		const bool bUnlocked = After >= 1.f && TryUnlockRune(State, RuneId);
+		// 0.1 같은 증가량을 float로 여러 번 더하면 0.99999994에서 멈출 수 있어 허용 오차를 둔다.
+		const bool bUnlocked = After >= 1.f - KINDA_SMALL_NUMBER && TryUnlockRune(State, RuneId);
 		if (!bUnlocked)
 		{
 			State.RuneUnlockProgress.Add(RuneId, After);
