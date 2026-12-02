@@ -117,3 +117,16 @@ void APlayerChar::UpdateImpactZoom()
 	}
 	CameraBoom->TargetArmLength = ZoomBaseArmLength * (1.f - ZoomRatio * Alpha);
 }
+
+// ============================================================================
+// 구출 사망 (M2-6) — 본문 T031. 계약은 헤더 주석.
+// ============================================================================
+
+void APlayerChar::HandleDeath()
+{
+	Super::HandleDeath();
+}
+
+void APlayerChar::StartRescue()
+{
+}

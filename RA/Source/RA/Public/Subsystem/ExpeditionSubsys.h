@@ -64,13 +64,33 @@ public:
 
 	/**
 	 * 출정을 끝내고 거점으로 간다. 출정 없이 던전 레벨에서 바로 시작한 경우(테스트 레벨)도 현재 던전 기준으로 처리한다.
-	 * - ReturningPawn의 URuneCombatComp가 있으면 ClearRunTempRunes (README 6.3 "임시 룬은 귀환 후 사라진다")
-	 * - bSurvived: UDungeonSubsys의 정의·GetMapRecord로 PendingResult를 만든다(SourceMapId = 들고 간 지도 ID).
-	 * - !bSurvived: 지도는 남기지 않는다(들고 간 지도도 잃는다). 사망 정산 나머지는 M2-6.
-	 * - ActiveLaunch를 비우고 UExpeditionDS::TownLevel을 연다. TownLevel이 없으면 상태만 바꾸고 false.
+	 * 무사 귀환(귀환 지점·긴급 귀환 부적)과 구출 사망(APlayerChar 사망 후 UExpeditionDS::RescueDelay) 모두 여기로 온다.
+	 *
+	 * 순서 (M2-6, 본문 T030)
+	 * 1. ReturningPawn에서 먼저 모은다: UInventoryComp::GetSnapshot(없으면 빈 값),
+	 *    URuneCombatComp::GetRunTempRunes의 각 룬 GetPrimaryAssetId(같은 룬 여러 개면 여러 번, 없으면 빈 배열),
+	 *    ActiveLaunch.Weapon·Armor·CarriedMap 사본. 그 뒤 ClearRunTempRunes (README 6.3 "임시 룬은 귀환 후 사라진다").
+	 * 2. bSurvived: UDungeonSubsys의 정의·GetMapRecord로 PendingResult(+ Inventory 기록)를 만든다(SourceMapId = 들고 간 지도 ID).
+	 *    !bSurvived: PendingResult를 비운다(이번 지도·들고 간 지도를 잃는다).
+	 * 3. ActiveLaunch를 비운다(이후 저장이 거점 상태로 돌아간다).
+	 * 4. 정산: bSurvived면 SettleReturn, 아니면 SettleRescue. 결과는 LastReport.
+	 * 5. OnTownStateChanged → UExpeditionDS::TownLevel을 연다. TownLevel이 없으면 상태만 바꾸고 false.
 	 */
 	UFUNCTION(BlueprintCallable, Category = "Expedition")
 	bool FinishExpedition(APawn* ReturningPawn, bool bSurvived);
+
+	// ---- 정산 결과 (M2-6) ----
+
+	/** 아직 보여 주지 않은 정산 결과가 있는가. 거점 PC가 BeginPlay에 보고 결과창을 연다 */
+	UFUNCTION(BlueprintPure, Category = "Expedition")
+	bool HasLastReport() const { return LastReport.bValid; }
+
+	UFUNCTION(BlueprintPure, Category = "Expedition")
+	const FExpeditionReport& GetLastReport() const { return LastReport; }
+
+	/** 결과창을 닫을 때 부른다. 다시 보여 주지 않는다 */
+	UFUNCTION(BlueprintCallable, Category = "Expedition")
+	void ClearLastReport() { LastReport = {}; }
 
 	// ---- 정산 ----
 
@@ -154,6 +174,13 @@ public:
 	/** 불러온 거점 자산으로 바꾼다. OnTownStateChanged를 보낸다. */
 	void SetTownState(const FTownState& NewState);
 
+	/**
+	 * 저장에서 불러온 상태로 바꾼다 (USaveSubsys가 게임 시작 때 한 번 부른다, M2-6 본문 T030).
+	 * TownState = SavedTown, PendingResult = SavedPending, ActiveLaunch·LastReport는 비운다. OnTownStateChanged를 보낸다.
+	 * SavedTown.bInitialized가 false면(망가진 저장) 아무것도 하지 않고 false.
+	 */
+	bool RestoreSavedState(const FTownState& SavedTown, const FExpeditionResult& SavedPending);
+
 	// ---- 거점 경제 연결 (M2-3) ----
 	// 보관함 아이템·해금·상점 지출·출정 준비물은 UTownSubsys가 이 상태를 직접 고친다(거점 자산을 한 구조체에 모아 저장이 그대로 쓰게).
 	// 고친 쪽이 NotifyTownStateChanged를 부른다. 다른 곳에서는 쓰지 않는다.
@@ -177,6 +204,45 @@ protected:
 private:
 	/** 레벨을 연다. 경로가 비었으면 false */
 	bool OpenLevel(const TSoftObjectPtr<UWorld>& Level) const;
+
+	// ---- 정산 (M2-6, 본문 T030) ----
+
+	/**
+	 * 무사 귀환 정산 (README 2장·6.3).
+	 * - Inventory의 Backpack + SafePouch + QuickSlots 중 빈 칸이 아닌 것을 UTownSubsys::AddTownItems로 창고에 넣는다(제작서는 거기서 해금).
+	 *   LastReport.RecoveredItems = 같은 ItemId를 합친 목록, UnlockedRecipeCount = AddTownItems 반환값.
+	 * - TempRuneIds로 UTownSubsys::AddRuneUnlockProgress → LastReport.RuneUnlocks.
+	 * - LastReport.bValid = true, bSurvived = true, Dungeon = PendingResult.Dungeon(없으면 비움).
+	 * - 지도는 PendingResult로 남아 거점에서 판매/보관한다(기존 흐름).
+	 */
+	void SettleReturn(const FInventorySnapshot& Inventory, const TArray<FPrimaryAssetId>& TempRuneIds);
+
+	/**
+	 * 구출 사망 정산 (README 6.3 표).
+	 * - SafePouch만 AddTownItems(100% 보존). Backpack + QuickSlots는 LastReport.LostItems(합친 목록)에 적고 버린다.
+	 * - bMapLost = 새 지도 출정이었거나(Dungeon이 있음) CarriedMap.IsValid().
+	 * - 무기: Weapon이 유효하고 OwnedWeapons에 같은 Id가 있으면 RollEquipmentLoss(Weapon.Grade). 잃으면 OwnedWeapons에서 지우고
+	 *   (낀 영구 룬도 함께 사라진다, OwnedRunes로 돌려보내지 않는다) LastReport.LostWeapon = 그 인스턴스.
+	 *   장착 무기를 잃었으면 남은 첫 무기를 장착한다.
+	 * - 방어구: 같은 방식(개별 판정). 잃으면 OwnedArmors에서 지우고 장착 방어구였으면 EquippedArmorId = 무효(맨몸).
+	 * - EnsureWeaponAfterLoss.
+	 * - 임시 룬 해금률은 쌓지 않는다(무사 귀환만). LastReport.bValid = true, bSurvived = false.
+	 * 출정 없이 테스트 레벨에서 죽으면 Weapon·Armor가 무효라 장비 판정은 건너뛴다.
+	 */
+	void SettleRescue(const FInventorySnapshot& Inventory, const FWeaponInstance& Weapon, const FArmorInstance& Armor, bool bMapLost);
+
+	/** 등급 소실 판정: UEquipmentDS::FindGrade(Grade).LossChance > 0 && FMath::FRand() < LossChance. 난수는 시드와 무관(드롭과 같음) */
+	bool RollEquipmentLoss(EEquipmentGrade Grade) const;
+
+	/**
+	 * 소프트락 방지 (README 6.3): OwnedWeapons가 비었으면 UEquipmentDS::RescueWeapon 사본(새 Guid)을 넣고 장착한 뒤 true.
+	 * RescueWeapon이 무효면 경고 로그만 남기고 false. 무기가 남아 있으면 false.
+	 */
+	bool EnsureWeaponAfterLoss();
+
+	/** 지난 정산 결과 (저장하지 않는다) */
+	UPROPERTY()
+	FExpeditionReport LastReport;
 
 	UPROPERTY()
 	FTownState TownState;

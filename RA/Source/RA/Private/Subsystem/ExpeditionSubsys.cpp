@@ -454,3 +454,31 @@ void UExpeditionSubsys::NotifyTownStateChanged()
 {
 	OnTownStateChanged.Broadcast();
 }
+
+// ============================================================================
+// 정산·저장 연결 (M2-6) — 본문 T030. 계약은 헤더 주석.
+// FinishExpedition의 정산 호출(위 함수 본문 수정)도 T030에서 한다.
+// ============================================================================
+
+bool UExpeditionSubsys::RestoreSavedState(const FTownState& SavedTown, const FExpeditionResult& SavedPending)
+{
+	return false;
+}
+
+void UExpeditionSubsys::SettleReturn(const FInventorySnapshot& Inventory, const TArray<FPrimaryAssetId>& TempRuneIds)
+{
+}
+
+void UExpeditionSubsys::SettleRescue(const FInventorySnapshot& Inventory, const FWeaponInstance& Weapon, const FArmorInstance& Armor, bool bMapLost)
+{
+}
+
+bool UExpeditionSubsys::RollEquipmentLoss(EEquipmentGrade Grade) const
+{
+	return false;
+}
+
+bool UExpeditionSubsys::EnsureWeaponAfterLoss()
+{
+	return false;
+}

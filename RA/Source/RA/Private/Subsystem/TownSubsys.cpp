@@ -747,3 +747,22 @@ void UTownSubsys::HandleTownStateChanged()
 	UE_LOG(LogTown, Log, TEXT("Loadout capacity dropped to %d; returned extra slots to storage."), Capacity);
 	Expedition->NotifyTownStateChanged();
 }
+
+// ============================================================================
+// 룬 제작법 해금률 (M2-6) — 본문 T030. 계약은 헤더 주석.
+// ============================================================================
+
+float UTownSubsys::GetRuneUnlockProgress(FPrimaryAssetId RuneId) const
+{
+	return 0.f;
+}
+
+float UTownSubsys::GetRuneProgressPerReturn(FPrimaryAssetId RuneId) const
+{
+	return 0.f;
+}
+
+TArray<FRuneUnlockChange> UTownSubsys::AddRuneUnlockProgress(const TArray<FPrimaryAssetId>& HeldRuneIds)
+{
+	return {};
+}

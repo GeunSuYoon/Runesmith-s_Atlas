@@ -70,7 +70,27 @@ public:
 	 */
 	void PlayImpactZoom(float ZoomRatio, float InTime, float OutTime);
 
+protected:
+	/**
+	 * 구출 사망 시작 (M2-6, 본문 T031). ACombatChar가 체력 0일 때 한 번 부른다(State.Dead는 이미 붙어 있다).
+	 * 1. Super::HandleDeath
+	 * 2. ASC 모든 어빌리티 취소, 이동 정지(StopMovementImmediately + DisableMovement), 메시는 그대로 둔다
+	 * 3. 컨트롤러가 ARAPC면 HandlePawnDied (UI 닫기·입력 막기·쓰러짐 안내)
+	 * 4. OnPlayerDied (BP 연출)
+	 * 5. UExpeditionDS::RescueDelay 뒤(월드 타이머, 0이면 다음 틱) StartRescue
+	 */
+	virtual void HandleDeath() override;
+
+	/** 쓰러진 순간 BP 연출 (쓰러지는 몽타주·소리 등). 거점 이동은 C++가 한다 */
+	UFUNCTION(BlueprintImplementableEvent, Category = "Rescue")
+	void OnPlayerDied();
+
 private:
+	/** 구출: UExpeditionSubsys::FinishExpedition(this, false) (사망 정산 후 거점 레벨) */
+	void StartRescue();
+
+	FTimerHandle RescueTimerHandle;
+
 	void UpdateImpactZoom();
 
 	/** 줌을 시작하기 전 붐 길이 (진행 중일 때만 유효) */
