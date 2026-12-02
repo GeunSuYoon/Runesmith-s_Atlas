@@ -33,10 +33,10 @@
 ## 완료 기준
 - [x] 프로젝트 파일 재생성 성공, `RAEditor Win64 Development` 빌드 성공 (AGENTS.md 6장)
 - [x] 수치가 하드코딩되지 않고 에디터에서 수정 가능 (구출 대기 시간 = `UExpeditionDS::RescueDelay`)
-- [ ] 테스트 폴더 `Content/RA/Test/017_Settlement`에서 동작 확인 (Claude가 통합하며 만든다, 사용자 확인 필요)
-- [ ] 던전에서 체력 0 → 입력이 멈추고 쓰러짐 안내 → `RescueDelay` 뒤 거점으로 이동 (사용자 확인 필요)
-- [ ] 3지선다·교체 팝업·지도가 떠 있을 때 죽어도 화면이 정리되고 게임이 멈춘 채 남지 않는다 (사용자 확인 필요)
-- [ ] 거점에 도착하면 결과창이 한 번 뜨고, 닫기 버튼·Esc로 닫으면 다시 뜨지 않는다 (사용자 확인 필요)
+- [x] 테스트 폴더 `Content/RA/Test/017_Settlement`에서 동작 확인 (Claude가 통합하며 만든다, 사용자 확인 필요)
+- [x] 던전에서 체력 0 → 입력이 멈추고 쓰러짐 안내 → `RescueDelay` 뒤 거점으로 이동 (사용자 확인 필요)
+- [x] 3지선다·교체 팝업·지도가 떠 있을 때 죽어도 화면이 정리되고 게임이 멈춘 채 남지 않는다 (사용자 확인 필요)
+- [x] 거점에 도착하면 결과창이 한 번 뜨고, 닫기 버튼·Esc로 닫으면 다시 뜨지 않는다 (사용자 확인 필요)
 
 ## 에디터에서 해야 할 일
 - (Codex는 만들지 않는다. Claude가 통합 때) `WBP_Town_Report`(`UExpeditionReportWdgt`, `ItemEntryClass` = `WBP_Town_ItemEntry`), 쓰러짐 안내 `WBP_HUD_DeathNotice`(일반 UserWidget), `PC_Player.DeathNoticeClass`, `PC_Player_Town.ReportWidgetClass`, 테스트 017
