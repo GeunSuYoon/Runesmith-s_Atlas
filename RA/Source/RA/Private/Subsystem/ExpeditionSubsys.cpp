@@ -5,12 +5,14 @@
 #include "Data/DungeonDefinitionDA.h"
 #include "Data/EquipmentDS.h"
 #include "Data/ExpeditionDS.h"
+#include "Data/RuneDefinitionDA.h"
 #include "Data/TownDS.h"
 #include "Engine/GameInstance.h"
 #include "Engine/World.h"
 #include "GameFramework/Pawn.h"
 #include "Kismet/GameplayStatics.h"
 #include "Subsystem/DungeonSubsys.h"
+#include "Subsystem/TownSubsys.h"
 
 DEFINE_LOG_CATEGORY(LogExpedition);
 
@@ -22,6 +24,31 @@ namespace
 		{
 			return Map.MapId == MapId;
 		});
+	}
+
+	void MergeItemStacks(TArray<FItemStack>& Items, const TArray<FItemStack>& Slots)
+	{
+		for (const FItemStack& Slot : Slots)
+		{
+			if (Slot.IsEmpty())
+			{
+				continue;
+			}
+
+			FItemStack* Existing = Items.FindByPredicate([&Slot](const FItemStack& Stack)
+			{
+				return Stack.ItemId == Slot.ItemId;
+			});
+			if (Existing)
+			{
+				const int64 Total = static_cast<int64>(Existing->Count) + Slot.Count;
+				Existing->Count = static_cast<int32>(FMath::Min<int64>(Total, MAX_int32));
+			}
+			else
+			{
+				Items.Add(Slot);
+			}
+		}
 	}
 }
 
@@ -184,39 +211,63 @@ bool UExpeditionSubsys::FinishExpedition(APawn* ReturningPawn, bool bSurvived)
 		World = GameInstance->GetWorld();
 	}
 
+	const FExpeditionLaunch Launch = ActiveLaunch;
+	FInventorySnapshot Inventory;
+	TArray<FPrimaryAssetId> TempRuneIds;
 	if (IsValid(ReturningPawn))
 	{
+		if (const UInventoryComp* InventoryComp = ReturningPawn->FindComponentByClass<UInventoryComp>())
+		{
+			Inventory = InventoryComp->GetSnapshot();
+		}
 		if (URuneCombatComp* RuneCombat = ReturningPawn->FindComponentByClass<URuneCombatComp>())
 		{
-			UE_LOG(LogExpedition, Log, TEXT("귀환 시 비운 임시 룬: %d개"), RuneCombat->GetRunTempRunes().Num());
+			for (const URuneDefinitionDA* Rune : RuneCombat->GetRunTempRunes())
+			{
+				if (IsValid(Rune))
+				{
+					TempRuneIds.Add(Rune->GetPrimaryAssetId());
+				}
+			}
 			RuneCombat->ClearRunTempRunes();
 		}
 	}
 
 	const UDungeonSubsys* Dungeon = World ? World->GetSubsystem<UDungeonSubsys>() : nullptr;
-	if (bSurvived && Dungeon && Dungeon->HasDungeon())
+	const bool bHasDungeon = Dungeon && Dungeon->HasDungeon();
+	const bool bMapLost = !bSurvived && (!Launch.Dungeon.IsNull() || Launch.CarriedMap.IsValid()
+		|| (!Launch.bActive && bHasDungeon));
+	const bool bHadPendingMap = PendingResult.bValid;
+	PendingResult = {};
+	if (bSurvived && bHasDungeon)
 	{
-		if (PendingResult.bValid)
+		if (bHadPendingMap)
 		{
 			UE_LOG(LogExpedition, Warning, TEXT("정산 대기 중인 지도를 이번 출정 지도로 덮어씁니다."));
 		}
-		PendingResult = {true, Dungeon->GetDefinition(), Dungeon->GetMapRecord(), ActiveLaunch.CarriedMap.MapId};
-	}
-	if (bSurvived && IsValid(ReturningPawn))
-	{
-		if (const UInventoryComp* Inventory = ReturningPawn->FindComponentByClass<UInventoryComp>())
-		{
-			PendingResult.Inventory = Inventory->GetSnapshot();
-		}
-	}
-	else if (!bSurvived)
-	{
-		// M2-6: SafePouch 보존
-		PendingResult = {};
+		PendingResult = {true, Dungeon->GetDefinition(), Dungeon->GetMapRecord(), Launch.CarriedMap.MapId};
 	}
 
 	ActiveLaunch = {};
-	UE_LOG(LogExpedition, Log, TEXT("귀환: 생존=%d, 지도 정산 대기=%d"), bSurvived, PendingResult.bValid);
+	LastReport = {};
+	if (bSurvived)
+	{
+		PendingResult.Inventory = Inventory;
+		SettleReturn(Inventory, TempRuneIds);
+	}
+	else
+	{
+		LastReport.Dungeon = Launch.Dungeon;
+		if (LastReport.Dungeon.IsNull() && bHasDungeon)
+		{
+			LastReport.Dungeon = Dungeon->GetDefinition();
+		}
+		SettleRescue(Inventory, Launch.Weapon, Launch.Armor, bMapLost);
+	}
+
+	UE_LOG(LogExpedition, Log, TEXT("정산: 생존=%d, 회수=%d줄, 소실=%d줄, 룬 해금률 변화=%d, 잃은 무기=%s, 잃은 방어구=%s, 구출 무기 지급=%d"),
+		bSurvived, LastReport.RecoveredItems.Num(), LastReport.LostItems.Num(), LastReport.RuneUnlocks.Num(),
+		*LastReport.LostWeapon.Weapon.ToString(), *LastReport.LostArmor.Armor.ToString(), LastReport.bRescueWeaponGranted);
 	OnTownStateChanged.Broadcast();
 	return OpenLevel(GetDefault<UExpeditionDS>()->TownLevel);
 }
@@ -456,29 +507,108 @@ void UExpeditionSubsys::NotifyTownStateChanged()
 }
 
 // ============================================================================
-// 정산·저장 연결 (M2-6) — 본문 T030. 계약은 헤더 주석.
-// FinishExpedition의 정산 호출(위 함수 본문 수정)도 T030에서 한다.
+// 정산·저장 연결 (M2-6)
 // ============================================================================
 
 bool UExpeditionSubsys::RestoreSavedState(const FTownState& SavedTown, const FExpeditionResult& SavedPending)
 {
-	return false;
+	if (!SavedTown.bInitialized)
+	{
+		return false;
+	}
+
+	TownState = SavedTown;
+	PendingResult = SavedPending;
+	ActiveLaunch = {};
+	LastReport = {};
+	OnTownStateChanged.Broadcast();
+	return true;
 }
 
 void UExpeditionSubsys::SettleReturn(const FInventorySnapshot& Inventory, const TArray<FPrimaryAssetId>& TempRuneIds)
 {
+	LastReport.bSurvived = true;
+	LastReport.Dungeon = PendingResult.Dungeon;
+	MergeItemStacks(LastReport.RecoveredItems, Inventory.Backpack);
+	MergeItemStacks(LastReport.RecoveredItems, Inventory.SafePouch);
+	MergeItemStacks(LastReport.RecoveredItems, Inventory.QuickSlots);
+
+	if (UTownSubsys* Town = GetGameInstance()->GetSubsystem<UTownSubsys>())
+	{
+		LastReport.UnlockedRecipeCount = Town->AddTownItems(LastReport.RecoveredItems);
+		LastReport.RuneUnlocks = Town->AddRuneUnlockProgress(TempRuneIds);
+	}
+	LastReport.bValid = true;
 }
 
 void UExpeditionSubsys::SettleRescue(const FInventorySnapshot& Inventory, const FWeaponInstance& Weapon, const FArmorInstance& Armor, bool bMapLost)
 {
+	LastReport.bSurvived = false;
+	LastReport.bMapLost = bMapLost;
+	MergeItemStacks(LastReport.RecoveredItems, Inventory.SafePouch);
+	MergeItemStacks(LastReport.LostItems, Inventory.Backpack);
+	MergeItemStacks(LastReport.LostItems, Inventory.QuickSlots);
+
+	if (UTownSubsys* Town = GetGameInstance()->GetSubsystem<UTownSubsys>())
+	{
+		LastReport.UnlockedRecipeCount = Town->AddTownItems(LastReport.RecoveredItems);
+	}
+
+	const int32 WeaponIndex = TownState.OwnedWeapons.IndexOfByPredicate([&Weapon](const FWeaponInstance& Owned)
+	{
+		return Owned.Id == Weapon.Id;
+	});
+	if (Weapon.IsValid() && WeaponIndex != INDEX_NONE && RollEquipmentLoss(Weapon.Grade))
+	{
+		LastReport.LostWeapon = MoveTemp(TownState.OwnedWeapons[WeaponIndex]);
+		TownState.OwnedWeapons.RemoveAt(WeaponIndex);
+		if (TownState.EquippedWeaponId == Weapon.Id)
+		{
+			TownState.EquippedWeaponId = TownState.OwnedWeapons.IsEmpty() ? FGuid() : TownState.OwnedWeapons[0].Id;
+		}
+	}
+
+	const int32 ArmorIndex = TownState.OwnedArmors.IndexOfByPredicate([&Armor](const FArmorInstance& Owned)
+	{
+		return Owned.Id == Armor.Id;
+	});
+	if (Armor.IsValid() && ArmorIndex != INDEX_NONE && RollEquipmentLoss(Armor.Grade))
+	{
+		LastReport.LostArmor = MoveTemp(TownState.OwnedArmors[ArmorIndex]);
+		TownState.OwnedArmors.RemoveAt(ArmorIndex);
+		if (TownState.EquippedArmorId == Armor.Id)
+		{
+			TownState.EquippedArmorId.Invalidate();
+		}
+	}
+
+	LastReport.bRescueWeaponGranted = EnsureWeaponAfterLoss();
+	LastReport.bValid = true;
 }
 
 bool UExpeditionSubsys::RollEquipmentLoss(EEquipmentGrade Grade) const
 {
-	return false;
+	FEquipmentGradeRow Row;
+	return UEquipmentDS::FindGrade(Grade, Row) && Row.LossChance > 0.f && FMath::FRand() < Row.LossChance;
 }
 
 bool UExpeditionSubsys::EnsureWeaponAfterLoss()
 {
-	return false;
+	if (!TownState.OwnedWeapons.IsEmpty())
+	{
+		return false;
+	}
+
+	FWeaponInstance RescueWeapon = GetDefault<UEquipmentDS>()->RescueWeapon;
+	if (!RescueWeapon.IsValid())
+	{
+		UE_LOG(LogExpedition, Warning, TEXT("구출 무기가 설정되지 않았습니다."));
+		return false;
+	}
+
+	RescueWeapon.Id = FGuid::NewGuid();
+	RescueWeapon.PermanentRunes.Reset();
+	TownState.EquippedWeaponId = RescueWeapon.Id;
+	TownState.OwnedWeapons.Add(MoveTemp(RescueWeapon));
+	return true;
 }

@@ -42,7 +42,7 @@
 | 수정 | 수치는 CSV에서 고치고, 에디터에서 테이블 우클릭 → **Reimport**로 반영한 뒤 `.uasset`을 저장·커밋한다. 에디터에서 행을 직접 고치면 다음 Reimport 때 덮어써지므로 하지 않는다. |
 | 연결 | 테이블은 CSV를 가져와 만들어 `AssetImportData`에 원본 경로를 둔다. 기존 테이블에 원본을 붙일 때는 임시 이름으로 가져오기 → 참조 옮기기 → 기존 테이블 삭제 → 원래 이름으로 변경 순서로 한다(MCP `import_file`은 기존 에셋을 덮어쓰지 않는다). |
 | 경로 | CSV를 `Content/` 안에 두면 원본 경로가 에셋 기준 상대 경로로 저장되어 다른 PC·체크아웃 위치에서도 Reimport가 같은 파일을 찾는다. 처음 `Docs/Data/`에 두었을 때는 엔진 실행 폴더 기준 경로가 저장되어 PC마다 깨질 수 있었다. |
-| 적용 | `DT_Dungeon_OldMine_GridPreset` ← `Data/01_OldMine/GridPreset.csv`, `DT_Dungeon_OldMine_Mark` ← `Data/01_OldMine/Mark.csv`, `DT_Dungeon_OldMine_BossGridPreset` ← `Data/01_OldMine/BossGridPreset.csv` |
+| 적용 | `DT_Dungeon_OldMine_GridPreset` ← `Data/01_OldMine/GridPreset.csv`, `DT_Dungeon_OldMine_Mark` ← `Data/01_OldMine/Mark.csv`, `DT_Dungeon_OldMine_BossGridPreset` ← `Data/01_OldMine/BossGridPreset.csv`, `DT_Rune_Unlock` ← `Data/Rune/Unlock.csv` |
 
 ### 던전 층 구조 (2026-11-24, M1-3 추가, 사용자 결정)
 
@@ -246,13 +246,13 @@ M1-4의 거점(폰 없는 UI 전용 화면 `UTownScreenWdgt`)을 **걸어 다니
 | 출정 준비물 | 출정 화면에서 보관함 소비템을 준비 칸으로 옮긴다(`PrepareLoadoutItem`/`UnprepareLoadoutSlot`). 칸 수 = `UTownDS::LoadoutBaseSlots`(6) + 장착 방어구 `BackpackSlotBonus`, 칸당 `MaxStack`, 합계 `MaxPerExpedition`. 출정하면 `PreparedLoadout` → `FExpeditionLaunch::Loadout`(던전 배낭에 들어간다) → 비움. 방어구를 바꿔 칸 수가 줄면 `UTownSubsys`가 `OnTownStateChanged`에서 넘친 뒤 칸부터 보관함으로 되돌린다. 사망하면 들고 간 것만 잃는다(M2-6). |
 | 수치 위치 | 판매 비율·준비 칸·시작 해금 룬·시험 아이템 = `UTownDS`(프로젝트 설정 > Game > Town). 시험 아이템은 새 게임 때 `UTownSubsys::Initialize`가 `AddTownItems`로 넣어 제작서 해금까지 같은 경로로 시험한다. 가격 = 아이템 DA, 진열 = 상점 DA, 제작 비용 = 제작식 DA. |
 
-### 귀환·구출 정산과 저장 (2026-12-02, M2-6, 사용자 결정, 구조 `feat-m2-6-structure`, 본문 T030·T031·수치 T032)
+### 귀환·구출 정산과 저장 (2026-12-02, M2-6, 사용자 결정, 구조 #45, 본문 T030·T031·수치 T032, 통합 `feat-m2-6-integrate`)
 
 | 항목 | 결정 |
 | :--- | :--- |
 | 정산 위치 | 무사 귀환·긴급 귀환 부적·구출 사망 모두 `UExpeditionSubsys::FinishExpedition`에서 **곧바로** 정산한다(거점에서 따로 고르는 것은 지도 판매/보관뿐). 폰에서 배낭 스냅샷·임시 룬 ID·들고 간 장비 사본을 먼저 모으고 → 임시 룬 비우기 → `PendingResult`(생존) 또는 지도 소실(사망) → `ActiveLaunch` 비우기 → `SettleReturn`/`SettleRescue` → 거점 레벨. |
 | 무사 귀환 | 배낭 + 안전 주머니 + 퀵슬롯 전부 `UTownSubsys::AddTownItems`(제작서는 들어오며 해금). 부산물은 자동 판매하지 않는다(M2-3 결정 그대로). 귀환 순간 임시 소켓에 끼고 있던 룬으로 해금률을 쌓는다. |
-| 룬 해금률 (사용자 결정) | **귀환 때 끼고 있던 임시 룬, 개수만큼**: 같은 룬 2개면 증가량 × 2. 증가량 = `FRuneUnlockRow::ProgressPerReturn`(테이블 `UTownDS::RuneUnlockTable` = `DT_Rune_Unlock` ← `Data/Rune/Unlock.csv`, 행 이름 = 룬 에셋 이름). 누적은 `FTownState::RuneUnlockProgress`(룬 ID → 0~1), 1에 닿으면 `UnlockRune` 후 키 삭제. 사망하면 쌓지 않는다. 증가량 0인 룬은 귀환으로 해금되지 않는다(의뢰 보상 전용). |
+| 룬 해금률 (사용자 결정) | **귀환 때 끼고 있던 임시 룬, 개수만큼**: 같은 룬 2개면 증가량 × 2. 증가량 = `FRuneUnlockRow::ProgressPerReturn`(테이블 `UTownDS::RuneUnlockTable` = `DT_Rune_Unlock` ← `Data/Rune/Unlock.csv`, 행 이름 = 룬 에셋 이름). 누적은 `FTownState::RuneUnlockProgress`(룬 ID → 0~1), 1에 닿으면 `UnlockRune` 후 키 삭제. 사망하면 쌓지 않는다. 증가량 0인 룬은 귀환으로 해금되지 않는다(의뢰 보상 전용). 표시(사용자 요청 12-02): 대장간 룬 제작식이 룬 미해금으로 막히면 `UTownRecipeEntryWdgt`가 `ReasonTexts[RuneLocked]`에 `{Percent}`(지금 해금률)·`{PerReturn}`(룬 하나당 증가량 %)를 넣는다(`WBP_Town_RecipeEntry` 기본값 "룬 미해금 — 제작법 해금률 {Percent}% (…+{PerReturn}%)"). |
 | 구출 사망 (README 6.3) | 안전 주머니만 창고로(100%), 배낭·퀵슬롯·이번 지도(들고 간 보관 지도 포함) 소실. 장착 무기·방어구는 **각각** `FEquipmentGradeRow::LossChance`로 판정(`FMath::FRand`, 시드와 무관 — 드롭과 같은 방식, 결과는 즉시 저장되어 되돌릴 수 없다). 무기를 잃으면 낀 영구 룬도 함께 사라지고 남은 첫 무기를 장착, 방어구를 잃으면 맨몸. 보유 무기가 0개면 `UEquipmentDS::RescueWeapon`(일반 망치, 영구 칸 빈 채로) 지급·장착. 거점 자산·해금 기록·해금률은 그대로. |
 | 사망 흐름 (사용자 결정) | 체력 0 → `APlayerChar::HandleDeath`: 어빌리티 취소·이동 정지 → `ARAPC::HandlePawnDied`(지도·팝업·3지선다 닫기, 일시정지 해제, 모든 입력 무시, `DeathNoticeClass` 안내) → BP `OnPlayerDied` → `UExpeditionDS::RescueDelay`(기본 3초) 뒤 `FinishExpedition(폰, false)`. 사망 화면 버튼은 없다. |
 | 결과창 (사용자 결정) | 정산 결과 `FExpeditionReport`(회수·소실 아이템, 해금된 제작식 수, 룬 해금률 변화, 지도 소실, 잃은 무기·방어구, 망치 지급)를 `UExpeditionSubsys::LastReport`에 두고, 거점 PC(`PC_Player_Town.ReportWidgetClass` = `WBP_Town_Report`, `UExpeditionReportWdgt`)가 BeginPlay에 한 번 띄운다. 닫으면 `ClearLastReport`. 저장하지 않는다. 시설 화면처럼 떠 있는 동안 이동·조사 입력을 무시한다. |
@@ -549,6 +549,10 @@ UAttributeSet
 | `/Game/RA/UI/Town/WBP_Town_HUD` · `Storage` · `Depart` · `Shop` · `Forge` | `UTownHUDWdgt` · 시설 화면 | 시설 화면 공통 틀: `Backdrop`(반투명) → `PanelSize`(960×680) → `Panel` → `Content`(머리줄 `TitleText`·`CloseButton`). 창고: 탭 버튼 5개 + `TabSwitcher`(각 탭 ScrollBox 안에 `WBP_Town_EquipWeapon`·`WBP_Town_EquipArmor`·`WBP_Town_StorageRune`·`WBP_Town_ItemGrid`(보기)·`WBP_Town_StoredMapList`). 출정: `DepartList`·`PendingNotice`·보관 지도 목록·준비 칸 수·`LoadoutGrid`(준비 칸, 빼기)·`ConsumableGrid`(창고 소비템, 챙기기). 상점: 골드·누적 거래·다음 해금, 구매/판매 탭, `BuyList`, `EquipmentSellList`, `ItemSellGrid`(판매). 대장간: 골드·`RecipeList`. HUD: 왼쪽 위 골드, 가운데 정산 대기(`PendingSection`), 아래 조작 안내. 배치한 자식 위젯의 클래스 값은 인스턴스에 지정했다 |
 | `/Game/RA/UI/Town/WBP_Town_ItemEntry` · `ItemGrid` · `StoredMapList` · `StorageRune` · `EquipWeapon` · `EquipArmor` · `ShopEntry` · `SellEntry` · `RecipeEntry` | 각 위젯 클래스 | 줄 위젯과 목록. 엔트리 줄(아이템·상점·판매·제작식·장착·보관 지도·출정)은 모두 `EntryRoot`(VerticalBox) → 위쪽 구분선 `Divider`(Image 1px) + 카드 `EntryCard`(Border, 어두운 배경·여백 10/6) 안에 내용(2026-11-30 사용자 요청). `WBP_Town_EquipWeapon` = `WBP_Town_Equip` 복제에서 방어구 목록을 뺀 것, `WBP_Town_EquipArmor` = 방어구 목록만. `WBP_Town_RecipeEntry.ReasonTexts`에 막힌 이유 문구 |
 | `/Game/RA/Test/016_TownEconomy/*` | 테스트 016 | `Lvl_Test_TownEconomy`(`Lvl_Town` 복제, GameMode Override = `GM_Test_TownEconomy`), `GM_Test_TownEconomy`(`GM_Town` 복제: `BP_PlayerChar`·`PC_Player_Town`). 시험 재료는 `DefaultGame.ini` `[/Script/RA.TownDS]` `TestTownItems` |
+| `/Game/RA/Rune/DT_Rune_Unlock` | `UDataTable` (`FRuneUnlockRow`) | 원본 `Content/RA/Data/Rune/Unlock.csv`(T032): 파쇄 0(시작 해금), 수호·불꽃·돌풍 0.35, 벼락 0.25, 흡혈 0.2. `UTownDS::RuneUnlockTable` |
+| `/Game/RA/UI/HUD/WBP_HUD_DeathNotice` | `UUserWidget` | 쓰러짐 안내: `Backdrop`(검정 0.6, 가운데) → `NoticeBox`("쓰러졌습니다" 34 · 구출 안내 16 · 잃는 것 안내 12). `PC_Player.DeathNoticeClass` |
+| `/Game/RA/UI/Town/WBP_Town_Report` | `UExpeditionReportWdgt` | 정산 결과창: `Backdrop` → `PanelSize`(760×620) → `Panel` → `Content`[`SurvivedPanel`("무사 귀환"·안내) · `RescuedPanel`("구출되었습니다"·안내) · `BodyScroll` → `Body`(창고에 넣은 아이템 `RecoveredEmptyNotice`·`RecoveredList` · `RecipeUnlockText` · `RuneSection`[`RuneProgressText`] · `LostSection`[`LostList`] · `MapLostNotice` · `EquipmentLossSection`[`EquipmentLossText`] · `NoEquipmentLostNotice` · `RescueWeaponNotice`) · `CloseButton`("확인 (Esc)")]. `ItemEntryClass` = `WBP_Town_ItemEntry`. `PC_Player_Town.ReportWidgetClass` |
+| `/Game/RA/Test/017_Settlement/*` | 테스트 017 | `Lvl_Test_Settlement`(`Lvl_Town` 복제, GameMode Override = `GM_Test_Settlement`), `GM_Test_Settlement`(`GM_Town` 복제: `BP_PlayerChar`·`PC_Player_Town`). 출정 → 귀환·사망 → `Lvl_Town`(TownLevel)에서 결과창 |
 | `/Game/RA/Rune/DA_RuneChoicePool_OldMine` | `URuneChoicePoolDA` | `Entries` = 룬 6종(`DA_Rune_Break` 비중 0.5, `DA_Rune_Guard`·`DA_Rune_Fire`·`DA_Rune_Gust`·`DA_Rune_Lightning`·`DA_Rune_Vampire` 각 1.0), `ChoiceCount` 3, `bExcludeMaxStacked` true |
 | `/Game/RA/Rune/Shrine/BP_RuneShrineAct` | `ARuneShrineAct` | 기본 모습(엔진 원뿔 — 표식 원기둥과 구분, 조사 반경 250). `DT_Dungeon_OldMine_Discovery` `RuneShrine` 행의 `ActorClass` |
 | `/Game/RA/Test/010_RuneChoice/GM_Test_RuneChoice` | `ARAGM` | `DefaultPawnClass` = `BP_PlayerChar`, `PlayerControllerClass` = `PC_Player`(재사용) |
@@ -703,7 +707,7 @@ UAttributeSet
 - 적 공격 태그: `UEnemyAttackGA`가 모두 `Ability.EnemyAttack`을 가지므로 `UEnemyAttackBTT`의 기본 태그로는 공격 GA가 여럿인 적(보스 M3-1)의 공격이 한꺼번에 나간다. 보스 전에 하위 태그만 쓰게 하거나 하나만 고르게 한다.
 - 적 BP에서 `PushDistance` > 0이면 `StaggerDuration` > 0 또는 `CancelAbilityTags` = `Ability.EnemyAttack`으로 둔다(밀림과 돌진 루트 모션이 동시에 걸리지 않게).
 - 적: 층을 옮겼다 돌아와도 이번 출정에서 끝낸 전투 칸의 적은 다시 나오지 않는다(위 "전투 잠금" 층 이동). 전투 잠금을 끈 던전(`bLockCellsDuringCombat` = false)은 칸별 처치를 기록하지 않아 층을 옮기면 적이 다시 스폰된다.
-- 플레이어 사망·귀환 정산·저장(M2-6): 구조만 있다(`feat-m2-6-structure`). 본문 T030·T031, 해금률 수치 T032, 에셋(`DT_Rune_Unlock`·`WBP_Town_Report`·쓰러짐 안내 WBP)·테스트는 통합 때. 그 전까지는 사망해도 `State.Dead`만 붙는다. 창고 룬 탭·대장간에 해금률 표시는 아직 없다(결과창에만).
+- 귀환·구출 정산·저장(M2-6): 본문 T030·T031·수치 T032·에셋·테스트 017 통합(`feat-m2-6-integrate`), 사용자 확인 완료(12-02). 해금률은 결과창과 대장간 룬 제작식(막힌 이유 문구)에 보이고 창고 룬 탭에는 없다. 사망 순간 3지선다가 떠 있고 임시 소켓이 남아 있으면 기존 취소 규칙이 거절해 화면만 닫고, 남은 요청은 거점으로 레벨을 옮길 때 사라진다(T031). 사망 연출은 `APlayerChar::OnPlayerDied`(BP)에 아직 아무것도 없다.
 - 룬: 룬 6종의 1~3중첩과 3지선다는 M2-1에서 본문(T009~T011)·에셋(T012~T013)까지 붙었다. 불꽃 3중첩·흡혈 처치 회복은 처치 훅(T015)이 붙으면 동작한다. 귀환 시 임시 룬 비우기는 M1-4에 연결했고, 해금률 누적 등 나머지 정산은 M2-6.
 - 던전: 귀환·보관·재출정은 M1-4에서 붙였고 저장은 M2-6에서 붙인다. 내비메시 범위 볼륨은 T017에서 던전·테스트 레벨에 놓는다.
 - 무기 메시 부착(`UWeaponDefinitionDA::Mesh`, `AttachSocketName`)은 데이터만 있고 부착 코드는 아직 없다. 망치 메시가 생기면 추가한다.
