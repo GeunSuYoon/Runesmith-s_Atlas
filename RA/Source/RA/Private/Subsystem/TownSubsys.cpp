@@ -5,6 +5,7 @@
 #include "Data/ItemDefinitionDA.h"
 #include "Data/RecipeDefinitionDA.h"
 #include "Data/RuneDefinitionDA.h"
+#include "Data/RuneUnlockRow.h"
 #include "Data/ShopDefinitionDA.h"
 #include "Data/TownDS.h"
 #include "Data/WeaponDefinitionDA.h"
@@ -16,6 +17,20 @@ DEFINE_LOG_CATEGORY(LogTown);
 namespace
 {
 	const TArray<FItemStack> EmptyItems;
+	const FPrimaryAssetType RuneAssetType(TEXT("Rune"));
+
+	bool TryUnlockRune(FTownState& State, const FPrimaryAssetId& RuneId)
+	{
+		if (!RuneId.IsValid() || RuneId.PrimaryAssetType != RuneAssetType || State.UnlockedRunes.Contains(RuneId))
+		{
+			return false;
+		}
+
+		State.UnlockedRunes.Add(RuneId);
+		State.RuneUnlockProgress.Remove(RuneId);
+		UE_LOG(LogTown, Log, TEXT("Unlocked rune %s."), *RuneId.ToString());
+		return true;
+	}
 
 	int32 CountItems(const TArray<FItemStack>& Items, const FPrimaryAssetId& ItemId)
 	{
@@ -295,14 +310,11 @@ bool UTownSubsys::IsRuneUnlocked(FPrimaryAssetId RuneId) const
 
 bool UTownSubsys::UnlockRune(FPrimaryAssetId RuneId)
 {
-	if (!Expedition || !RuneId.IsValid() || RuneId.PrimaryAssetType != FPrimaryAssetType(TEXT("Rune"))
-		|| IsRuneUnlocked(RuneId))
+	if (!Expedition || !TryUnlockRune(Expedition->GetMutableTownState(), RuneId))
 	{
 		return false;
 	}
 
-	Expedition->GetMutableTownState().UnlockedRunes.Add(RuneId);
-	UE_LOG(LogTown, Log, TEXT("Unlocked rune %s."), *RuneId.ToString());
 	Expedition->NotifyTownStateChanged();
 	return true;
 }
@@ -754,15 +766,88 @@ void UTownSubsys::HandleTownStateChanged()
 
 float UTownSubsys::GetRuneUnlockProgress(FPrimaryAssetId RuneId) const
 {
-	return 0.f;
+	if (IsRuneUnlocked(RuneId))
+	{
+		return 1.f;
+	}
+	return Expedition && RuneId.IsValid()
+		? FMath::Clamp(Expedition->GetTownState().RuneUnlockProgress.FindRef(RuneId), 0.f, 1.f)
+		: 0.f;
 }
 
 float UTownSubsys::GetRuneProgressPerReturn(FPrimaryAssetId RuneId) const
 {
+	if (!RuneId.IsValid() || RuneId.PrimaryAssetType != RuneAssetType)
+	{
+		return 0.f;
+	}
+
+	const UDataTable* Table = GetDefault<UTownDS>()->RuneUnlockTable.LoadSynchronous();
+	const FRuneUnlockRow* Row = Table
+		? Table->FindRow<FRuneUnlockRow>(RuneId.PrimaryAssetName, TEXT("Rune unlock progress"), false)
+		: nullptr;
+	if (Row)
+	{
+		return FMath::Clamp(Row->ProgressPerReturn, 0.f, 1.f);
+	}
+
+	static TSet<FPrimaryAssetId> WarnedRuneIds;
+	if (!WarnedRuneIds.Contains(RuneId))
+	{
+		WarnedRuneIds.Add(RuneId);
+		UE_LOG(LogTown, Warning, TEXT("Missing unlock progress data for rune %s in %s."),
+			*RuneId.ToString(), *GetNameSafe(Table));
+	}
 	return 0.f;
 }
 
 TArray<FRuneUnlockChange> UTownSubsys::AddRuneUnlockProgress(const TArray<FPrimaryAssetId>& HeldRuneIds)
 {
-	return {};
+	TArray<FRuneUnlockChange> Changes;
+	if (!Expedition)
+	{
+		return Changes;
+	}
+
+	TMap<FPrimaryAssetId, int32> Counts;
+	TArray<FPrimaryAssetId> OrderedRuneIds;
+	for (const FPrimaryAssetId& RuneId : HeldRuneIds)
+	{
+		if (!RuneId.IsValid() || RuneId.PrimaryAssetType != RuneAssetType || IsRuneUnlocked(RuneId))
+		{
+			continue;
+		}
+
+		int32& Count = Counts.FindOrAdd(RuneId);
+		if (Count == 0)
+		{
+			OrderedRuneIds.Add(RuneId);
+		}
+		++Count;
+	}
+
+	FTownState& State = Expedition->GetMutableTownState();
+	for (const FPrimaryAssetId& RuneId : OrderedRuneIds)
+	{
+		const float ProgressPerReturn = GetRuneProgressPerReturn(RuneId);
+		if (ProgressPerReturn <= 0.f)
+		{
+			continue;
+		}
+
+		const float Before = GetRuneUnlockProgress(RuneId);
+		const float After = FMath::Min(1.f, Before + ProgressPerReturn * Counts.FindChecked(RuneId));
+		const bool bUnlocked = After >= 1.f && TryUnlockRune(State, RuneId);
+		if (!bUnlocked)
+		{
+			State.RuneUnlockProgress.Add(RuneId, After);
+		}
+		Changes.Add({RuneId, Before, After, bUnlocked});
+	}
+
+	if (!Changes.IsEmpty())
+	{
+		Expedition->NotifyTownStateChanged();
+	}
+	return Changes;
 }
