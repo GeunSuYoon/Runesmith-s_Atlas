@@ -21,7 +21,7 @@ class AEnemyHazardAct;
  * 4. RecoveryTime 뒤 FinishAttack. 장판은 어빌리티가 끝나도 남는다(자기 수명으로 사라진다).
  *
  * - 이 GA 자신은 ApplyHitToTarget을 쓰지 않는다(장판이 효과를 건다). DamageEffect·SelfEffectsOnHit은 쓰지 않는다.
- * - GetCastDistance: 조준을 고정한 순간의 목표 거리(GetLockedAttackLength가 있으면 그 값)를 [0, CastRange]로 자른 값.
+ * - GetCastDistance: 조준을 고정한 순간의 목표 거리를 [0, CastRange]로 자른 값.
  *   고정 전이면 지금 목표 거리, 목표가 없으면 CastRange.
  */
 UCLASS(Abstract, Blueprintable)
@@ -64,5 +64,7 @@ protected:
 	int32 MaxActiveHazards = 4;
 
 private:
+	// GetTelegraphShape runs at aim lock. The base class stores the square's length separately.
+	mutable float LockedCastDistance = 0.f;
 	TArray<TWeakObjectPtr<AEnemyHazardAct>> ActiveHazards;
 };

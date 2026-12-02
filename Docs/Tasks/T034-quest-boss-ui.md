@@ -36,17 +36,28 @@
 - 의뢰 데이터 `DA_Quest_OldMine`(`UQuestDefinitionDA`)는 Claude가 통합 때 만든다. 위젯은 특정 의뢰 이름을 참조하지 않는다.
 
 ## 완료 기준
-- [ ] `Build.bat -projectfiles` 후 `RAEditor Win64 Development` 빌드 성공 (결과 두 단계를 각각 보고)
-- [ ] 문구·색이 하드코딩되지 않고 WBP/클래스 기본값에서 수정 가능
-- [ ] 위젯이 이벤트에서만 갱신된다
+- [x] `Build.bat -projectfiles` 후 `RAEditor Win64 Development` 빌드 성공 (결과 두 단계를 각각 보고)
+- [x] 문구·색이 하드코딩되지 않고 WBP/클래스 기본값에서 수정 가능
+- [x] 위젯이 이벤트에서만 갱신된다
 - [ ] 동작 확인(사용자 확인 필요, Claude 통합 후 테스트 018): 출정 게시판에 의뢰·조건·보상·완료 표시 / 던전 HUD에 경계석·보스 진행 / 보스 칸 진입 시 체력 바, 처치 시 사라짐 / 귀환 결과창 의뢰 구역 / 결과창 닫으면 완료 화면
 
 ## 에디터에서 해야 할 일
 - (Claude가 통합 때) `WBP_Town_QuestBoard`·`WBP_Town_QuestEntry`(→ `WBP_Town_Depart`에 배치), `WBP_HUD_QuestTracker`·`WBP_HUD_BossBar`(→ `PC_Player.HUDWidgetClasses`), `WBP_Town_QuestComplete`(→ `PC_Player_Town.QuestCompleteWidgetClass`), `WBP_Town_Report`에 의뢰 구역 추가
 
 ## 완료 보고 (수행자가 작성)
-- 변경한 파일:
-- 동작 설명:
-- 테스트 폴더: (Claude가 통합 때 만든다)
-- Architecture.md에 반영할 내용:
-- 남은 문제:
+- 변경한 파일: `RA/Source/RA/Private/Widget/`의 `TownQuestBoardWdgt.cpp`, `TownQuestEntryWdgt.cpp`, `QuestTrackerWdgt.cpp`, `BossHealthBarWdgt.cpp`, `QuestCompleteWdgt.cpp`, `ExpeditionReportWdgt.cpp`.
+- Visual Studio 프로젝트 파일 재생성: UE 5.8.4의 `Build.bat -projectfiles` 성공.
+- RAEditor 빌드: `Win64 Development` 성공. 첫 실행에서 메모리 부족으로 컴파일 작업이 중단되어 병렬 작업을 2개로 제한해 재실행했다. NarshaMCP 플러그인 의존성 경고가 있었다.
+- 동작 설명
+  1. 출정 게시판이 열리거나 `OnTownStateChanged`가 오면 `UTownQuestBoardWdgt`가 표시 가능한 의뢰를 다시 읽고 항목을 재사용한다. `UTownQuestEntryWdgt`는 이름·설명·조건·보상과 완료 여부를 보여 준다.
+  2. 던전 생성·층 이동·표식 조사·적 처치 때 `UQuestTrackerWdgt`가 해당 던전의 진행 중인 의뢰와 조건별 현재 수·필요 수를 표시한다. 조건을 모두 채우면 무사 귀환 안내를 표시한다.
+  3. 보스 등록 때 `UBossHealthBarWdgt`가 이름과 체력 바를 연다. 보스의 ASC에서 체력과 최대 체력 변경을 받아 비율과 숫자를 갱신한다. 보스가 사망하거나 제거되면 구독을 해제하고, 다른 활성 보스가 있으면 그 보스로 전환한다.
+  4. 무사 귀환 결과에 완료 의뢰가 있으면 `UExpeditionReportWdgt`가 완료한 의뢰와 지도 판매가에 포함된 완료금, 룬 해금, 보상 아이템을 표시한다.
+  5. 결과창을 닫으면 `ARAPC`가 완료 제목이 있는 의뢰의 `UQuestCompleteWdgt`를 열고, 위젯이 제목·본문·의뢰 이름을 표시한다.
+- 조정 위치
+  - 출정 게시판의 `EntryClass`와 각 위젯의 `Quest|Text`, `Boss|Text`, `Report|Text`는 WBP 클래스 기본값에서 조정한다. 상태 문구와 색·배치는 각 WBP의 위젯 트리에서 조정한다.
+  - 의뢰별 내용은 `UQuestDefinitionDA`의 `Description`, `RequiredMarks`, `RequiredKills`, `RewardDescription`, `RewardGold`, `RewardItems`, `RewardRunes`, `CompletionTitle`, `CompletionMessage`에서 조정한다. 보스 이름은 보스 BP의 `DisplayName`, 체력은 연결한 `EnemyData` 행의 `MaxHealth`에서 조정한다.
+- 테스트 폴더: Claude 통합 때 만드는 `Content/RA/Test/018_QuestBoss/` 권장. 전용 레벨·GameMode를 만들고 위 에디터 작업의 위젯을 연결한 거점·던전 플레이어 설정을 배치한다.
+- 사용자 확인 절차: 게시판에서 의뢰와 조건·보상을 확인 → 출정해서 경계석 조사 → 보스 칸 진입 후 체력 바가 나타나고 공격에 따라 줄어드는지 확인 → 처치 후 체력 바가 사라지고 HUD에 귀환 안내가 뜨는지 확인 → 보스방에서 귀환해 결과창의 의뢰·보상 확인 → 결과창을 닫아 완료 화면 확인 → 출정 게시판을 열어 완료 표시 확인.
+- Architecture.md에 반영할 내용: 위젯 6개 본문 구현 상태와 귀환 결과창 의뢰 보상 항목 재사용을 반영할 수 있다.
+- 남은 문제: 위 WBP 및 의뢰·보스 데이터 연결, 테스트 018 구성과 사용자 PIE 확인.

@@ -39,6 +39,17 @@ const FEnemyDataRow* AEnemyChar::GetEnemyData() const
 	return Handle.IsNull() ? nullptr : Handle.GetRow<FEnemyDataRow>(TEXT("AEnemyChar::EnemyData"));
 }
 
+void AEnemyChar::DieWithOwner()
+{
+	UAbilitySystemComponent* ASC = GetAbilitySystemComponent();
+	if (IsDead() || !ASC)
+	{
+		return;
+	}
+	bDiedWithOwner = true;
+	ASC->SetNumericAttributeBase(UStatAttrSet::GetHealthAttribute(), 0.f);
+}
+
 FText AEnemyChar::GetEnemyDisplayName() const
 {
 	if (!DisplayName.IsEmpty())
@@ -148,7 +159,7 @@ void AEnemyChar::EndPlay(const EEndPlayReason::Type EndPlayReason)
 
 void AEnemyChar::HandleDeath()
 {
-	AActor* Killer = GetLastDamageInstigator();
+	AActor* Killer = bDiedWithOwner ? nullptr : GetLastDamageInstigator();
 	Super::HandleDeath();
 
 	UAbilitySystemComponent* ASC = GetAbilitySystemComponent();
@@ -184,13 +195,26 @@ void AEnemyChar::HandleDeath()
 		}
 	}
 
-	SpawnDrops();
+	if (!bDiedWithOwner)
+	{
+		SpawnDrops();
+	}
 	if (bRegisteredToEncounter)
 	{
 		bRegisteredToEncounter = false;
 		if (UEnemyEncounterSubsys* Encounter = GetWorld()->GetSubsystem<UEnemyEncounterSubsys>())
 		{
 			Encounter->NotifyEnemyDied(this, Killer);
+		}
+	}
+
+	// 소환한 적은 주인과 함께 죽는다 (2026-12-02 사용자 결정)
+	TArray<TWeakObjectPtr<AEnemyChar>> Minions = MoveTemp(LinkedMinions);
+	for (const TWeakObjectPtr<AEnemyChar>& Minion : Minions)
+	{
+		if (AEnemyChar* Enemy = Minion.Get(); Enemy && !Enemy->IsDead())
+		{
+			Enemy->DieWithOwner();
 		}
 	}
 	if (DeathLifeSpan > 0.f && !IsActorBeingDestroyed())
@@ -223,7 +247,7 @@ void AEnemyChar::OnActionBlocked()
 void AEnemyChar::SpawnDrops()
 {
 	UWorld* World = GetWorld();
-	if (!DropTable || !World)
+	if (!bDropsEnabled || !DropTable || !World)
 	{
 		return;
 	}

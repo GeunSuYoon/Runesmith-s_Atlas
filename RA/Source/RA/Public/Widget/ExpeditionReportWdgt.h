@@ -144,7 +144,7 @@ protected:
 
 	/** {Gold} (M3-1) */
 	UPROPERTY(EditDefaultsOnly, Category = "Report|Text")
-	FText QuestGoldLineFormat = NSLOCTEXT("Report", "QuestGold", "의뢰 완료금 {Gold}G — 이번 지도 판매가에 포함");
+	FText QuestGoldLineFormat = NSLOCTEXT("Report", "QuestGold", "의뢰 완료금 {Gold}G 받음");
 
 	/** {Rune} (M3-1) */
 	UPROPERTY(EditDefaultsOnly, Category = "Report|Text")

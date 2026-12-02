@@ -40,7 +40,7 @@ struct RA_API FMapValuation
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Map Value")
 	int32 WallGold = 0;
 
-	/** 의뢰 완료금 = 지도 기록 CompletedQuests의 RewardGold 합 (M3-1, UQuestSubsys::GetQuestRewardGold) */
+	/** 의뢰 완료금. 2026-12-02 사용자 결정으로 의뢰 완료금은 귀환 즉시 골드로 지급하므로 지도 판매가에는 늘 0 (UExpeditionSubsys::GetQuestReward) */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Map Value")
 	int32 QuestReward = 0;
 
@@ -281,7 +281,7 @@ struct RA_API FExpeditionReport
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Expedition")
 	TArray<FItemStack> QuestRewardItems;
 
-	/** 의뢰 완료금 합 (이번 지도 판매가에 더해졌다) */
+	/** 의뢰 완료금 합 (귀환 즉시 거점 골드에 더했다) */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Expedition")
 	int32 QuestRewardGold = 0;
 

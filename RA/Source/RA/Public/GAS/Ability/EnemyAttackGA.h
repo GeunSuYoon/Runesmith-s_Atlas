@@ -122,6 +122,13 @@ protected:
 	float PatternMaxRange = 0.f;
 
 	/**
+	 * 주인 체력 비율(Health / MaxHealth)이 이 값 이하일 때만 쓸 수 있다(CanActivateAbility). 1이면 늘 쓸 수 있다.
+	 * 보스의 체력 절반 이하 패턴(소환 등)에 쓴다 (M3-1).
+	 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Enemy Attack|Pattern", meta = (ClampMin = "0", ClampMax = "1"))
+	float PatternMaxHealthRatio = 1.f;
+
+	/**
 	 * 켜면(기본) 활성화마다 적의 EnemyData 행(FEnemyDataRow)의 공격 수치로 이 GA 값을 덮어쓴다(ApplyEnemyData).
 	 * 행 하나에 공격 수치가 한 벌뿐이므로 공격 GA가 여럿인 적(보스)은 끄고 GA BP 기본값으로 수치를 둔다 (M3-1).
 	 */

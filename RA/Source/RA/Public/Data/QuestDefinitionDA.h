@@ -49,7 +49,7 @@ struct RA_API FQuestConditionState
  * - 그 의뢰의 Dungeon에서 **무사 귀환**(귀환 지점·긴급 귀환 부적)할 때 조건을 모두 채웠으면 완료한다. 사망하면 완료하지 않는다.
  *   · RequiredMarks: 이번 지도 기록(들고 간 보관 지도의 기록 포함, 모든 층)에서 그 행의 표식을 조사한 수. 같은 행을 두 번 적으면 2개.
  *   · RequiredKills: 이번 출정에서 그 클래스(또는 자식 클래스) 적을 처치한 수. 같은 클래스를 두 번 적으면 2마리.
- * - 완료 보상: RewardGold는 이번 지도의 판매가에 "의뢰 완료금"으로 더해진다(지도를 팔 때 받는다).
+ * - 완료 보상: RewardGold는 귀환 즉시 거점 골드에 더한다(2026-12-02 사용자 결정).
  *   RewardItems는 거점 창고로(제작서는 들어오며 제작식 해금), RewardRunes는 영구 해금.
  * - CompletionTitle이 있으면 거점 결과창을 닫은 뒤 완료 화면(UQuestCompleteWdgt)을 한 번 띄운다(MVP 완료 등).
  */
@@ -94,7 +94,7 @@ public:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Quest|Condition")
 	TArray<TSoftClassPtr<AEnemyChar>> RequiredKills;
 
-	/** 의뢰 완료금. 완료한 지도의 판매가에 더한다(README 7.3 "의뢰 완료금") */
+	/** 의뢰 완료금. 귀환 즉시 거점 골드에 더한다 */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Quest|Reward", meta = (ClampMin = "0"))
 	int32 RewardGold = 0;
 

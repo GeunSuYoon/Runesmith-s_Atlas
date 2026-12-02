@@ -1,10 +1,14 @@
 #include "Enemy/EnemyHazardAct.h"
 
+#include "AbilitySystemBlueprintLibrary.h"
 #include "AbilitySystemComponent.h"
 #include "Components/SphereComponent.h"
 #include "Components/StaticMeshComponent.h"
-
-// 본문은 T033(Codex)이 채운다. 헤더의 동작 계약을 따른다.
+#include "GameplayEffect.h"
+#include "GAS/RACombatUtils.h"
+#include "GAS/RAGameplayTags.h"
+#include "RA.h"
+#include "TimerManager.h"
 
 AEnemyHazardAct::AEnemyHazardAct()
 {
@@ -12,37 +16,129 @@ AEnemyHazardAct::AEnemyHazardAct()
 
 	Area = CreateDefaultSubobject<USphereComponent>(TEXT("Area"));
 	SetRootComponent(Area);
+	Area->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+	Area->SetCollisionObjectType(ECC_WorldDynamic);
+	Area->SetCollisionResponseToAllChannels(ECR_Ignore);
+	Area->SetCollisionResponseToChannel(ECC_Pawn, ECR_Overlap);
+	Area->SetGenerateOverlapEvents(true);
 
 	Mesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Mesh"));
 	Mesh->SetupAttachment(Area);
 	Mesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-	// T033: Area 충돌 설정(Pawn만 Overlap)
 }
 
 void AEnemyHazardAct::InitializeHazard(UAbilitySystemComponent* InOwnerASC, const TArray<FEnemyAttackEffect>& InEffects, float InLifeSpanOverride)
 {
-	// T033
+	OwnerASC = InOwnerASC;
+	Effects = InEffects;
+	LifeSpanOverride = InLifeSpanOverride;
 }
 
 void AEnemyHazardAct::BeginPlay()
 {
 	Super::BeginPlay();
-	// T033
+	if (IsActorBeingDestroyed())
+	{
+		return;
+	}
+
+	Area->SetSphereRadius(Radius);
+	const float MeshScale = Radius * 2.f / MeshBaseSize;
+	Mesh->SetRelativeScale3D(FVector(MeshScale, MeshScale, Mesh->GetRelativeScale3D().Z));
+	SetLifeSpan(LifeSpanOverride > 0.f ? LifeSpanOverride : LifeSpan);
+
+	OnHazardStarted();
+	if (!IsActorBeingDestroyed())
+	{
+		Pulse();
+	}
+	if (!IsActorBeingDestroyed() && PulseInterval > 0.f)
+	{
+		GetWorldTimerManager().SetTimer(PulseTimer, this, &AEnemyHazardAct::Pulse, PulseInterval, true);
+	}
 }
 
 void AEnemyHazardAct::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
-	// T033: 타이머 정리
+	GetWorldTimerManager().ClearTimer(PulseTimer);
 	Super::EndPlay(EndPlayReason);
 }
 
 void AEnemyHazardAct::Pulse()
 {
-	// T033
+	if (!OwnerASC.IsValid() || Effects.IsEmpty())
+	{
+		return;
+	}
+
+	TSet<AActor*> OverlappingActors;
+	Area->GetOverlappingActors(OverlappingActors);
+
+	int32 AppliedTargetCount = 0;
+	for (AActor* Target : OverlappingActors)
+	{
+		if (IsActorBeingDestroyed())
+		{
+			break;
+		}
+		if (!IsValidHazardTarget(Target))
+		{
+			continue;
+		}
+
+		UAbilitySystemComponent* SourceASC = OwnerASC.Get();
+		UAbilitySystemComponent* TargetASC = UAbilitySystemBlueprintLibrary::GetAbilitySystemComponent(Target);
+		FGameplayEffectContextHandle Context = SourceASC->MakeEffectContext();
+		Context.AddInstigator(SourceASC->GetAvatarActor(), this);
+
+		bool bApplied = false;
+		for (const FEnemyAttackEffect& Entry : Effects)
+		{
+			if (IsActorBeingDestroyed() || !IsValid(SourceASC) || !IsValid(TargetASC)
+				|| SourceASC->HasMatchingGameplayTag(RATags::State_Dead)
+				|| TargetASC->HasMatchingGameplayTag(RATags::State_Dead))
+			{
+				break;
+			}
+
+			const FGameplayEffectSpecHandle Spec = SourceASC->MakeOutgoingSpec(Entry.Effect, 1.f, Context);
+			if (!Spec.IsValid())
+			{
+				continue;
+			}
+
+			for (const TPair<FGameplayTag, float>& Magnitude : Entry.SetByCallerMagnitudes)
+			{
+				Spec.Data->SetSetByCallerMagnitude(Magnitude.Key, Magnitude.Value);
+			}
+			if (SourceASC->ApplyGameplayEffectSpecToTarget(*Spec.Data.Get(), TargetASC).WasSuccessfullyApplied())
+			{
+				bApplied = true;
+			}
+		}
+
+		if (bApplied)
+		{
+			++AppliedTargetCount;
+			if (!IsActorBeingDestroyed() && IsValid(Target))
+			{
+				OnHazardApplied(Target);
+			}
+		}
+	}
+
+	UE_LOG(LogRA, VeryVerbose, TEXT("[EnemyAI] %s pulse applied effects to %d targets"), *GetName(), AppliedTargetCount);
 }
 
 bool AEnemyHazardAct::IsValidHazardTarget(AActor* Target) const
 {
-	// T033
-	return false;
+	const UAbilitySystemComponent* SourceASC = OwnerASC.Get();
+	if (!SourceASC || !IsValid(Target) || !IsValid(SourceASC->GetAvatarActor())
+		|| SourceASC->HasMatchingGameplayTag(RATags::State_Dead))
+	{
+		return false;
+	}
+
+	const UAbilitySystemComponent* TargetASC = UAbilitySystemBlueprintLibrary::GetAbilitySystemComponent(Target);
+	return RACombat::IsValidAttackTarget(SourceASC, TargetASC);
 }

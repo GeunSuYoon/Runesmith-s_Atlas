@@ -46,7 +46,7 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Expedition")
 	FMapValuation EvaluatePendingMap() const;
 
-	/** 보관 지도의 판매가 (지도 기록에 남은 의뢰 완료금 포함, M3-1). 없으면 빈 값 */
+	/** 보관 지도의 판매가. 없으면 빈 값 */
 	UFUNCTION(BlueprintPure, Category = "Expedition")
 	FMapValuation EvaluateStoredMap(FGuid MapId) const;
 
@@ -195,7 +195,7 @@ public:
 	FTownStateChangedSignature OnTownStateChanged;
 
 protected:
-	/** 의뢰 완료금 (M3-1) = UQuestSubsys::GetQuestRewardGold(Record): 지도 기록의 CompletedQuests 각 RewardGold 합 */
+	/** 지도 판매가의 의뢰 완료금. 의뢰 완료금은 귀환 즉시 지급하므로(2026-12-02 사용자 결정, UQuestSubsys::CompleteQuestsOnReturn) 늘 0 */
 	int32 GetQuestReward(const UDungeonDefinitionDA* Dungeon, const FDungeonMapRecord& Record) const;
 
 private:

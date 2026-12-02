@@ -257,11 +257,11 @@ bool UExpeditionSubsys::FinishExpedition(APawn* ReturningPawn, bool bSurvived)
 		PendingResult.Inventory = Inventory;
 		SettleReturn(Inventory, TempRuneIds);
 
-		// 의뢰 완료 (M3-1): 조건을 채운 의뢰의 완료금은 이번 지도 기록(PendingResult.Record)에 남는다.
+		// 의뢰 완료 (M3-1): 조건을 채운 의뢰의 보상(완료금은 거점 골드로 바로)을 준다.
 		UQuestSubsys* Quest = GameInstance ? GameInstance->GetSubsystem<UQuestSubsys>() : nullptr;
 		if (Quest && PendingResult.bValid)
 		{
-			Quest->CompleteQuestsOnReturn(World, PendingResult.Record, LastReport);
+			Quest->CompleteQuestsOnReturn(World, LastReport);
 		}
 	}
 	else
@@ -358,8 +358,8 @@ void UExpeditionSubsys::SetTownState(const FTownState& NewState)
 
 int32 UExpeditionSubsys::GetQuestReward(const UDungeonDefinitionDA* Dungeon, const FDungeonMapRecord& Record) const
 {
-	// 의뢰 완료금은 지도 기록에 남은 완료 의뢰의 보수 합이다(M3-1). 보관 지도도 같은 기록을 들고 있어 판매할 때 한 번 받는다.
-	return UQuestSubsys::GetQuestRewardGold(Record);
+	// 의뢰 완료금은 귀환 즉시 거점 골드로 지급한다(2026-12-02 사용자 결정, UQuestSubsys::CompleteQuestsOnReturn).
+	return 0;
 }
 
 bool UExpeditionSubsys::OpenLevel(const TSoftObjectPtr<UWorld>& Level) const

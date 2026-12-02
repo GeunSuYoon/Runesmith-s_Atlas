@@ -55,7 +55,7 @@ protected:
 
 	/** {Dungeon} {MapSeed} {Cells} {CellGold} {Marks} {MarkGold} {OpenedWalls} {WallGold} {Quest} {Total} */
 	UPROPERTY(EditDefaultsOnly, Category = "Town|Text")
-	FText PendingFormat = NSLOCTEXT("Town", "HUDPending", "{Dungeon} (시드 {MapSeed})\n칸 {Cells}개 = {CellGold}G, 표식 {Marks}개 = {MarkGold}G, 부순 벽 {OpenedWalls}개 = {WallGold}G, 의뢰 {Quest}G\n판매가 {Total}G");
+	FText PendingFormat = NSLOCTEXT("Town", "HUDPending", "{Dungeon} (시드 {MapSeed})\n칸 {Cells}개 = {CellGold}G, 표식 {Marks}개 = {MarkGold}G, 부순 벽 {OpenedWalls}개 = {WallGold}G\n판매가 {Total}G");
 
 private:
 	UExpeditionSubsys* GetExpeditionSubsys() const;
