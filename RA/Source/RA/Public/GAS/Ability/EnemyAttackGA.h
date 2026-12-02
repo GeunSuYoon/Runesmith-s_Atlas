@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "Abilities/GameplayAbility.h"
 #include "GameplayTagContainer.h"
+#include "Data/FeedbackData.h"
 #include "EnemyAttackGA.generated.h"
 
 class UAnimMontage;
@@ -205,6 +206,17 @@ protected:
 
 	UFUNCTION(BlueprintImplementableEvent, Category = "Enemy Attack")
 	void OnAttackStarted();
+
+	/**
+	 * 준비가 끝나 공격이 나가는 순간 피드백 (M3-2, 본문 T036). EndWindup에서 한 번(돌진 시작·발사·휘두르기), 위치·회전 = 주인.
+	 * 보스 돌진처럼 강한 공격에만 셰이크를 넣는다.
+	 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Enemy Attack|Feedback")
+	FImpactFeedback AttackFeedback;
+
+	/** 대상을 맞혔을 때 피드백 (M3-2, 본문 T036). ApplyHitToTarget이 성공할 때(OnAttackHit과 같은 때), 위치 = 대상 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Enemy Attack|Feedback")
+	FImpactFeedback HitFeedback;
 
 	UFUNCTION(BlueprintImplementableEvent, Category = "Enemy Attack")
 	void OnAttackHit(AActor* Target);

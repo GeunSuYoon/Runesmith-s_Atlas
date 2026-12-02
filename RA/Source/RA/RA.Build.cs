@@ -23,6 +23,8 @@ public class RA : ModuleRules
 			"StateTreeModule",
 			"GameplayStateTreeModule",
 			"Niagara",
+			"LevelSequence",
+			"MovieScene",
 			"UMG",
 			"Slate",
 			"SlateCore"

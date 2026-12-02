@@ -17,6 +17,16 @@ namespace RATags
 	RA_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Staggered);
 	RA_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Invincible);
 	RA_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_HitRecovery);
+	/** 연출(UCinematicSubsys) 중: 적 행동 정지·피해 무시. 연출이 모든 ACombatChar에 붙이고 뗀다 (M3-2) */
+	RA_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Cinematic);
+
+	// 튜토리얼 과제 이벤트 (M3-2). ARAPC가 입력을 처리할 때 UTutorialSubsys::NotifyTutorialEvent로 보낸다.
+	// 공격 과제는 기존 룬 훅 태그(Event.Rune.BasicHit·ComboFinisherHit)를 플레이어 ASC 이벤트로 받는다.
+	RA_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Tutorial_Move);
+	RA_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Tutorial_Dodge);
+	RA_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Tutorial_Interact);
+	RA_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Tutorial_Map);
+	RA_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Tutorial_QuickSlot);
 
 	// 상태이상
 	RA_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Status_Burn);

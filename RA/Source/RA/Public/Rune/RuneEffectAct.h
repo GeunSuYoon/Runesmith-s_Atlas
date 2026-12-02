@@ -5,6 +5,7 @@
 #include "GameplayEffectTypes.h"
 #include "GameplayTagContainer.h"
 #include "ScalableFloat.h"
+#include "Data/FeedbackData.h"
 #include "RuneEffectAct.generated.h"
 
 class UAbilitySystemComponent;
@@ -113,6 +114,14 @@ protected:
 	/** 대상 하나에 효과를 적용했을 때 (BP 연출) */
 	UFUNCTION(BlueprintImplementableEvent, Category = "Rune")
 	void OnRuneEffectApplied(AActor* Target);
+
+	/** 효과가 시작될 때 피드백 (M3-2, 본문 T036). OnRuneEffectStarted와 같은 때, 위치·회전 = 액터. 충격파·폭발처럼 강한 효과에만 셰이크 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Rune Effect|Feedback")
+	FImpactFeedback StartFeedback;
+
+	/** 대상 하나에 효과를 적용했을 때 피드백 (M3-2, 본문 T036). OnRuneEffectApplied와 같은 때, 위치 = 대상 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Rune Effect|Feedback")
+	FImpactFeedback ApplyFeedback;
 
 	/** 효과 대상 태그 조건 (예: Team.Enemy 필요). 비우면 주인 외 ASC를 가진 모든 액터 */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Rune Effect")

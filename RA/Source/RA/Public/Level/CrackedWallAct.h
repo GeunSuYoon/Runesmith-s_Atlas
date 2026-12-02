@@ -5,6 +5,7 @@
 #include "AbilitySystemInterface.h"
 #include "GameplayTagContainer.h"
 #include "Data/DungeonLayout.h"
+#include "Data/FeedbackData.h"
 #include "CrackedWallAct.generated.h"
 
 class UAbilitySystemComponent;
@@ -52,6 +53,10 @@ protected:
 	/** 부서지기 직전에 불린다. 블루프린트에서 파편·소리 등을 더한다. */
 	UFUNCTION(BlueprintImplementableEvent, Category = "CrackedWall")
 	void OnBroken();
+
+	/** 부서질 때 피드백 (M3-2, 본문 T036). OnBroken 직전, 위치·회전 = 벽 */
+	UPROPERTY(EditDefaultsOnly, Category = "CrackedWall|Feedback")
+	FImpactFeedback BreakFeedback;
 
 	/** 이 태그 중 하나를 에셋 태그로 가진 GE를 받으면 부서진다. 기본값 Effect.CrackedWall.Break */
 	UPROPERTY(EditDefaultsOnly, Category = "CrackedWall")

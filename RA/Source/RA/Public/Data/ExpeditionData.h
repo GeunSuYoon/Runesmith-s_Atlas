@@ -141,6 +141,13 @@ struct RA_API FTownState
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Town")
 	TArray<FPrimaryAssetId> CompletedQuests;
 
+	/**
+	 * 훈련장 튜토리얼을 끝냈거나 건너뛰었는지 (M3-2, 사용자 결정 12-02). false면 거점에 들어올 때 훈련장에서 튜토리얼을 시작한다.
+	 * UTutorialSubsys가 끝낼 때 true로 바꾸고 NotifyTownStateChanged(저장)
+	 */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Town")
+	bool bTutorialCompleted = false;
+
 	/** 시작 골드를 넣었는지. 새 게임에서 한 번만 UExpeditionDS::StartingGold를 넣는다. */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Town")
 	bool bInitialized = false;

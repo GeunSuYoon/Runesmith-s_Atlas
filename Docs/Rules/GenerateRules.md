@@ -271,6 +271,7 @@ AEnemyChar
 | `DA_` | Data Asset | `DA_Rune_Fire` |
 | `DT_` | Data Table | `DT_Recipe` |
 | `CT_` | Curve Table | `CT_DamageScale` |
+| `CS_` | Camera Shake Blueprint (`UCameraShakeBase` 계열, C++ 접미사 `CS`와 같은 뜻) | `CS_Impact_Heavy` |
 | `F_` | Blueprint 구조체 | `F_WeaponState` |
 | `E_` | Blueprint 열거형 | `E_RuneType` |
 

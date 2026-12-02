@@ -4,6 +4,7 @@
 #include "Components/ActorComponent.h"
 #include "GameplayTagContainer.h"
 #include "Abilities/GameplayAbilityTypes.h"
+#include "Data/FeedbackData.h"
 #include "HitReactComp.generated.h"
 
 class UAnimMontage;
@@ -126,6 +127,13 @@ protected:
 	/** 무적 중 메시 깜빡임 주기(초, 보임↔숨김 한 번 바뀌는 간격). 0이면 깜빡이지 않는다 */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Hit React|Invincible", meta = (ClampMin = "0"))
 	float BlinkInterval = 0.f;
+
+	/**
+	 * 반응할 때 피드백 (M3-2, 본문 T036). OnHitReacted와 같은 때(슈퍼 아머 포함), 위치 = 주인 위치, 회전 = 주인 회전.
+	 * 플레이어 BP에는 셰이크(맞았을 때)를, 적 BP에는 이펙트·소리를 넣는다.
+	 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Hit React|Feedback")
+	FImpactFeedback ReactFeedback;
 
 	/** 연출용 BP 이벤트. OnHitReacted 델리게이트와 같은 때 부른다 */
 	UFUNCTION(BlueprintImplementableEvent, Category = "Hit React")

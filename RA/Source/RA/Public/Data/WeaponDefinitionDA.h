@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "Engine/DataAsset.h"
+#include "Data/FeedbackData.h"
 #include "WeaponDefinitionDA.generated.h"
 
 class UAnimMontage;
@@ -78,6 +79,17 @@ struct FWeaponComboStep
 	/** 당긴 줌이 원래대로 돌아오는 시간(실제 시간, 초) */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Combo|Impact", meta = (ClampMin = "0"))
 	float ImpactCameraZoomOutTime = 0.25f;
+
+	/**
+	 * 휘두름당 한 번 피드백 (M3-2, 본문 T036). 히트 스톱·줌과 같은 조건·같은 때(진영이 있는 적에게 하나라도 맞음),
+	 * 위치 = 처음 맞은 대상 위치, 회전 = 공격자 회전. 셰이크는 여기(강한 타)에만 넣는다(사용자 결정 12-02).
+	 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Combo|Impact")
+	FImpactFeedback ImpactFeedback;
+
+	/** 대상 하나를 맞힐 때마다 피드백 (M3-2, 본문 T036). ASC가 있는 모든 맞은 대상(벽 포함), 위치 = 대상 위치. 보통 이펙트·소리만 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Combo|Impact")
+	FImpactFeedback HitFeedback;
 };
 
 /**
