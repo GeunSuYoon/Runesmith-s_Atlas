@@ -487,6 +487,47 @@ bool UTownSubsys::Craft(FPrimaryAssetId RecipeId)
 	return true;
 }
 
+int32 UTownSubsys::GetOwnedCraftOutputCount(FPrimaryAssetId RecipeId) const
+{
+	const URecipeDefinitionDA* Recipe = URecipeDefinitionDA::Resolve(RecipeId);
+	if (!Recipe || !Expedition)
+	{
+		return 0;
+	}
+
+	const FTownState& State = Expedition->GetTownState();
+	int32 Count = 0;
+	switch (Recipe->OutputType)
+	{
+	case ERecipeOutputType::Weapon:
+		for (const FWeaponInstance& Weapon : State.OwnedWeapons)
+		{
+			Count += Weapon.Weapon == Recipe->OutputId && Weapon.Grade == Recipe->OutputGrade ? 1 : 0;
+		}
+		break;
+	case ERecipeOutputType::Armor:
+		for (const FArmorInstance& Armor : State.OwnedArmors)
+		{
+			Count += Armor.Armor == Recipe->OutputId && Armor.Grade == Recipe->OutputGrade ? 1 : 0;
+		}
+		break;
+	case ERecipeOutputType::Rune:
+		for (const FPrimaryAssetId& RuneId : State.OwnedRunes)
+		{
+			Count += RuneId == Recipe->OutputId ? 1 : 0;
+		}
+		for (const FWeaponInstance& Weapon : State.OwnedWeapons)
+		{
+			for (const FPrimaryAssetId& RuneId : Weapon.PermanentRunes)
+			{
+				Count += RuneId == Recipe->OutputId ? 1 : 0;
+			}
+		}
+		break;
+	}
+	return Count;
+}
+
 int32 UTownSubsys::GetShopSpent(const UShopDefinitionDA* Shop) const
 {
 	return Expedition && Shop ? Expedition->GetTownState().ShopSpent.FindRef(Shop->GetPrimaryAssetId()) : 0;

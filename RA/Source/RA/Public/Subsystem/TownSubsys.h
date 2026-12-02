@@ -137,6 +137,14 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Town|Forge")
 	bool Craft(FPrimaryAssetId RecipeId);
 
+	/**
+	 * 이 제작식 결과물을 지금 몇 개 가졌는지(M2-7, 사용자 요청 12-02: 모르고 여러 개 만들지 않게 대장간에 표시).
+	 * - Weapon·Armor: 보유 장비 중 결과 ID와 등급이 같은 것(장착 중 포함)
+	 * - Rune: 보유 룬(OwnedRunes) + 무기 영구 칸에 낀 같은 룬
+	 */
+	UFUNCTION(BlueprintCallable, Category = "Town|Forge")
+	int32 GetOwnedCraftOutputCount(FPrimaryAssetId RecipeId) const;
+
 	// ---- 상점 ----
 
 	/** 이 상점 누적 지출 (ShopSpent[상점 ID], 없으면 0) */

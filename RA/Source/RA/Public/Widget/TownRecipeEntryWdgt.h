@@ -52,6 +52,10 @@ protected:
 	UPROPERTY(meta = (BindWidgetOptional))
 	TObjectPtr<UTextBlock> ReasonText;
 
+	/** 결과물 보유 수(UTownSubsys::GetOwnedCraftOutputCount, OwnedFormat). M2-7 사용자 요청 */
+	UPROPERTY(meta = (BindWidgetOptional))
+	TObjectPtr<UTextBlock> OwnedText;
+
 	UPROPERTY(meta = (BindWidget))
 	TObjectPtr<UButton> CraftButton;
 
@@ -62,6 +66,10 @@ protected:
 	/** {Name} {Have} {Need} */
 	UPROPERTY(EditDefaultsOnly, Category = "Town|Text")
 	FText MaterialFormat = NSLOCTEXT("Town", "RecipeMaterial", "{Name} {Have}/{Need}");
+
+	/** {Count} — 결과물 보유 수 */
+	UPROPERTY(EditDefaultsOnly, Category = "Town|Text")
+	FText OwnedFormat = NSLOCTEXT("Town", "RecipeOwned", "보유 {Count}");
 
 	/** 막힌 이유별 문구 */
 	UPROPERTY(EditDefaultsOnly, Category = "Town|Text")
