@@ -97,6 +97,37 @@ protected:
 	 */
 	virtual bool GetTelegraphShape(float& OutStart, float& OutLength, float& OutWidth) const { return false; }
 
+public:
+	// ---- 패턴 선택 (M3-1) ----
+	// 공격 GA가 여럿인 적(보스)은 모두 Ability.EnemyAttack을 가진다. UEnemyAttackBTT는 그중 지금 쓸 수 있고(CanActivateAbility)
+	// 목표 거리가 [PatternMinRange, PatternMaxRange] 안인 것 하나를 PatternWeight 비중으로 골라 그것만 활성화한다.
+	// 공격이 하나뿐인 일반 적은 기본값(비중 1, 거리 제한 없음)이라 예전과 같다.
+
+	/** 목표까지 수평 거리(캡슐 중심 간)가 이 패턴의 거리 조건 안인가. PatternMaxRange <= 0이면 위쪽 제한 없음 */
+	bool IsPatternInRange(float Distance) const { return Distance >= PatternMinRange && (PatternMaxRange <= 0.f || Distance <= PatternMaxRange); }
+
+	float GetPatternWeight() const { return PatternWeight; }
+
+protected:
+	/** 패턴 선택 비중 (0이면 고르지 않는다) */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Enemy Attack|Pattern", meta = (ClampMin = "0"))
+	float PatternWeight = 1.f;
+
+	/** 이 거리(cm)보다 가까우면 고르지 않는다 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Enemy Attack|Pattern", meta = (ClampMin = "0"))
+	float PatternMinRange = 0.f;
+
+	/** 이 거리(cm)보다 멀면 고르지 않는다. 0이면 제한 없음(적의 AttackRange 안이면 고른다) */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Enemy Attack|Pattern", meta = (ClampMin = "0"))
+	float PatternMaxRange = 0.f;
+
+	/**
+	 * 켜면(기본) 활성화마다 적의 EnemyData 행(FEnemyDataRow)의 공격 수치로 이 GA 값을 덮어쓴다(ApplyEnemyData).
+	 * 행 하나에 공격 수치가 한 벌뿐이므로 공격 GA가 여럿인 적(보스)은 끄고 GA BP 기본값으로 수치를 둔다 (M3-1).
+	 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Enemy Attack|Pattern")
+	bool bApplyEnemyDataAttack = true;
+
 	/** true면 준비가 끝나도(EndWindup) 경로 표시를 남긴다(돌진: 돌진이 끝날 때 HideTelegraph) */
 	virtual bool KeepTelegraphAfterWindup() const { return false; }
 

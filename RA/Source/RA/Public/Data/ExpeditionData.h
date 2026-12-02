@@ -40,7 +40,7 @@ struct RA_API FMapValuation
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Map Value")
 	int32 WallGold = 0;
 
-	/** 의뢰 완료금. M3-1(의뢰) 전까지는 항상 0 */
+	/** 의뢰 완료금 = 지도 기록 CompletedQuests의 RewardGold 합 (M3-1, UQuestSubsys::GetQuestRewardGold) */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Map Value")
 	int32 QuestReward = 0;
 
@@ -136,6 +136,10 @@ struct RA_API FTownState
 	 */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Town")
 	TArray<FItemStack> PreparedLoadout;
+
+	/** 완료한 의뢰 ID ("Quest:DA_Quest_...", M3-1). README 6.3 "완료 의뢰 유지"·8.1 저장 */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Town")
+	TArray<FPrimaryAssetId> CompletedQuests;
 
 	/** 시작 골드를 넣었는지. 새 게임에서 한 번만 UExpeditionDS::StartingGold를 넣는다. */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Town")
@@ -268,4 +272,20 @@ struct RA_API FExpeditionReport
 	/** 보유 무기가 0개가 되어 구출용 무기(UEquipmentDS::RescueWeapon)를 지급했다 (README 6.3 소프트락 방지) */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Expedition")
 	bool bRescueWeaponGranted = false;
+
+	/** 이번 귀환으로 완료한 의뢰 (M3-1). 결과창 의뢰 구역과 완료 화면이 읽는다 */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Expedition", meta = (AllowedTypes = "Quest"))
+	TArray<FPrimaryAssetId> CompletedQuests;
+
+	/** 의뢰 보상으로 창고에 넣은 아이템 (RecoveredItems와 따로, 같은 ItemId는 한 줄) */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Expedition")
+	TArray<FItemStack> QuestRewardItems;
+
+	/** 의뢰 완료금 합 (이번 지도 판매가에 더해졌다) */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Expedition")
+	int32 QuestRewardGold = 0;
+
+	/** 의뢰 보상으로 영구 해금한 룬 */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Expedition", meta = (AllowedTypes = "Rune"))
+	TArray<FPrimaryAssetId> QuestRewardRunes;
 };

@@ -260,6 +260,23 @@ M1-4의 거점(폰 없는 UI 전용 화면 `UTownScreenWdgt`)을 **걸어 다니
 | 에디터 | PIE는 `UExpeditionDS::bUseSaveInEditor`(기본 false)일 때만 불러오고 쓴다 — 기존 테스트 레벨이 매번 새 게임으로 시작한다. 콘솔 `RA.SaveDelete`(슬롯 삭제)·`RA.SaveNow`(Shipping 제외). 저장 파일 = `RA/Saved/SaveGames/RA_Save.sav`. 타이틀 화면(새 게임/이어하기)은 나중. |
 | 시험 지급 (사용자 결정) | 저장이 생기면 새 게임 지급은 한 번만 일어나 저장에 남는다. `UTownDS::bGrantTestItems`·`UEquipmentDS::bGrantTestEquipment`는 M2-6 통합 때 둘 다 false로 끈다(설정 칸·코드는 남김). |
 
+### 보스·의뢰 (2026-12-02, M3-1, 사용자 결정, 구조 `feat-m3-1-structure`, 본문 T033·T034·수치 T035)
+
+| 항목 | 결정 |
+| :--- | :--- |
+| 의뢰 정의 | 의뢰 하나 = `UQuestDefinitionDA` 에셋 하나(에셋 타입 `Quest`, `DA_Quest_<이름>`). 던전, 선행 의뢰, 조건(`RequiredMarks` = 표식 행 이름, `RequiredKills` = 적 클래스), 보상(`RewardGold` 의뢰 완료금, `RewardItems` 창고로, `RewardRunes` 영구 해금), 완료 화면 문구(`CompletionTitle`·`CompletionMessage`). 수락 단계 없이 선행 의뢰를 끝내면 진행 중. 코드에 의뢰·던전·적 이름이 없다. |
+| 진행·완료 | `UQuestSubsys`(게임 인스턴스). 조건은 그 던전에서 **무사 귀환**할 때 판정: 표식 = 이번 지도 기록(들고 간 보관 지도 기록 포함, 모든 층, `UDungeonSubsys::GetSurveyedMarkRowNames`), 처치 = 이번 출정 처치 수(`UEnemyEncounterSubsys::GetRunKillCount`, 클래스·자식 클래스). `UExpeditionSubsys::FinishExpedition`이 `SettleReturn` 뒤 `CompleteQuestsOnReturn` → `FTownState::CompletedQuests`(저장)·지도 기록 `FDungeonMapRecord::CompletedQuests`·결과 `FExpeditionReport`의 의뢰 칸. 사망하면 완료하지 않는다. |
+| 의뢰 완료금 | README 7.3 지도 판매가의 "의뢰 완료금" = 지도 기록 `CompletedQuests`의 `RewardGold` 합(`UQuestSubsys::GetQuestRewardGold` ← `UExpeditionSubsys::GetQuestReward`). 지도를 팔 때 받는다(보관 지도도 판매가에 들어간다, M1-4의 "보관 지도에는 의뢰금 없음" 대체). 의뢰는 한 번만 완료되므로 완료금도 한 번. |
+| 의뢰 UI (사용자 결정) | 출정 게시판 = `UTownQuestBoardWdgt`·`UTownQuestEntryWdgt`(조건·보상·완료 표시), 던전 HUD = `UQuestTrackerWdgt`(조건 줄 n/m, 다 채우면 "귀환하면 완료"), 결과창 의뢰 구역(`UExpeditionReportWdgt` `QuestSection`), 결과창을 닫으면 `CompletionTitle`이 있는 의뢰에 한해 완료 화면 `UQuestCompleteWdgt`(MVP 완료, `ARAPC::QuestCompleteWidgetClass`). |
+| 보스 배치 | 층 정의 `FDungeonFloorDef::BossClass`(보스층). `GenerateLayout`이 입구·계단을 뺀 칸 중 입구에서 가장 먼 칸을 `FDungeonLayout::BossCoord`로 정하고(난수 없음), `GeneratePlacements`가 그 칸 중심에 보스 배치를 **맨 뒤에** 더한다(다른 배치 번호·난수 순서 유지). 전투 잠금으로 칸에 들어가면 문을 닫고 스폰된다. 보스는 매 출정 다시 나온다(희귀 제작서 파밍). |
+| 보스방 귀환 (사용자 결정) | `bReturnPointAfterBoss`(기본 true)면 보스 칸 전투 잠금이 풀릴 때(`UnlockCombatCell`) 그 칸에 귀환 지점(`ReturnClass`)을 놓는다. 같은 출정에서 층을 다시 지으면 끝낸 보스 칸이면 바로 놓는다(`SpawnBossReturnPointIfCleared`). 전투 잠금을 끈 던전에서는 동작하지 않는다. |
+| 공격 패턴 선택 | M2-4 알려진 제한(공격 GA가 여럿이면 `Ability.EnemyAttack`이 모두 나감) 해결: `UEnemyAttackBTT`가 같은 태그 어빌리티 중 활성화 가능하고 목표 거리가 `PatternMinRange`~`PatternMaxRange` 안인 것 하나를 `PatternWeight` 비중으로 골라 `TryActivateAbility`. 일반 적(공격 하나)은 기본값이라 예전과 같다. 보스 BT는 `BT_Enemy_Chase` 재사용(사거리 = 가장 먼 패턴). |
+| 보스 공격 수치 | EnemyData 행에는 공격 수치가 한 벌뿐이라 보스 GA는 `bApplyEnemyDataAttack` = false, 수치는 GA BP 기본값(T035). 능력치·AI 거리·피격 반응은 EnemyData `GiantSpider` 행. |
+| 거미집 | `UEnemyHazardGA`(준비 → 목표 자리에 `AEnemyHazardAct` 장판 n개 → 회복, 경로 표시 = 정사각형, 동시 개수 제한) + `AEnemyHazardAct`(주기마다 겹친 적 진영 대상에 `TargetEffects`를 주인 ASC로 건다). 감속은 `GE_Enemy_WebSpider_Slow` 재사용. 회랑 향로 망령 장판(추가 목표)도 같은 클래스. |
+| 보스 표시 | `AEnemyChar::bIsBoss`·`DisplayName`. `UEnemyEncounterSubsys::OnBossChanged`(등록·사망·제거) → `UBossHealthBarWdgt`(화면 위 체력 바, 사용자 결정). |
+| 보상 | 창 제작서(일반) = 의뢰 `RewardItems`(아이템 `DA_Item_RecipeBook_Spear_Common`, 창고에 들어오며 `DA_Recipe_Spear_Common` 해금). 희귀 제작서 4종 = 보스 드롭 `DT_Enemy_GiantSpider_Drop`(2026-12-02 사용자 결정). 통합 때 `DA_Shop_Town`의 임시 진열 4줄을 지우고 `BuyPrice` 0. |
+| 판금 전설 보호막 | `Plate.BossShieldRatio`(보스전 시작 보호막)는 연결하지 않는다: 전설 등급은 MVP 밖(README 4.1 "추가 목표")이라 얻을 수 없다. 연결할 때는 `OnBossChanged(true)`에서 플레이어에게 보호막 GE를 거는 방식으로 한다. |
+
 ---
 
 ## 클래스 구조
@@ -296,6 +313,7 @@ AActor
 ├ ATownFacilityAct (거점 시설: 창고·대장간·상점·출정, IInteractIntf) Level/TownFacilityAct
 ├ ARuneShrineAct (룬 성소 발견물, IInteractIntf)      Level/RuneShrineAct
 ├ AEnemyProjectileAct (적 투사체)                     Enemy/EnemyProjectileAct
+├ AEnemyHazardAct (적 바닥 장판: 거미집, 본문 T033)    Enemy/EnemyHazardAct
 ├ AEnemyTelegraphAct (적 공격 경로 표시, 바닥 평면)        Enemy/EnemyTelegraphAct
 ├ ALootDropAct (바닥 부산물, 겹침·E로 획득, IInteractIntf) Item/LootDropAct
 └ ARuneEffectAct (abstract, 룬 효과 액터 기반)         Rune/RuneEffectAct
@@ -346,6 +364,11 @@ UUserWidget
 ├ UTownShopEntryWdgt (abstract, 상점 진열 한 줄, 본문 T028)          Widget/TownShopEntryWdgt
 ├ UTownSellEntryWdgt (abstract, 장비·룬 판매 한 줄, 본문 T028)       Widget/TownSellEntryWdgt
 ├ UTownRecipeEntryWdgt (abstract, 제작식 한 줄, 본문 T028)           Widget/TownRecipeEntryWdgt
+├ UTownQuestBoardWdgt (abstract, 출정 게시판 의뢰 목록, 본문 T034)   Widget/TownQuestBoardWdgt
+├ UTownQuestEntryWdgt (abstract, 의뢰 한 줄, 본문 T034)              Widget/TownQuestEntryWdgt
+├ UQuestTrackerWdgt (abstract, 던전 HUD 의뢰 진행, 본문 T034)        Widget/QuestTrackerWdgt
+├ UBossHealthBarWdgt (abstract, 화면 위 보스 체력 바, 본문 T034)     Widget/BossHealthBarWdgt
+├ UQuestCompleteWdgt (abstract, 의뢰 완료 화면, 본문 T034)           Widget/QuestCompleteWdgt
 └ URuneChoiceEntryWdgt (abstract, 3지선다 후보 하나)                Widget/RuneChoiceEntryWdgt
 
 APlayerController
@@ -364,7 +387,8 @@ UGameplayAbility
 └ UEnemyAttackGA (abstract, 적 공격 기반, 시간 판정)    GAS/Ability/EnemyAttackGA
   ├ UEnemyMeleeGA (abstract, 근접 구 스윕)              GAS/Ability/EnemyMeleeGA
   ├ UEnemyChargeGA (abstract, 직선 돌진)                GAS/Ability/EnemyChargeGA
-  └ UEnemyProjectileGA (abstract, 투사체)               GAS/Ability/EnemyProjectileGA
+  ├ UEnemyProjectileGA (abstract, 투사체)               GAS/Ability/EnemyProjectileGA
+  └ UEnemyHazardGA (abstract, 바닥 장판, 본문 T033)     GAS/Ability/EnemyHazardGA
 
 UGameplayEffectExecutionCalculation
 └ UStatDamageEC (공용 피해 계산)                     GAS/Effect/StatDamageEC
@@ -380,6 +404,7 @@ UPrimaryDataAsset
 ├ UArmorDefinitionDA (방어구 계열, 에셋 타입 Armor)  Data/ArmorDefinitionDA
 ├ URecipeDefinitionDA (제작식, 에셋 타입 Recipe, 본문 T026) Data/RecipeDefinitionDA
 ├ UShopDefinitionDA (상점 진열, 에셋 타입 Shop)       Data/ShopDefinitionDA
+├ UQuestDefinitionDA (길드 의뢰, 에셋 타입 Quest)     Data/QuestDefinitionDA
 └ URuneChoicePoolDA (3지선다 후보 풀)                Data/RuneChoicePoolDA
 
 UTickableWorldSubsystem
@@ -394,7 +419,8 @@ UWorldSubsystem
 UGameInstanceSubsystem
 ├ UExpeditionSubsys (출정·귀환·지도 판매/보관·골드)   Subsystem/ExpeditionSubsys
 ├ UTownSubsys (거점 경제: 보관함·해금·제작·상점·준비물·룬 해금률, 본문 T026·T030) Subsystem/TownSubsys
-└ USaveSubsys (자동 저장·불러오기, 슬롯 1개, 본문 T030)          Subsystem/SaveSubsys
+├ USaveSubsys (자동 저장·불러오기, 슬롯 1개, 본문 T030)          Subsystem/SaveSubsys
+└ UQuestSubsys (의뢰 진행·완료·의뢰 완료금)                       Subsystem/QuestSubsys
 
 USaveGame
 └ URASG (저장 파일: FTownState + 정산 대기 지도)       Save/RASG
@@ -426,6 +452,7 @@ FArmorGradeEffect                                     Data/ArmorDefinitionDA
 ERecipeOutputType                                     Data/RecipeDefinitionDA
 FShopEntry                                            Data/ShopDefinitionDA
 ECraftBlockReason                                     Subsystem/TownSubsys
+FQuestConditionState (EQuestConditionKind)            Data/QuestDefinitionDA
 ETownItemSource · ETownItemAction                     Widget/TownItemGridWdgt
 ERuneSocketState                                      Widget/RuneSocketSlotWdgt
 EItemCategory                                         Data/ItemDefinitionDA
@@ -675,6 +702,14 @@ UAttributeSet
 | `UTownShopWdgt` · `UTownShopEntryWdgt` · `UTownSellEntryWdgt` | `Public/Widget/TownShopWdgt.h` | 상점(본문 T028). 구매 페이지(진열·잠금 조건·누적 지출·다음 해금), 판매 페이지(장비·룬 줄 + 보관함 아이템 `ItemSellGrid`). |
 | `UTownForgeWdgt` · `UTownRecipeEntryWdgt` | `Public/Widget/TownForgeWdgt.h` | 대장간(본문 T028). 보이는 제작식마다 비용·재료 보유/필요·막힌 이유·결과물 보유 수(`OwnedText` "보유 {Count}", `UTownSubsys::GetOwnedCraftOutputCount`: 같은 ID·등급 장비, 룬은 보유 + 무기에 낀 것, M2-7 사용자 요청) → `Craft`, BP `OnCrafted`. |
 | `USaveSubsys` | `Public/Subsystem/SaveSubsys.h` | 자동 저장·불러오기(M2-6, 본문 T030). 시작할 때 슬롯이 있으면 `URASG`를 읽어 `UExpeditionSubsys::RestoreSavedState`, 없으면 새 게임 상태 저장. 출정 중이 아닐 때 `OnTownStateChanged`마다 상태를 복사해 다음 틱에 한 번 쓴다. `IsSaveEnabled`(PIE는 `bUseSaveInEditor`), `SaveNow`, `DeleteSave`, 콘솔 `RA.SaveDelete`·`RA.SaveNow`. 로그 `LogSave`. |
+| `UQuestDefinitionDA` | `Public/Data/QuestDefinitionDA.h` | 길드 의뢰 하나(M3-1, 에셋 타입 `Quest`). 던전·선행 의뢰·조건(`RequiredMarks`·`RequiredKills`)·보상(`RewardGold`·`RewardItems`·`RewardRunes`·`RewardDescription`)·완료 화면 문구. `Resolve`·`GetAllQuestIds`(SortOrder). |
+| `UQuestSubsys` | `Public/Subsystem/QuestSubsys.h` | 의뢰 진행(M3-1). `IsQuestCompleted`·`IsQuestActive`·`GetVisibleQuests`·`GetActiveQuestsForDungeon`·`GetConditionStates(의뢰, 월드)`·`AreConditionsMet`·`CompleteQuestsOnReturn`(무사 귀환 때 완료·보상, `FinishExpedition`이 부름)·`GetQuestRewardGold`(지도 기록의 의뢰 완료금)·`FindCompletionQuest`. 로그 `LogQuest`. |
+| `UEnemyHazardGA` | `Public/GAS/Ability/EnemyHazardGA.h` | 바닥 장판 공격(M3-1, 본문 T033). 준비 → 목표 자리(최대 `CastRange`)에 `HazardClass` n개(`HazardCount`, `HazardScatterRadius`) → 회복. 경로 표시 = 첫 장판 정사각형. 동시 장판 `MaxActiveHazards`. |
+| `AEnemyHazardAct` | `Public/Enemy/EnemyHazardAct.h` | 바닥 장판(M3-1, 본문 T033). 반지름 `Radius`·수명 `LifeSpan`·주기 `PulseInterval`마다 겹친 유효 대상(`RACombat::IsValidAttackTarget`)에 GA가 넘긴 효과를 주인 ASC로 건다. BP 이벤트 `OnHazardStarted`·`OnHazardApplied`. |
+| `UTownQuestBoardWdgt` · `UTownQuestEntryWdgt` | `Public/Widget/TownQuestBoardWdgt.h` | 출정 게시판 의뢰 목록·한 줄(M3-1, 본문 T034). `OnTownStateChanged`에서 갱신, 조건·보상·완료 표시. |
+| `UQuestTrackerWdgt` | `Public/Widget/QuestTrackerWdgt.h` | 던전 HUD 의뢰 진행(M3-1, 본문 T034). 지형 생성·층 이동·표식 조사·적 처치 이벤트에서 갱신. |
+| `UBossHealthBarWdgt` | `Public/Widget/BossHealthBarWdgt.h` | 화면 위 보스 체력 바(M3-1, 본문 T034). `UEnemyEncounterSubsys::OnBossChanged` + 보스 ASC 체력 변경 델리게이트. |
+| `UQuestCompleteWdgt` | `Public/Widget/QuestCompleteWdgt.h` | 결과창 뒤 의뢰 완료 화면(M3-1, 본문 T034). `ARAPC::CloseReportScreen`이 `UQuestSubsys::FindCompletionQuest`로 연다. |
 | `URASG` | `Public/Save/RASG.h` | 저장 파일(M2-6). `SaveVersion`(현재 `CurrentVersion` 1), `TownState`, `PendingResult`. 로직 없음. |
 | `FRuneUnlockRow` | `Public/Data/RuneUnlockRow.h` | 룬 해금률 한 줄(M2-6). 행 이름 = 룬 에셋 이름, `ProgressPerReturn`(귀환 때 낀 룬 하나당 증가량 0~1). `UTownDS::RuneUnlockTable`. |
 | `UExpeditionReportWdgt` | `Public/Widget/ExpeditionReportWdgt.h` | 정산 결과창(M2-6, 본문 T031, `WBP_Town_Report`). `ShowReport(FExpeditionReport)`: 생존/구출 패널, 회수·소실 아이템 목록(`UTownItemEntryWdgt` 재사용), 제작식 해금 수, 룬 해금률 줄, 지도 소실, 잃은 장비·영구 룬, 망치 지급 안내. 문구 형식은 `EditDefaultsOnly`, 라벨은 WBP. 닫기 → `OnCloseRequested` → `ARAPC::CloseReportScreen`. |
@@ -704,7 +739,7 @@ UAttributeSet
 
 - 적(M2-4): 본문(T014~T016)과 에셋(T017~T018)이 붙었다. 테스트 012에서 5종 동작을 확인했다(2026-11-26).
 - 적 공격 경로 표시와 실제 공격이 아직 완전히 맞지 않는다(2026-11-26 사용자 확인, 다음 작업으로 미룸). 원인 조사는 로그 `[EnemyAI] ... aim locked`(표시 길이·남은 시간)와 `charge end`(실제로 달린 거리·멈춘 이유 hit/wall/time)·`charge interrupted`를 비교해서 한다. 표시 시간(준비 − 뒷걸음 시간 + `PreAttackDelay`)이 0.2~0.25초로 짧은 적(벌레·박쥐·거미)도 있다.
-- 적 공격 태그: `UEnemyAttackGA`가 모두 `Ability.EnemyAttack`을 가지므로 `UEnemyAttackBTT`의 기본 태그로는 공격 GA가 여럿인 적(보스 M3-1)의 공격이 한꺼번에 나간다. 보스 전에 하위 태그만 쓰게 하거나 하나만 고르게 한다.
+- 적 공격 태그: M3-1에서 해결(`UEnemyAttackBTT` 패턴 선택, 위 "보스·의뢰" 결정).
 - 적 BP에서 `PushDistance` > 0이면 `StaggerDuration` > 0 또는 `CancelAbilityTags` = `Ability.EnemyAttack`으로 둔다(밀림과 돌진 루트 모션이 동시에 걸리지 않게).
 - 적: 층을 옮겼다 돌아와도 이번 출정에서 끝낸 전투 칸의 적은 다시 나오지 않는다(위 "전투 잠금" 층 이동). 전투 잠금을 끈 던전(`bLockCellsDuringCombat` = false)은 칸별 처치를 기록하지 않아 층을 옮기면 적이 다시 스폰된다.
 - 귀환·구출 정산·저장(M2-6): 본문 T030·T031·수치 T032·에셋·테스트 017 통합(`feat-m2-6-integrate`), 사용자 확인 완료(12-02). 해금률은 결과창과 대장간 룬 제작식(막힌 이유 문구)에 보이고 창고 룬 탭에는 없다. 사망 순간 3지선다가 떠 있고 임시 소켓이 남아 있으면 기존 취소 규칙이 거절해 화면만 닫고, 남은 요청은 거점으로 레벨을 옮길 때 사라진다(T031). 사망 연출은 `APlayerChar::OnPlayerDied`(BP)에 아직 아무것도 없다.

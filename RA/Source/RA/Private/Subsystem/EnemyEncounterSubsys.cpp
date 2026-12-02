@@ -25,7 +25,11 @@ void UEnemyEncounterSubsys::Deinitialize()
 	RewardRolledKeys.Reset();
 	bRewardStreamInitialized = false;
 	PendingRewards = 0;
+	RunKillCounts.Reset();
+	ActiveBosses.Reset();
 	OnEncounterCleared.Clear();
+	OnBossChanged.Clear();
+	OnEnemyKilled.Clear();
 
 	Super::Deinitialize();
 }
@@ -40,6 +44,12 @@ void UEnemyEncounterSubsys::RegisterEnemy(AEnemyChar* Enemy)
 	const FEnemyEncounterKey Key = MakeKey(Enemy);
 	EnemyKeys.Add(Enemy, Key);
 	++Alive.FindOrAdd(Key);
+
+	if (Enemy->IsBoss())
+	{
+		ActiveBosses.Add(Enemy);
+		OnBossChanged.Broadcast(Enemy, true);
+	}
 }
 
 void UEnemyEncounterSubsys::UnregisterEnemy(AEnemyChar* Enemy)
@@ -51,6 +61,11 @@ void UEnemyEncounterSubsys::UnregisterEnemy(AEnemyChar* Enemy)
 		if (--Count == 0)
 		{
 			Alive.Remove(Key);
+		}
+
+		if (ActiveBosses.Remove(Enemy) > 0)
+		{
+			OnBossChanged.Broadcast(Enemy, false);
 		}
 	}
 }
@@ -64,7 +79,9 @@ void UEnemyEncounterSubsys::NotifyEnemyDied(AEnemyChar* Enemy, AActor* Killer)
 	}
 
 	const FEnemyEncounterKey Key = *RegisteredKey;
+	++RunKillCounts.FindOrAdd(Enemy->GetClass());
 	UnregisterEnemy(Enemy);
+	OnEnemyKilled.Broadcast(Enemy);
 	if (GetAliveCount(Key) == 0)
 	{
 		OnEncounterCleared.Broadcast(Key, Killer);
@@ -76,6 +93,37 @@ int32 UEnemyEncounterSubsys::GetAliveCount(const FEnemyEncounterKey& Key) const
 {
 	const int32* Count = Alive.Find(Key);
 	return Count ? *Count : 0;
+}
+
+int32 UEnemyEncounterSubsys::GetRunKillCount(TSubclassOf<AEnemyChar> EnemyClass) const
+{
+	if (!EnemyClass)
+	{
+		return 0;
+	}
+
+	int32 Total = 0;
+	for (const TPair<TWeakObjectPtr<UClass>, int32>& Pair : RunKillCounts)
+	{
+		const UClass* KilledClass = Pair.Key.Get();
+		if (KilledClass && KilledClass->IsChildOf(EnemyClass))
+		{
+			Total += Pair.Value;
+		}
+	}
+	return Total;
+}
+
+AEnemyChar* UEnemyEncounterSubsys::GetActiveBoss() const
+{
+	for (int32 Index = ActiveBosses.Num() - 1; Index >= 0; --Index)
+	{
+		if (AEnemyChar* Boss = ActiveBosses[Index].Get())
+		{
+			return Boss;
+		}
+	}
+	return nullptr;
 }
 
 FEnemyEncounterKey UEnemyEncounterSubsys::MakeKey(const AEnemyChar* Enemy) const

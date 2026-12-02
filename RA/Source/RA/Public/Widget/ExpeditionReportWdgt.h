@@ -32,6 +32,9 @@ DECLARE_MULTICAST_DELEGATE_OneParam(FOnExpeditionReportCloseRequested, class UEx
  *     ({Name} = 무기/방어구 정의 DisplayName(없으면 ID 이름), {Grade} = UEquipmentDS::FindGrade 표시 이름). 무기의 PermanentRunes 중 유효한 룬이
  *     있으면 RunesLostLineFormat({Count}) 줄을 더한다. 아무것도 잃지 않은 사망이면 NoEquipmentLostNotice를 보인다(!bSurvived일 때만).
  *   · RescueWeaponNotice는 bRescueWeaponGranted일 때만 보인다.
+ *   · 의뢰 (M3-1, 본문 T034): QuestSection은 CompletedQuests가 있을 때만 보인다. QuestText = 의뢰마다 QuestCompletedLineFormat({Quest} = 의뢰
+ *     GetDisplayNameSafe) 줄 + QuestRewardGold > 0이면 QuestGoldLineFormat({Gold}) 줄 + QuestRewardRunes마다 QuestRuneLineFormat({Rune}) 줄.
+ *     QuestRewardList는 QuestRewardItems를 RecoveredList와 같은 방식으로 채운다(비면 숨김).
  *   · 바인딩이 없는 위젯은 건너뛴다(모두 선택). 항목 위젯은 다시 쓰고 남는 것은 숨긴다.
  * - NativeConstruct: CloseButton → RequestClose.
  * - RequestClose: OnCloseRequested(this) — ARAPC가 받아 내리고 ClearLastReport한다.
@@ -100,6 +103,15 @@ protected:
 	TObjectPtr<UWidget> RescueWeaponNotice;
 
 	UPROPERTY(meta = (BindWidgetOptional))
+	TObjectPtr<UWidget> QuestSection;
+
+	UPROPERTY(meta = (BindWidgetOptional))
+	TObjectPtr<UTextBlock> QuestText;
+
+	UPROPERTY(meta = (BindWidgetOptional))
+	TObjectPtr<UPanelWidget> QuestRewardList;
+
+	UPROPERTY(meta = (BindWidgetOptional))
 	TObjectPtr<UButton> CloseButton;
 
 	/** 아이템 한 줄 (WBP_Town_ItemEntry 재사용) */
@@ -125,6 +137,18 @@ protected:
 	/** {Count} */
 	UPROPERTY(EditDefaultsOnly, Category = "Report|Text")
 	FText RunesLostLineFormat = NSLOCTEXT("Report", "RunesLost", "무기에 낀 영구 룬 {Count}개도 함께 잃음");
+
+	/** {Quest} (M3-1) */
+	UPROPERTY(EditDefaultsOnly, Category = "Report|Text")
+	FText QuestCompletedLineFormat = NSLOCTEXT("Report", "QuestCompleted", "의뢰 완료: {Quest}");
+
+	/** {Gold} (M3-1) */
+	UPROPERTY(EditDefaultsOnly, Category = "Report|Text")
+	FText QuestGoldLineFormat = NSLOCTEXT("Report", "QuestGold", "의뢰 완료금 {Gold}G — 이번 지도 판매가에 포함");
+
+	/** {Rune} (M3-1) */
+	UPROPERTY(EditDefaultsOnly, Category = "Report|Text")
+	FText QuestRuneLineFormat = NSLOCTEXT("Report", "QuestRune", "{Rune} 룬 제작법 해금 (의뢰 보상)");
 
 private:
 	UFUNCTION()

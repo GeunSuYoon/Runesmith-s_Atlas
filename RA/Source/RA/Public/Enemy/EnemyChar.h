@@ -77,6 +77,14 @@ public:
 	/** EnemyData가 가리키는 행. 비었거나 행이 없으면 nullptr(BP 기본값을 그대로 쓴다) */
 	const FEnemyDataRow* GetEnemyData() const;
 
+	/** 보스인지 (M3-1). 보스 체력 바(UBossHealthBarWdgt)와 UEnemyEncounterSubsys::OnBossChanged가 쓴다 */
+	UFUNCTION(BlueprintPure, Category = "Enemy|Boss")
+	bool IsBoss() const { return bIsBoss; }
+
+	/** 보스 체력 바·의뢰 조건에 보일 이름. DisplayName이 비면 클래스 이름 */
+	UFUNCTION(BlueprintPure, Category = "Enemy|Boss")
+	FText GetEnemyDisplayName() const;
+
 protected:
 	virtual void BeginPlay() override;
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
@@ -93,6 +101,17 @@ protected:
 	 */
 	UPROPERTY(EditDefaultsOnly, Category = "Enemy|Data", meta = (RowType = "/Script/RA.EnemyDataRow"))
 	FDataTableRowHandle EnemyData;
+
+	/**
+	 * 보스 표시 (M3-1). 켜면 등록·사망 때 UEnemyEncounterSubsys::OnBossChanged를 보내 보스 체력 바가 뜨고 사라진다.
+	 * 보스 배치는 던전 층 정의(FDungeonFloorDef::BossClass)가 정하고, 이 값은 표시·연출에만 쓴다.
+	 */
+	UPROPERTY(EditDefaultsOnly, Category = "Enemy|Boss")
+	bool bIsBoss = false;
+
+	/** 화면에 보일 이름 (보스 체력 바, 의뢰 처치 조건 문구) */
+	UPROPERTY(EditDefaultsOnly, Category = "Enemy|Boss")
+	FText DisplayName;
 
 	/** 사망 후 액터를 지우기까지의 시간(초). 0 이하면 지우지 않는다. */
 	UPROPERTY(EditDefaultsOnly, Category = "Enemy", meta = (ClampMin = "0"))
