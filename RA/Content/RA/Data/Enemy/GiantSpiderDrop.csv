@@ -1,0 +1,6 @@
+---,ItemId,Chance,MinCount,MaxCount
+GiantSpiderFang,"Item:DA_Item_GiantSpiderFang",1,1,1
+RecipeBookHammerRare,"Item:DA_Item_RecipeBook_Hammer_Rare",0.35,1,1
+RecipeBookSpearRare,"Item:DA_Item_RecipeBook_Spear_Rare",0.35,1,1
+RecipeBookLeatherRare,"Item:DA_Item_RecipeBook_Leather_Rare",0.35,1,1
+RecipeBookPlateRare,"Item:DA_Item_RecipeBook_Plate_Rare",0.35,1,1
