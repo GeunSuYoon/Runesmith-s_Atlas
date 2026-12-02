@@ -13,6 +13,7 @@
 #include "GameplayEffect.h"
 #include "GAS/RACombatUtils.h"
 #include "GAS/RAGameplayTags.h"
+#include "GAS/StatAttrSet.h"
 #include "GameFramework/Character.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/RootMotionSource.h"
@@ -41,6 +42,16 @@ bool UEnemyAttackGA::CanActivateAbility(const FGameplayAbilitySpecHandle Handle,
 {
 	const AActor* Avatar = ActorInfo ? ActorInfo->AvatarActor.Get() : nullptr;
 	const UWorld* World = Avatar ? Avatar->GetWorld() : nullptr;
+	if (PatternMaxHealthRatio < 1.f)
+	{
+		const UAbilitySystemComponent* ASC = ActorInfo ? ActorInfo->AbilitySystemComponent.Get() : nullptr;
+		const float MaxHealth = ASC ? ASC->GetNumericAttribute(UStatAttrSet::GetMaxHealthAttribute()) : 0.f;
+		const float Health = ASC ? ASC->GetNumericAttribute(UStatAttrSet::GetHealthAttribute()) : 0.f;
+		if (MaxHealth <= 0.f || Health / MaxHealth > PatternMaxHealthRatio)
+		{
+			return false;
+		}
+	}
 	return World && LastEndTime + Cooldown <= World->GetTimeSeconds()
 		&& Super::CanActivateAbility(Handle, ActorInfo, SourceTags, TargetTags, OptionalRelevantTags);
 }

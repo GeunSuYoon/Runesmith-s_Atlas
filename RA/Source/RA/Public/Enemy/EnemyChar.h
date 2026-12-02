@@ -85,6 +85,9 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Enemy|Boss")
 	FText GetEnemyDisplayName() const;
 
+	/** 죽을 때 DropTable 부산물을 떨어뜨릴지 (기본 true). 소환된 적(UEnemySummonGA)은 스폰 전에 끈다(M3-1) */
+	void SetDropsEnabled(bool bEnabled) { bDropsEnabled = bEnabled; }
+
 protected:
 	virtual void BeginPlay() override;
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
@@ -178,5 +181,6 @@ private:
 	void SpawnDrops();
 
 	TWeakObjectPtr<AActor> CombatTarget;
+	bool bDropsEnabled = true;
 	bool bRegisteredToEncounter = false;
 };

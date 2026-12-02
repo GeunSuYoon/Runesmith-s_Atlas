@@ -223,7 +223,7 @@ void AEnemyChar::OnActionBlocked()
 void AEnemyChar::SpawnDrops()
 {
 	UWorld* World = GetWorld();
-	if (!DropTable || !World)
+	if (!bDropsEnabled || !DropTable || !World)
 	{
 		return;
 	}
