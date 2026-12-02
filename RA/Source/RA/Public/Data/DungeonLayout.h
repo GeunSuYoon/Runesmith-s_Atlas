@@ -185,14 +185,6 @@ struct RA_API FDungeonMapRecord
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Dungeon")
 	TArray<FDungeonFloorRecord> Floors;
 
-	/**
-	 * 이 지도로 완료한 의뢰 ID ("Quest:DA_Quest_...", M3-1). 무사 귀환 정산(UExpeditionSubsys::FinishExpedition)이 넣는다.
-	 * 지도 판매가의 의뢰 완료금 = 여기 있는 의뢰들의 UQuestDefinitionDA::RewardGold 합(UQuestSubsys::GetQuestRewardGold).
-	 * 지도를 판매하면 함께 사라지므로 완료금은 한 번만 받는다. 의뢰 완료 기록 자체는 FTownState::CompletedQuests.
-	 */
-	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Dungeon")
-	TArray<FPrimaryAssetId> CompletedQuests;
-
 	int32 GetTotalVisitedCells() const;
 	int32 GetTotalSurveyedMarks() const;
 

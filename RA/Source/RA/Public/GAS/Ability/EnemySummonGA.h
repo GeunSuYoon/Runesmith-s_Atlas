@@ -27,8 +27,10 @@ struct RA_API FEnemySummonEntry
  * 동작
  * - CanActivateAbility: 기반 조건 + 이 GA가 불러내 아직 살아 있는 적이 MaxAliveSummons 미만(0이면 제한 없음).
  * - StartAttack: GetTimeBeforeAttack 뒤 EndWindup → SpawnSummons → GetTimeAfterAttack 뒤 FinishAttack.
- * - SpawnSummons: SummonCount번(살아 있는 수 제한까지) SummonEntries에서 비중으로 하나 골라 주인 둘레 SummonRadius 원 위의 점
- *   (내비메시에 투영, 실패하면 그 점 그대로)에 지연 스폰한다. bSummonsDropLoot가 꺼져 있으면 SetDropsEnabled(false)(부산물 파밍 방지).
+ * - SpawnSummons: SummonCount번(살아 있는 수 제한까지) SummonEntries에서 비중으로 하나 골라 주인 둘레 SummonRadius 원 위의 점에 지연 스폰한다.
+ *   주인 → 그 점 사이를 선으로 검사해 폰을 막는 벽·문(WorldStatic·WorldDynamic)에 걸리면 막힌 지점에서 WallPullback만큼 당긴 자리를 쓴다
+ *   (보스가 벽에 붙어 있어도 벽 너머 다른 칸에 나오지 않게, 2026-12-02 사용자 보고). 그 뒤 가까운 내비메시에 투영한다.
+ *   bSummonsDieWithOwner면 주인의 AddLinkedMinion으로 묶어 주인이 죽을 때 함께 죽게 한다. bSummonsDropLoot가 꺼져 있으면 SetDropsEnabled(false)(부산물 파밍 방지).
  *   소환된 적은 BeginPlay에서 스스로 UEnemyEncounterSubsys에 등록되므로 같은 칸의 전투 잠금은 소환된 적까지 모두 죽어야 풀린다.
  * - 경로 표시는 쓰지 않는다(GetTelegraphShape = false). 연출은 BP OnSummoned.
  */
@@ -71,6 +73,14 @@ protected:
 	/** 소환된 적이 부산물을 떨어뜨리는지 */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Enemy Attack|Summon")
 	bool bSummonsDropLoot = false;
+
+	/** 켜면 주인이 죽을 때 소환된 적도 함께 죽는다 (AEnemyChar::AddLinkedMinion, 2026-12-02 사용자 결정) */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Enemy Attack|Summon")
+	bool bSummonsDieWithOwner = true;
+
+	/** 벽에 막힐 때 막힌 지점에서 이만큼(cm) 주인 쪽으로 당겨 놓는다(소환된 적 캡슐이 벽에 묻히지 않게) */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Enemy Attack|Summon", meta = (ClampMin = "0"))
+	float WallPullback = 80.f;
 
 private:
 	mutable TArray<TWeakObjectPtr<AEnemyChar>> SummonedEnemies;

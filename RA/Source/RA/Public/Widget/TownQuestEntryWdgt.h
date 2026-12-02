@@ -63,7 +63,7 @@ protected:
 
 	/** {Gold} */
 	UPROPERTY(EditDefaultsOnly, Category = "Quest|Text")
-	FText RewardGoldFormat = NSLOCTEXT("Quest", "BoardRewardGold", "의뢰 완료금 {Gold}G (지도 판매가에 포함)");
+	FText RewardGoldFormat = NSLOCTEXT("Quest", "BoardRewardGold", "의뢰 완료금 {Gold}G");
 
 	/** {Item} {Count} */
 	UPROPERTY(EditDefaultsOnly, Category = "Quest|Text")

@@ -88,6 +88,15 @@ public:
 	/** 죽을 때 DropTable 부산물을 떨어뜨릴지 (기본 true). 소환된 적(UEnemySummonGA)은 스폰 전에 끈다(M3-1) */
 	void SetDropsEnabled(bool bEnabled) { bDropsEnabled = bEnabled; }
 
+	/** 이 적이 죽을 때 함께 죽을 적을 더한다 (보스가 소환한 적, 2026-12-02 사용자 결정) */
+	void AddLinkedMinion(AEnemyChar* Minion) { if (Minion) { LinkedMinions.Add(Minion); } }
+
+	/**
+	 * 주인과 함께 죽는다: 체력을 0으로 만들어 평소 사망 흐름(HandleDeath)을 탄다. 다만 처치 훅(Event.Rune.EnemyKill)과 부산물은 내지 않는다.
+	 * 처치 수(UEnemyEncounterSubsys)와 칸 정리는 평소처럼 센다.
+	 */
+	void DieWithOwner();
+
 protected:
 	virtual void BeginPlay() override;
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
@@ -182,5 +191,7 @@ private:
 
 	TWeakObjectPtr<AActor> CombatTarget;
 	bool bDropsEnabled = true;
+	bool bDiedWithOwner = false;
+	TArray<TWeakObjectPtr<AEnemyChar>> LinkedMinions;
 	bool bRegisteredToEncounter = false;
 };

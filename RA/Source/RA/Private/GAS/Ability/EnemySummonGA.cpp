@@ -112,9 +112,30 @@ void UEnemySummonGA::SpawnSummons()
 		}
 
 		const float Angle = FMath::DegreesToRadians(StartAngle + 360.f * Index / FMath::Max(Count, 1));
-		FVector Location = Avatar->GetActorLocation() + FVector(FMath::Cos(Angle), FMath::Sin(Angle), 0.f) * SummonRadius;
+		const FVector Direction(FMath::Cos(Angle), FMath::Sin(Angle), 0.f);
+		const FVector Start = Avatar->GetActorLocation();
+		FVector Location = Start + Direction * SummonRadius;
+
+		// 벽·문에 막히면 그 앞에 놓는다(벽 너머 다른 칸에 나오지 않게).
+		FCollisionObjectQueryParams ObjectParams;
+		ObjectParams.AddObjectTypesToQuery(ECC_WorldStatic);
+		ObjectParams.AddObjectTypesToQuery(ECC_WorldDynamic);
+		FCollisionQueryParams QueryParams(SCENE_QUERY_STAT(EnemySummonPlacement), false, Avatar);
+		TArray<FHitResult> Hits;
+		World->LineTraceMultiByObjectType(Hits, Start, Location, ObjectParams, QueryParams);
+		for (const FHitResult& Hit : Hits)
+		{
+			const UPrimitiveComponent* HitComp = Hit.GetComponent();
+			if (HitComp && HitComp->GetCollisionResponseToChannel(ECC_Pawn) == ECR_Block)
+			{
+				const float Allowed = FMath::Max(0.f, Hit.Distance - WallPullback);
+				Location = Start + Direction * Allowed;
+				break;
+			}
+		}
+
 		FNavLocation Projected;
-		if (Nav && Nav->ProjectPointToNavigation(Location, Projected, FVector(200.f, 200.f, 300.f)))
+		if (Nav && Nav->ProjectPointToNavigation(Location, Projected, FVector(60.f, 60.f, 300.f)))
 		{
 			Location = Projected.Location + FVector(0.f, 0.f, 100.f);
 		}
@@ -131,6 +152,13 @@ void UEnemySummonGA::SpawnSummons()
 		if (IsValid(Enemy))
 		{
 			SummonedEnemies.Add(Enemy);
+			if (bSummonsDieWithOwner)
+			{
+				if (AEnemyChar* Owner = Cast<AEnemyChar>(Avatar))
+				{
+					Owner->AddLinkedMinion(Enemy);
+				}
+			}
 			++Spawned;
 			OnSummoned(Enemy);
 		}

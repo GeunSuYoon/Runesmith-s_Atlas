@@ -184,7 +184,7 @@ bool UQuestSubsys::AreConditionsMet(const UQuestDefinitionDA* Quest, const UWorl
 	return true;
 }
 
-int32 UQuestSubsys::CompleteQuestsOnReturn(const UWorld* World, FDungeonMapRecord& InOutRecord, FExpeditionReport& InOutReport)
+int32 UQuestSubsys::CompleteQuestsOnReturn(const UWorld* World, FExpeditionReport& InOutReport)
 {
 	const UDungeonSubsys* Dungeon = World ? World->GetSubsystem<UDungeonSubsys>() : nullptr;
 	UExpeditionSubsys* Expedition = GetGameInstance()->GetSubsystem<UExpeditionSubsys>();
@@ -203,8 +203,9 @@ int32 UQuestSubsys::CompleteQuestsOnReturn(const UWorld* World, FDungeonMapRecor
 		}
 
 		const FPrimaryAssetId QuestId = Quest->GetPrimaryAssetId();
-		Expedition->GetMutableTownState().CompletedQuests.AddUnique(QuestId);
-		InOutRecord.CompletedQuests.AddUnique(QuestId);
+		FTownState& TownState = Expedition->GetMutableTownState();
+		TownState.CompletedQuests.AddUnique(QuestId);
+		TownState.Gold += FMath::Max(0, Quest->RewardGold);
 		InOutReport.CompletedQuests.Add(QuestId);
 		InOutReport.QuestRewardGold += FMath::Max(0, Quest->RewardGold);
 
@@ -226,19 +227,6 @@ int32 UQuestSubsys::CompleteQuestsOnReturn(const UWorld* World, FDungeonMapRecor
 			*QuestId.ToString(), Quest->RewardGold, Quest->RewardItems.Num(), Quest->RewardRunes.Num());
 	}
 	return CompletedCount;
-}
-
-int32 UQuestSubsys::GetQuestRewardGold(const FDungeonMapRecord& Record)
-{
-	int32 Gold = 0;
-	for (const FPrimaryAssetId& QuestId : Record.CompletedQuests)
-	{
-		if (const UQuestDefinitionDA* Quest = UQuestDefinitionDA::Resolve(QuestId))
-		{
-			Gold += FMath::Max(0, Quest->RewardGold);
-		}
-	}
-	return Gold;
 }
 
 UQuestDefinitionDA* UQuestSubsys::FindCompletionQuest(const TArray<FPrimaryAssetId>& QuestIds)

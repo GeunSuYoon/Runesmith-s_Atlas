@@ -19,7 +19,7 @@ DECLARE_LOG_CATEGORY_EXTERN(LogQuest, Log, All);
  * 흐름
  * - 던전: 진행 표시(UQuestTrackerWdgt)가 GetQuestsForDungeon + GetConditionStates(월드)로 조건을 보여 준다.
  * - 무사 귀환: UExpeditionSubsys::FinishExpedition이 CompleteQuestsOnReturn(월드, 이번 지도 기록, 결과)을 부른다.
- *   조건을 채운 의뢰를 완료하고 보상을 준다. 의뢰 완료금은 지도 기록에 남아 지도를 팔 때 받는다(GetQuestRewardGold).
+ *   조건을 채운 의뢰를 완료하고 보상을 준다. 의뢰 완료금은 거점 골드에 바로 더한다(2026-12-02 사용자 결정). 의뢰는 한 번만 완료된다.
  * - 거점: 출정 게시판(UTownQuestBoardWdgt)이 GetVisibleQuests로 목록과 완료 여부를 보여 준다. 결과창 뒤 완료 화면은 ARAPC가 띄운다.
  */
 UCLASS()
@@ -63,14 +63,12 @@ public:
 	/**
 	 * 무사 귀환 때 의뢰 완료 (UExpeditionSubsys::FinishExpedition이 SettleReturn 뒤에 부른다).
 	 * World의 던전 정의로 GetActiveQuestsForDungeon → AreConditionsMet인 의뢰마다:
-	 * TownState.CompletedQuests·InOutRecord.CompletedQuests에 더하고, RewardItems를 UTownSubsys::AddTownItems(반환값을
+	 * TownState.CompletedQuests에 더하고, RewardGold를 TownState.Gold에 바로 더하고, RewardItems를 UTownSubsys::AddTownItems(반환값을
 	 * InOutReport.UnlockedRecipeCount에 더함), RewardRunes를 UTownSubsys::UnlockRune, InOutReport.CompletedQuests·QuestRewardItems(합침)·
 	 * QuestRewardGold·QuestRewardRunes를 채운다. 완료한 의뢰 수를 돌려준다. OnTownStateChanged는 부르는 쪽이 보낸다.
+	 * 이번 귀환 시작 때 진행 중이던 의뢰만 판정하므로, 선행 의뢰와 그 다음 의뢰를 한 번의 귀환으로 함께 끝내지는 않는다.
 	 */
-	int32 CompleteQuestsOnReturn(const UWorld* World, FDungeonMapRecord& InOutRecord, FExpeditionReport& InOutReport);
-
-	/** 지도 기록의 의뢰 완료금 = CompletedQuests 각 RewardGold 합 (UExpeditionSubsys::GetQuestReward가 부른다) */
-	static int32 GetQuestRewardGold(const FDungeonMapRecord& Record);
+	int32 CompleteQuestsOnReturn(const UWorld* World, FExpeditionReport& InOutReport);
 
 	/** 완료 화면을 띄울 의뢰 (CompletionTitle이 있는 것) 중 첫 번째. 없으면 nullptr */
 	static UQuestDefinitionDA* FindCompletionQuest(const TArray<FPrimaryAssetId>& QuestIds);
