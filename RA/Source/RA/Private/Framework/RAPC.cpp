@@ -28,6 +28,7 @@
 #include "Data/QuestDefinitionDA.h"
 #include "Subsystem/ExpeditionSubsys.h"
 #include "Subsystem/QuestSubsys.h"
+#include "Subsystem/TutorialSubsys.h"
 #include "Widget/QuestCompleteWdgt.h"
 #include "Widget/DungeonMapWdgt.h"
 #include "Widget/ExpeditionReportWdgt.h"
@@ -45,7 +46,7 @@ void ARAPC::PlayerTick(float DeltaTime)
 {
 	Super::PlayerTick(DeltaTime);
 
-	if (bFaceCursor && !IsInputLocked() && !IsReportOpen())
+	if (bFaceCursor && !IsInputLocked() && !SystemMenuWidget && !IsReportOpen())
 	{
 		UpdateFaceCursor(DeltaTime);
 	}
@@ -217,14 +218,14 @@ void ARAPC::SetupInputComponent()
 
 void ARAPC::OnMove(const FInputActionValue& Value)
 {
-	if (IsInputLocked() || IsFacilityOpen() || IsReportOpen())
+	if (IsInputLocked() || SystemMenuWidget || IsFacilityOpen() || IsReportOpen())
 	{
 		return;
 	}
 
 	APawn* ControlledPawn = GetPawn();
 	const FVector2D Axis = Value.Get<FVector2D>();
-	if (!ControlledPawn || Axis.IsNearlyZero())
+	if (!ControlledPawn || ControlledPawn->IsMoveInputIgnored() || Axis.IsNearlyZero())
 	{
 		return;
 	}
@@ -236,24 +237,34 @@ void ARAPC::OnMove(const FInputActionValue& Value)
 
 	ControlledPawn->AddMovementInput(Forward, Axis.Y);
 	ControlledPawn->AddMovementInput(Right, Axis.X);
+	if (UTutorialSubsys* Tutorial = GetWorld()->GetSubsystem<UTutorialSubsys>())
+	{
+		Tutorial->NotifyTutorialEvent(RATags::Tutorial_Move);
+	}
 }
 
 void ARAPC::OnDodge()
 {
-	if (IsInputLocked() || !bCombatInputEnabled || IsFacilityOpen() || IsReportOpen() || IsRuneChoiceOpen() || IsReplaceOpen())
+	if (IsInputLocked() || SystemMenuWidget || !bCombatInputEnabled || IsFacilityOpen() || IsReportOpen() || IsRuneChoiceOpen() || IsReplaceOpen())
 	{
 		return;
 	}
 
 	if (UAbilitySystemComponent* ASC = UAbilitySystemBlueprintLibrary::GetAbilitySystemComponent(GetPawn()))
 	{
-		ASC->TryActivateAbilitiesByTag(FGameplayTagContainer(RATags::Ability_Dodge));
+		if (ASC->TryActivateAbilitiesByTag(FGameplayTagContainer(RATags::Ability_Dodge)))
+		{
+			if (UTutorialSubsys* Tutorial = GetWorld()->GetSubsystem<UTutorialSubsys>())
+			{
+				Tutorial->NotifyTutorialEvent(RATags::Tutorial_Dodge);
+			}
+		}
 	}
 }
 
 void ARAPC::OnAttack()
 {
-	if (IsInputLocked() || !bCombatInputEnabled || IsFacilityOpen() || IsReportOpen() || IsRuneChoiceOpen() || IsReplaceOpen()
+	if (IsInputLocked() || SystemMenuWidget || !bCombatInputEnabled || IsFacilityOpen() || IsReportOpen() || IsRuneChoiceOpen() || IsReplaceOpen()
 		|| (MapWidget && MapWidget->IsInViewport()))
 	{
 		return;
@@ -290,7 +301,7 @@ void ARAPC::OnAttack()
 
 void ARAPC::OnInteract()
 {
-	if (IsInputLocked() || IsFacilityOpen() || IsReportOpen() || IsRuneChoiceOpen() || IsReplaceOpen())
+	if (IsInputLocked() || SystemMenuWidget || IsFacilityOpen() || IsReportOpen() || IsRuneChoiceOpen() || IsReplaceOpen())
 	{
 		return;
 	}
@@ -306,12 +317,16 @@ void ARAPC::OnInteract()
 	if (Best)
 	{
 		IInteractIntf::Execute_Interact(Best, ControlledPawn);
+		if (UTutorialSubsys* Tutorial = GetWorld()->GetSubsystem<UTutorialSubsys>())
+		{
+			Tutorial->NotifyTutorialEvent(RATags::Tutorial_Interact);
+		}
 	}
 }
 
 void ARAPC::OnToggleMap()
 {
-	if (IsInputLocked() || !bMapInputEnabled || IsFacilityOpen() || IsReportOpen())
+	if (IsInputLocked() || SystemMenuWidget || !bMapInputEnabled || IsFacilityOpen() || IsReportOpen())
 	{
 		return;
 	}
@@ -337,6 +352,13 @@ void ARAPC::OnToggleMap()
 	else
 	{
 		MapWidget->AddToViewport(MapWidgetZOrder);
+		if (MapWidget->IsInViewport())
+		{
+			if (UTutorialSubsys* Tutorial = GetWorld()->GetSubsystem<UTutorialSubsys>())
+			{
+				Tutorial->NotifyTutorialEvent(RATags::Tutorial_Map);
+			}
+		}
 	}
 }
 
@@ -352,11 +374,7 @@ bool ARAPC::CloseMap()
 
 void ARAPC::OnCloseUI()
 {
-	if (IsInputLocked() || CloseReportScreen() || CloseFacilityScreen())
-	{
-		return;
-	}
-	if (CloseMap())
+	if (CloseSystemMenu() || IsInputLocked() || CloseReportScreen() || CloseFacilityScreen() || CloseMap())
 	{
 		return;
 	}
@@ -364,12 +382,17 @@ void ARAPC::OnCloseUI()
 	{
 		// 취소와 같다: 주우려던 드롭은 바닥에 남는다.
 		HandleReplaceClosed();
+		return;
+	}
+	if (!IsRuneChoiceOpen())
+	{
+		OpenSystemMenu();
 	}
 }
 
 void ARAPC::OnMapFloor(const FInputActionValue& Value)
 {
-	if (IsInputLocked() || IsFacilityOpen() || IsReportOpen())
+	if (IsInputLocked() || SystemMenuWidget || IsFacilityOpen() || IsReportOpen())
 	{
 		return;
 	}
@@ -611,10 +634,14 @@ bool ARAPC::IsReplaceOpen() const
 
 void ARAPC::OnQuickSlot(int32 SlotNumber)
 {
-	if (!IsInputLocked() && bCombatInputEnabled && !IsFacilityOpen() && !IsReportOpen() && !IsRuneChoiceOpen()
-		&& !IsReplaceOpen() && BoundInventory.IsValid() && BoundInventory->GetOwner() == GetPawn())
+	if (!IsInputLocked() && !SystemMenuWidget && bCombatInputEnabled && !IsFacilityOpen() && !IsReportOpen() && !IsRuneChoiceOpen()
+		&& !IsReplaceOpen() && BoundInventory.IsValid() && BoundInventory->GetOwner() == GetPawn()
+		&& BoundInventory->UseQuickSlot(SlotNumber))
 	{
-		BoundInventory->UseQuickSlot(SlotNumber);
+		if (UTutorialSubsys* Tutorial = GetWorld()->GetSubsystem<UTutorialSubsys>())
+		{
+			Tutorial->NotifyTutorialEvent(RATags::Tutorial_QuickSlot);
+		}
 	}
 }
 
@@ -854,7 +881,7 @@ void ARAPC::UpdateInteractPrompt()
 		return;
 	}
 
-	AActor* Target = (IsInputLocked() || IsFacilityOpen() || IsReportOpen() || IsRuneChoiceOpen() || IsReplaceOpen())
+	AActor* Target = (IsInputLocked() || SystemMenuWidget || IsFacilityOpen() || IsReportOpen() || IsRuneChoiceOpen() || IsReplaceOpen())
 		? nullptr : FindBestInteractable();
 	FVector2D ScreenPos = FVector2D::ZeroVector;
 	if (Target && !ProjectWorldLocationToScreen(Target->GetActorLocation() + InteractPromptOffset, ScreenPos, true))
@@ -905,6 +932,7 @@ void ARAPC::HandlePawnDied()
 	}
 	bPawnDead = true;
 
+	CloseSystemMenu();
 	CloseMap();
 	HandleReplaceClosed();
 	CloseFacilityScreen();
@@ -1071,16 +1099,60 @@ void ARAPC::HandleReportCloseRequested(UExpeditionReportWdgt* Screen)
 
 bool ARAPC::OpenSystemMenu()
 {
-	return false;
+	if (!IsLocalController() || !SystemMenuClass || SystemMenuWidget || IsInputLocked()
+		|| IsRuneChoiceOpen() || IsFacilityOpen() || IsReportOpen() || IsReplaceOpen())
+	{
+		return false;
+	}
+
+	USystemMenuWdgt* Screen = CreateWidget<USystemMenuWdgt>(this, SystemMenuClass);
+	if (!Screen)
+	{
+		return false;
+	}
+
+	CloseMap();
+	SystemMenuWidget = Screen;
+	Screen->OnCloseRequested.AddUObject(this, &ARAPC::HandleSystemMenuCloseRequested);
+	Screen->SetIsFocusable(true);
+	Screen->AddToViewport(SystemMenuZOrder);
+	if (SystemMenuWidget != Screen)
+	{
+		return false;
+	}
+	FocusScreen(Screen);
+	if (bPauseWhileSystemMenu)
+	{
+		SetPause(true);
+	}
+	return true;
 }
 
 bool ARAPC::CloseSystemMenu()
 {
-	return false;
+	USystemMenuWdgt* Screen = SystemMenuWidget;
+	if (!Screen)
+	{
+		return false;
+	}
+
+	SystemMenuWidget = nullptr;
+	Screen->OnCloseRequested.RemoveAll(this);
+	Screen->RemoveFromParent();
+	if (bPauseWhileSystemMenu)
+	{
+		SetPause(false);
+	}
+	ApplyGameInputMode();
+	return true;
 }
 
 void ARAPC::HandleSystemMenuCloseRequested(USystemMenuWdgt* Screen)
 {
+	if (Screen == SystemMenuWidget)
+	{
+		CloseSystemMenu();
+	}
 }
 
 // ---- 연출 (M3-2) ----
