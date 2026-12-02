@@ -1,6 +1,7 @@
-﻿// Copyright Epic Games, Inc. All Rights Reserved.
+// Copyright Epic Games, Inc. All Rights Reserved.
 
 #include "Player/PlayerChar.h"
+#include "AbilitySystemComponent.h"
 #include "UObject/ConstructorHelpers.h"
 #include "Camera/CameraComponent.h"
 #include "Component/EquipmentComp.h"
@@ -8,12 +9,17 @@
 #include "Component/RuneCombatComp.h"
 #include "Components/DecalComponent.h"
 #include "Components/CapsuleComponent.h"
+#include "Data/ExpeditionDS.h"
+#include "Engine/GameInstance.h"
+#include "Framework/RAPC.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/PlayerController.h"
 #include "GameFramework/SpringArmComponent.h"
 #include "Materials/Material.h"
 #include "Engine/World.h"
 #include "GAS/RAGameplayTags.h"
+#include "Subsystem/ExpeditionSubsys.h"
+#include "TimerManager.h"
 
 APlayerChar::APlayerChar()
 {
@@ -119,14 +125,43 @@ void APlayerChar::UpdateImpactZoom()
 }
 
 // ============================================================================
-// 구출 사망 (M2-6) — 본문 T031. 계약은 헤더 주석.
+// 구출 사망 (M2-6)
 // ============================================================================
 
 void APlayerChar::HandleDeath()
 {
 	Super::HandleDeath();
+
+	if (UAbilitySystemComponent* ASC = GetAbilitySystemComponent())
+	{
+		ASC->CancelAllAbilities();
+	}
+	GetCharacterMovement()->StopMovementImmediately();
+	GetCharacterMovement()->DisableMovement();
+
+	if (ARAPC* PlayerController = Cast<ARAPC>(GetController()))
+	{
+		PlayerController->HandlePawnDied();
+	}
+	OnPlayerDied();
+
+	const float RescueDelay = GetDefault<UExpeditionDS>()->RescueDelay;
+	FTimerManager& Timers = GetWorldTimerManager();
+	if (RescueDelay > 0.f)
+	{
+		Timers.SetTimer(RescueTimerHandle, this, &APlayerChar::StartRescue, RescueDelay);
+	}
+	else
+	{
+		RescueTimerHandle = Timers.SetTimerForNextTick(this, &APlayerChar::StartRescue);
+	}
 }
 
 void APlayerChar::StartRescue()
 {
+	UGameInstance* GameInstance = GetGameInstance();
+	if (UExpeditionSubsys* Expedition = GameInstance ? GameInstance->GetSubsystem<UExpeditionSubsys>() : nullptr)
+	{
+		Expedition->FinishExpedition(this, false);
+	}
 }
