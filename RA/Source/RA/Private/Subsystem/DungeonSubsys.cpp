@@ -15,9 +15,32 @@
 #include "Level/DungeonReturnAct.h"
 #include "Level/DungeonStairsAct.h"
 #include "Level/RuneShrineAct.h"
+#include "HAL/IConsoleManager.h"
 #include "Misc/Crc.h"
 
 DEFINE_LOG_CATEGORY(LogDungeon);
+
+#if !UE_BUILD_SHIPPING
+namespace
+{
+	// 개발용 (M3-1): 보스층 확인을 빠르게 하려고 층을 바로 옮긴다. 전투 잠금 중에는 RequestFloorChange가 거절한다.
+	FAutoConsoleCommandWithWorldAndArgs GoFloorCommand(
+		TEXT("RA.GoFloor"),
+		TEXT("RA.GoFloor <층 번호(1부터)> — 던전에서 그 층으로 바로 옮긴다(개발용)."),
+		FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
+		{
+			UDungeonSubsys* Dungeon = World ? World->GetSubsystem<UDungeonSubsys>() : nullptr;
+			if (!Dungeon || !Dungeon->HasDungeon() || Args.IsEmpty())
+			{
+				UE_LOG(LogDungeon, Warning, TEXT("[Dev] RA.GoFloor: 던전이 없거나 층 번호가 없습니다."));
+				return;
+			}
+			const int32 Floor = FCString::Atoi(*Args[0]) - 1;
+			const bool bOk = Dungeon->RequestFloorChange(Floor);
+			UE_LOG(LogDungeon, Log, TEXT("[Dev] RA.GoFloor %d: %s"), Floor + 1, bOk ? TEXT("이동") : TEXT("거절(범위 밖·전투 잠금·같은 층)"));
+		}));
+}
+#endif
 
 namespace DungeonGen
 {
