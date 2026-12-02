@@ -18,6 +18,7 @@ class ALootDropAct;
 class ATownFacilityAct;
 class UTownFacilityWdgt;
 class UInteractPromptWdgt;
+class UExpeditionReportWdgt;
 struct FInputActionValue;
 
 /**
@@ -92,6 +93,33 @@ public:
 
 	UFUNCTION(BlueprintPure, Category = "UI")
 	bool IsFacilityOpen() const { return FacilityWidget != nullptr; }
+
+	// ---- 구출 사망·정산 결과창 (M2-6, 본문 T031) ----
+
+	/**
+	 * 폰이 쓰러졌을 때 APlayerChar::HandleDeath가 부른다. bPawnDead = true.
+	 * 지도·교체 팝업·시설 화면·결과창을 닫고, 3지선다가 떠 있으면 URuneChoiceSubsys::CancelRuneChoice로 닫고, 멈춰 있으면 풀고(SetPause false),
+	 * 상호작용 안내를 숨기고, DeathNoticeClass가 있으면 뷰포트에 띄운다(문구는 WBP). 이후 이동·전투·조사·지도·퀵슬롯·Esc 입력을 모두 무시한다.
+	 * 레벨이 바뀌면 PC가 새로 만들어지므로 따로 되돌리지 않는다.
+	 */
+	void HandlePawnDied();
+
+	UFUNCTION(BlueprintPure, Category = "Rescue")
+	bool IsPawnDead() const { return bPawnDead; }
+
+	/**
+	 * 정산 결과창을 연다(ReportWidgetClass, UExpeditionSubsys::GetLastReport). BeginPlay에서 HasLastReport면 부른다.
+	 * 시설 화면처럼 떠 있는 동안 이동·전투·조사·지도 입력을 무시하고 커서를 보인다(UI·게임 입력 모드). 게임은 멈추지 않는다.
+	 * ReportWidgetClass가 없거나 결과가 없거나 이미 다른 화면이 떠 있으면 false.
+	 */
+	bool OpenReportScreen();
+
+	/** 결과창을 내리고 UExpeditionSubsys::ClearLastReport. Esc(CloseUIAction)와 결과창 닫기 버튼이 부른다. 내렸으면 true */
+	UFUNCTION(BlueprintCallable, Category = "UI")
+	bool CloseReportScreen();
+
+	UFUNCTION(BlueprintPure, Category = "UI")
+	bool IsReportOpen() const { return ReportWidget != nullptr; }
 
 	/** 공격·회피·퀵슬롯 입력 켜기/끄기 (거점 연습장 등) */
 	UFUNCTION(BlueprintCallable, Category = "Input")
@@ -288,6 +316,27 @@ private:
 
 	UPROPERTY(Transient)
 	TObjectPtr<UTownFacilityWdgt> FacilityWidget;
+
+	// ---- 구출 사망·정산 결과창 (M2-6) ----
+
+	/** 쓰러졌을 때 띄우는 안내 ("쓰러졌습니다 — 지나가던 모험가가 당신을 구출합니다" 등은 WBP에 적는다). 던전 PC BP(PC_Player)에 지정 */
+	UPROPERTY(EditDefaultsOnly, Category = "UI")
+	TSubclassOf<UUserWidget> DeathNoticeClass;
+
+	/** 거점 도착 때 띄우는 정산 결과창. 거점 PC BP(PC_Player_Town)에 지정 */
+	UPROPERTY(EditDefaultsOnly, Category = "UI")
+	TSubclassOf<UExpeditionReportWdgt> ReportWidgetClass;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UUserWidget> DeathNoticeWidget;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UExpeditionReportWdgt> ReportWidget;
+
+	bool bPawnDead = false;
+
+	/** 결과창의 닫기 요청 (UExpeditionReportWdgt::OnCloseRequested) */
+	void HandleReportCloseRequested(UExpeditionReportWdgt* Screen);
 
 	UPROPERTY(Transient)
 	TArray<TObjectPtr<UUserWidget>> HUDWidgets;

@@ -92,6 +92,28 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Town|Unlock")
 	bool UnlockRune(FPrimaryAssetId RuneId);
 
+	// ---- 룬 제작법 해금률 (M2-6, 본문 T030, README 5장) ----
+
+	/** 누적 해금률 0~1. 해금된 룬은 1, 기록이 없으면 0 (FTownState::RuneUnlockProgress) */
+	UFUNCTION(BlueprintPure, Category = "Town|Unlock")
+	float GetRuneUnlockProgress(FPrimaryAssetId RuneId) const;
+
+	/**
+	 * 무사 귀환 한 번에 이 룬 하나가 더하는 해금률 = UTownDS::RuneUnlockTable의 행(행 이름 = RuneId.PrimaryAssetName)의 ProgressPerReturn.
+	 * 테이블·행이 없으면 0(경고 로그 한 번).
+	 */
+	UFUNCTION(BlueprintPure, Category = "Town|Unlock")
+	float GetRuneProgressPerReturn(FPrimaryAssetId RuneId) const;
+
+	/**
+	 * 귀환 때 임시 소켓에 끼고 있던 룬들(같은 룬 여러 개면 여러 번 들어 있다, 2026-12-02 사용자 결정: 개수만큼)로 해금률을 쌓는다.
+	 * 이미 해금된 룬·무효 ID·증가량 0인 룬은 건너뛴다. 룬마다 Before = 처음 값, 진행률 += 증가량 × 개수.
+	 * 1 이상이 되면 UnlockRune → RuneUnlockProgress에서 키를 지우고 After = 1, bUnlocked = true. 아니면 After = 새 값으로 저장.
+	 * 결과는 룬마다 한 줄(처음 나온 순서). CanUseTown을 보지 않는다(정산 대기 중에도 쌓는다). 바뀐 것이 있으면 Notify 한 번.
+	 */
+	UFUNCTION(BlueprintCallable, Category = "Town|Unlock")
+	TArray<FRuneUnlockChange> AddRuneUnlockProgress(const TArray<FPrimaryAssetId>& HeldRuneIds);
+
 	// ---- 대장간 ----
 
 	/**

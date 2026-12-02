@@ -843,3 +843,27 @@ void ARAPC::UpdateInteractPrompt()
 	}
 	InteractPrompt->SetPositionInViewport(ScreenPos, false);
 }
+
+// ============================================================================
+// 구출 사망·정산 결과창 (M2-6) — 본문 T031. 계약은 헤더 주석.
+// BeginPlay의 결과창 열기, 입력 핸들러의 bPawnDead·결과창 검사, Esc 처리도 T031에서 이 파일에 더한다.
+// ============================================================================
+
+void ARAPC::HandlePawnDied()
+{
+	bPawnDead = true;
+}
+
+bool ARAPC::OpenReportScreen()
+{
+	return false;
+}
+
+bool ARAPC::CloseReportScreen()
+{
+	return false;
+}
+
+void ARAPC::HandleReportCloseRequested(UExpeditionReportWdgt* Screen)
+{
+}

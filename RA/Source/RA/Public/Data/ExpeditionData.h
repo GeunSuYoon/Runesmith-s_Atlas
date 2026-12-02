@@ -115,9 +115,16 @@ struct RA_API FTownState
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Town")
 	TArray<FPrimaryAssetId> UnlockedRecipes;
 
-	/** 영구 해금된 룬 ID ("Rune:DA_Rune_..."). 대장간 룬 제작 조건 (README 5장). 해금률 누적은 M2-6 */
+	/** 영구 해금된 룬 ID ("Rune:DA_Rune_..."). 대장간 룬 제작 조건 (README 5장). 해금률(RuneUnlockProgress)이 1에 닿으면 여기로 옮긴다 */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Town")
 	TArray<FPrimaryAssetId> UnlockedRunes;
+
+	/**
+	 * 룬별 누적 제작법 해금률 0~1 (M2-6, README 5장·6.3 "누적 룬 제작법 해금률"). 키 = 룬 ID.
+	 * 무사 귀환 때 UTownSubsys::AddRuneUnlockProgress가 늘리고, 1에 닿으면 UnlockRune 후 키를 지운다(해금 여부는 UnlockedRunes로 판단).
+	 */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Town")
+	TMap<FPrimaryAssetId, float> RuneUnlockProgress;
 
 	/** 상점별 누적 지출 골드 (키 = 상점 ID "Shop:DA_Shop_..."). 진열 해금에 쓴다 (2026-11-30 사용자 결정) */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Town")
@@ -184,7 +191,81 @@ struct RA_API FExpeditionResult
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Expedition")
 	FGuid SourceMapId;
 
-	/** 귀환한 순간의 배낭·안전 주머니 (M2-5에서 기록만 한다. 부산물 자동 판매·거점 자산 이동은 M2-6 정산) */
+	/** 귀환한 순간의 배낭·안전 주머니 (기록용). 아이템은 M2-6부터 FinishExpedition이 곧바로 창고에 정산하므로 여기서 다시 넣지 않는다 */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Expedition")
 	FInventorySnapshot Inventory;
+};
+
+/** 귀환 정산에서 룬 하나의 해금률 변화 (M2-6) */
+USTRUCT(BlueprintType)
+struct RA_API FRuneUnlockChange
+{
+	GENERATED_BODY()
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Expedition", meta = (AllowedTypes = "Rune"))
+	FPrimaryAssetId RuneId;
+
+	/** 정산 전 해금률 0~1 */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Expedition")
+	float Before = 0.f;
+
+	/** 정산 후 해금률 0~1 (해금되면 1) */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Expedition")
+	float After = 0.f;
+
+	/** 이번 정산으로 영구 해금됐다 */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Expedition")
+	bool bUnlocked = false;
+};
+
+/**
+ * 지난 출정의 정산 결과 (M2-6). 거점에 도착하면 결과창(UExpeditionReportWdgt)이 한 번 보여 주고 지운다(ClearLastReport).
+ * 저장하지 않는다(보여 주기 전용). 무사 귀환과 구출 사망을 같은 구조체로 담는다.
+ */
+USTRUCT(BlueprintType)
+struct RA_API FExpeditionReport
+{
+	GENERATED_BODY()
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Expedition")
+	bool bValid = false;
+
+	/** true = 무사 귀환, false = 구출 사망 */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Expedition")
+	bool bSurvived = false;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Expedition")
+	TSoftObjectPtr<UDungeonDefinitionDA> Dungeon;
+
+	/** 창고(TownItems)에 넣은 아이템. 귀환 = 배낭 + 안전 주머니 + 퀵슬롯, 사망 = 안전 주머니. 같은 ItemId는 한 줄로 합친다 */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Expedition")
+	TArray<FItemStack> RecoveredItems;
+
+	/** 잃은 아이템 (사망: 배낭 + 퀵슬롯). 같은 ItemId는 한 줄로 합친다 */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Expedition")
+	TArray<FItemStack> LostItems;
+
+	/** 창고에 들어오며 해금된 제작식 수 (제작서, UTownSubsys::AddTownItems 반환값) */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Expedition")
+	int32 UnlockedRecipeCount = 0;
+
+	/** 룬 해금률 변화 (귀환만, 룬마다 한 줄) */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Expedition")
+	TArray<FRuneUnlockChange> RuneUnlocks;
+
+	/** 이번 지도(새 지도 또는 들고 간 보관 지도)를 잃었다 (사망) */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Expedition")
+	bool bMapLost = false;
+
+	/** 소실 판정으로 잃은 무기 (무효면 잃지 않음). 낀 영구 룬(PermanentRunes)도 함께 잃었다 */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Expedition")
+	FWeaponInstance LostWeapon;
+
+	/** 소실 판정으로 잃은 방어구 (무효면 잃지 않음) */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Expedition")
+	FArmorInstance LostArmor;
+
+	/** 보유 무기가 0개가 되어 구출용 무기(UEquipmentDS::RescueWeapon)를 지급했다 (README 6.3 소프트락 방지) */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Expedition")
+	bool bRescueWeaponGranted = false;
 };

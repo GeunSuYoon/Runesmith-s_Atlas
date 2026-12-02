@@ -44,6 +44,13 @@ public:
 	UPROPERTY(Config, EditAnywhere, BlueprintReadOnly, Category = "Start", meta = (AllowedTypes = "Rune"))
 	TArray<FPrimaryAssetId> StartingRunes;
 
+	/**
+	 * 구출 사망으로 보유 무기가 0개가 되면 지급하는 무기 (M2-6, README 6.3 소프트락 방지: 일반 망치, 소실 확률 0%인 등급).
+	 * Id는 지급할 때 새로 만든다. 영구 룬 칸은 비워 둔다(PermanentRunes를 비우면 빈 칸으로 지급).
+	 */
+	UPROPERTY(Config, EditAnywhere, BlueprintReadOnly, Category = "Rescue")
+	FWeaponInstance RescueWeapon;
+
 	/** 개발용: 새 게임에 아래 시험 장비·룬을 더 지급한다 (Shipping 빌드에서는 무시) */
 	UPROPERTY(Config, EditAnywhere, BlueprintReadOnly, Category = "Test")
 	bool bGrantTestEquipment = false;
