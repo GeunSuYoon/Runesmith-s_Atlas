@@ -80,6 +80,15 @@
 
 ### 테스트 폴더
 
+**통합 결과 (Claude, 2026-12-02, `feat-m2-6-integrate`)**
+- 경로 `Content/RA/Test/017_Settlement/`. 새로 만듦: `Lvl_Test_Settlement`(`Lvl_Town` 복제, GameMode Override = `GM_Test_Settlement`), `GM_Test_Settlement`(`GM_Town` 복제). 재사용: `BP_PlayerChar`, `PC_Player_Town`(거점), `PC_Player`(던전), 거점 시설 BP, `Lvl_OldMine`, `Lvl_Town`(귀환 레벨).
+- 함께 만든 에셋: `DT_Rune_Unlock`, `WBP_Town_Report`, `WBP_HUD_DeathNotice`. 설정: `UTownDS::RuneUnlockTable` 지정, `bGrantTestItems`·`bGrantTestEquipment` = false(사용자 결정).
+- 확인 방법 (사용자 PIE):
+  1. 무사 귀환: `Lvl_Test_Settlement` Play → 출정 게시판에서 옛 광산 출정 → 룬 성소에서 임시 룬을 끼우고 부산물을 주움 → 1층 입구 귀환 지점에서 E. 기대: 거점(`Lvl_Town`)에 도착하면 "무사 귀환" 결과창에 창고에 넣은 아이템 목록과 룬 해금률(예: 수호 0% → 35%)이 보이고, 닫기/Esc 뒤 창고 [재료·부산물] 탭에 아이템이 있다.
+  2. 구출 사망: 다시 출정해 적에게 쓰러짐. 기대: 입력이 멈추고 "쓰러졌습니다" 안내 → 3초 뒤 거점, "구출되었습니다" 결과창에 잃은 아이템·"이번 지도를 잃었습니다"·"장착 장비는 무사합니다"(일반 망치는 소실 0%). 안전 주머니에 넣어 둔 것만 창고에 있다.
+  3. 장비 소실: 프로젝트 설정 Game > Equipment > `bGrantTestEquipment`를 잠시 켜고(PIE는 저장을 쓰지 않아 매번 새 게임) 창고에서 희귀 망치·희귀 판금을 장착해 출정 → 사망. 기대: 30% 확률로 각각 잃고 결과창에 표시. 모든 무기를 잃으면 일반 망치 지급 안내. 시험 뒤 다시 끈다.
+  4. 저장: 프로젝트 설정 Game > Expedition > `bUseSaveInEditor`를 켜고 거점에서 무엇이든 산 뒤 PIE 종료 → 다시 Play. 기대: 골드·창고가 유지된다(`RA/Saved/SaveGames/RA_Save.sav`). 콘솔 `RA.SaveDelete` 후 다시 Play하면 새 게임. 시험 뒤 `bUseSaveInEditor`를 끈다.
+
 Claude가 통합할 때 Content/RA/Test/017_Settlement에 Lvl_Test_Settlement와 GM_Test_Settlement를 만든다. 기존 거점·던전 폰, 컨트롤러와 HUD는 시험 조건에 맞으면 재사용한다. 아래 항목은 사용자 PIE 확인이 필요하다.
 
 - 무사 귀환: 같은 아이템을 배낭과 퀵슬롯에 나누고, 안전 주머니에 제작서를 챙기고, 같은 임시 룬을 여러 개 끼운다. 귀환 후 아이템 합산, 제작식 해금, 룬 개수에 따른 해금률과 100%에서 영구 해금을 확인한다.
