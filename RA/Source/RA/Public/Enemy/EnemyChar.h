@@ -4,6 +4,8 @@
 #include "Character/CombatChar.h"
 #include "Engine/DataTable.h"
 #include "GameplayTagContainer.h"
+#include "Data/CinematicData.h"
+#include "Data/FeedbackData.h"
 #include "EnemyChar.generated.h"
 
 class UBehaviorTree;
@@ -34,6 +36,10 @@ struct FEnemyDataRow;
  *      난수는 FMath(부산물 개수는 지도·시드와 무관).
  *   5) UEnemyEncounterSubsys::NotifyEnemyDied(this, Killer).
  *   6) DeathLifeSpan > 0이면 SetLifeSpan(DeathLifeSpan).
+ *   (M3-2, 본문 T036) 1) 직후 UFeedbackSubsys::Play(DeathFeedback, 액터 위치, 액터 회전).
+ * - 체력 비율 연출 (M3-2, Claude 구현): BeginPlay에서 Health 속성 변경을 구독한다. 살아 있고 체력/최대 체력이 HealthCinematics[i].HealthRatio
+ *   이하로 처음 내려가면 그 항목을 재생 완료로 표시하고 UCinematicSubsys::PlayEnemyCinematic(this, 항목). 한 번에 여러 개가 걸리면 앞의 것만 재생한다.
+ *   State.Cinematic은 ActionBlockedTags에 늘 들어간다(BP 값과 무관, BeginPlay에서 더함).
  * - EndPlay: 죽지 않고 사라지면(층 이동으로 지워짐) UEnemyEncounterSubsys::UnregisterEnemy(this) — 정리로 치지 않는다.
  */
 UCLASS(abstract)
@@ -125,6 +131,17 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "Enemy|Boss")
 	FText DisplayName;
 
+	/**
+	 * 체력 비율 연출 (M3-2, 사용자 요청 12-02: 거대 거미 체력 절반 이하 → 방 가운데로 뛰어 옮긴 뒤 포효 시퀀스).
+	 * 각 항목은 출정(이 액터)당 한 번 재생한다. 비우면 없음.
+	 */
+	UPROPERTY(EditDefaultsOnly, Category = "Enemy|Cinematic")
+	TArray<FEnemyHealthCinematic> HealthCinematics;
+
+	/** 죽을 때 피드백 (이펙트·소리·셰이크, M3-2) */
+	UPROPERTY(EditDefaultsOnly, Category = "Enemy|Feedback")
+	FImpactFeedback DeathFeedback;
+
 	/** 사망 후 액터를 지우기까지의 시간(초). 0 이하면 지우지 않는다. */
 	UPROPERTY(EditDefaultsOnly, Category = "Enemy", meta = (ClampMin = "0"))
 	float DeathLifeSpan = 3.0f;
@@ -187,6 +204,8 @@ private:
 
 	void OnActionBlockedTagChanged(const FGameplayTag Tag, int32 NewCount);
 	void OnActionBlocked();
+	void OnHealthChangedForCinematic(const FOnAttributeChangeData& Data);
+	TArray<bool> PlayedCinematics;
 	void SpawnDrops();
 
 	TWeakObjectPtr<AActor> CombatTarget;

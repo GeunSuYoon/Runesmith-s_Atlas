@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "Abilities/GameplayAbility.h"
+#include "Data/FeedbackData.h"
 #include "DodgeGA.generated.h"
 
 class UAnimMontage;
@@ -38,6 +39,10 @@ protected:
 	/** 재사용 대기 시간 (초). 쿨다운 GE에 SetByCaller.Duration으로 전달한다. */
 	UPROPERTY(EditDefaultsOnly, Category = "Dodge", meta = (ClampMin = "0"))
 	float CooldownDuration = 0.f;
+
+	/** 회피를 시작할 때 피드백 (M3-2, 본문 T036). 위치·회전 = 아바타. 보통 소리·먼지만 */
+	UPROPERTY(EditDefaultsOnly, Category = "Dodge|Feedback")
+	FImpactFeedback DodgeFeedback;
 
 	/** 회피 중 재생할 몽타주 (선택) */
 	UPROPERTY(EditDefaultsOnly, Category = "Dodge")

@@ -280,6 +280,20 @@ M1-4의 거점(폰 없는 UI 전용 화면 `UTownScreenWdgt`)을 **걸어 다니
 | 보상 | 창 제작서(일반) = 의뢰 `RewardItems`(아이템 `DA_Item_RecipeBook_Spear_Common`, 창고에 들어오며 `DA_Recipe_Spear_Common` 해금). 희귀 제작서 4종 = 보스 드롭 `DT_Enemy_GiantSpider_Drop`(2026-12-02 사용자 결정). 통합 때 `DA_Shop_Town`의 임시 진열 4줄을 지우고 `BuyPrice` 0. |
 | 판금 전설 보호막 | `Plate.BossShieldRatio`(보스전 시작 보호막)는 연결하지 않는다: 전설 등급은 MVP 밖(README 4.1 "추가 목표")이라 얻을 수 없다. 연결할 때는 `OnBossChanged(true)`에서 플레이어에게 보호막 GE를 거는 방식으로 한다. |
 
+### 타격 피드백·조작 안내·연출 (2026-12-02, M3-2, 사용자 결정, 구조 `feat-m3-2-structure`, 본문 T036·T037·수치 T038)
+
+| 항목 | 결정 |
+| :--- | :--- |
+| 피드백 묶음 | `FImpactFeedback`(셰이크 클래스·세기·최대 거리, 나이아가라·오프셋·배율, 사운드·볼륨·피치) 하나를 `UFeedbackSubsys::Play`로 재생한다. 칸: 무기 타 `ImpactFeedback`(휘두름당 한 번, 히트 스톱·줌과 같은 조건)·`HitFeedback`(대상마다), `UHitReactComp::ReactFeedback`, `ARuneEffectAct::StartFeedback`·`ApplyFeedback`, `UEnemyAttackGA::AttackFeedback`(EndWindup)·`HitFeedback`, `AEnemyChar::DeathFeedback`, `UDodgeGA::DodgeFeedback`, `ACrackedWallAct::BreakFeedback`. 비운 칸은 아무 일도 없다. 기존 BP 이벤트(`OnHitReacted`·`OnRuneEffectApplied` 등)는 그대로 둔다. 히트 스톱·줌은 기존 칸. |
+| 셰이크 (사용자 결정) | 강한 순간에만(무기 3타·플레이어 피격·보스 패턴·충격파·폭발). 에셋 = `CS_` BP(`UDefaultCameraShakeBase` 자식, EngineCameras 플러그인), C++ 셰이크 클래스는 만들지 않는다. 옵션에서 끌 수 있다. |
+| 옵션 | `UGameOptionSubsys`(게임 인스턴스, `config=GameUserSettings`): `bCameraShakeEnabled`·`CameraShakeScale`. 게임 저장(`URASG`)과 따로 `Saved/Config/<플랫폼>/GameUserSettings.ini`에 남는다. 항목은 Config 프로퍼티 + 게터/세터로 더한다. |
+| 이펙트·소리 에셋 (사용자 결정) | 연결 구조 + 엔진·Starter 기본 에셋 임시. 사람이 교체할 자리 목록은 통합 때 정리한다. |
+| 조작 안내 (사용자 결정) | 상시 HUD 패널 대신: 새 게임이면 **거점 안 훈련장**에서 단계 과제형 튜토리얼(건너뛰기 가능, 끝내면 `FTownState::bTutorialCompleted` 저장), 이후에는 Esc 시스템 메뉴 옆 조작 안내. |
+| 훈련장 | `ATrainingZoneVol`(거점 레벨 볼륨): 안에 있는 동안 `ARAPC::SetCombatInputEnabled`·`SetMapInputEnabled`(나가면 되돌림). 새 게임이면 BeginPlay 뒤 폰을 `TutorialStartPoint`로 옮기고 `UTutorialSubsys::StartTutorial(TutorialDefinition)`. 허수아비 등 연습 대상은 레벨 배치. |
+| 튜토리얼 | `UTutorialDefinitionDA`(단계 = 제목·설명·완료 이벤트 태그·횟수·지급 아이템) + `UTutorialSubsys`(월드). 완료 이벤트는 `Tutorial.*`(ARAPC 입력 알림) 또는 플레이어 ASC GameplayEvent(`Event.Rune.BasicHit`·`ComboFinisherHit`). 표시 = `UTutorialWdgt`(거점 PC `HUDWidgetClasses`, 진행 중일 때만 보임, 건너뛰기 버튼). 코드에 단계·문구가 없다. |
+| 시스템 메뉴 (사용자 결정) | 다른 창이 없을 때 Esc → `USystemMenuWdgt`(계속·조작 안내·설정(셰이크)·게임 종료(확인), 튜토리얼 중이면 건너뛰기). 떠 있는 동안 게임을 멈춘다(`bPauseWhileSystemMenu`). 던전에서 종료하면 출발 직전 상태로 돌아간다는 경고(저장 규칙, M2-6). |
+| 체력 연출 (사용자 요청·결정) | `AEnemyChar::HealthCinematics`(`FEnemyHealthCinematic`: 체력 비율, `LS_` 시퀀스, 바인딩 태그, 도약 시간·높이, 착지·포효 피드백, 포효 애니메이션). 체력이 비율 이하로 처음 내려가면 `UCinematicSubsys::PlayEnemyCinematic`: 모든 `ACombatChar`에 `State.Cinematic`·`State.Invincible`(적 행동 정지·피해 0, 플레이어 콤보·회피 취소) → ARAPC가 HUD를 숨기고 입력 무시 → 적이 지금 칸 가운데로 포물선 도약(플레이어가 겹치면 밀어냄) → 포효 애니메이션·피드백 + 시퀀스(원점 = 칸 가운데·적 방향, `Boss`·`Player` 바인딩 태그를 런타임에 묶음, 끝나면 상태 복원) → 풀림. 시퀀스가 없으면 `HoldDuration` 정지. 거대 거미 = 0.5(소환 패턴과 같은 비율 — 연출이 끝난 뒤 소환이 나간다). 코드에 보스 이름이 없다. |
+
 ---
 
 ## 클래스 구조
@@ -304,6 +318,9 @@ UBTTaskNode
 
 AGameModeBase
 └ ARAGM                                              Framework/RAGM
+
+AVolume
+└ ATrainingZoneVol (거점 훈련장: 전투 입력 켜기·튜토리얼 시작, 본문 T037) Level/TrainingZoneVol
 
 AActor
 ├ ADungeonGridAct (던전 생성 지점)                    Level/DungeonGridAct
@@ -372,6 +389,8 @@ UUserWidget
 ├ UQuestTrackerWdgt (abstract, 던전 HUD 의뢰 진행, 본문 T034)        Widget/QuestTrackerWdgt
 ├ UBossHealthBarWdgt (abstract, 화면 위 보스 체력 바, 본문 T034)     Widget/BossHealthBarWdgt
 ├ UQuestCompleteWdgt (abstract, 의뢰 완료 화면, 본문 T034)           Widget/QuestCompleteWdgt
+├ UTutorialWdgt (abstract, 훈련장 튜토리얼 안내, 본문 T037)         Widget/TutorialWdgt
+├ USystemMenuWdgt (abstract, Esc 시스템 메뉴·조작 안내·설정, 본문 T037) Widget/SystemMenuWdgt
 └ URuneChoiceEntryWdgt (abstract, 3지선다 후보 하나)                Widget/RuneChoiceEntryWdgt
 
 APlayerController
@@ -409,6 +428,7 @@ UPrimaryDataAsset
 ├ URecipeDefinitionDA (제작식, 에셋 타입 Recipe, 본문 T026) Data/RecipeDefinitionDA
 ├ UShopDefinitionDA (상점 진열, 에셋 타입 Shop)       Data/ShopDefinitionDA
 ├ UQuestDefinitionDA (길드 의뢰, 에셋 타입 Quest)     Data/QuestDefinitionDA
+├ UTutorialDefinitionDA (훈련장 튜토리얼 단계)         Data/TutorialDefinitionDA
 └ URuneChoicePoolDA (3지선다 후보 풀)                Data/RuneChoicePoolDA
 
 UTickableWorldSubsystem
@@ -418,13 +438,19 @@ UWorldSubsystem
 ├ URuneChoiceSubsys (임시 룬 3지선다 요청·확정)       Subsystem/RuneChoiceSubsys
 ├ UEnemyEncounterSubsys (칸별 적 무리·전투 보상)       Subsystem/EnemyEncounterSubsys
 ├ UEnemyTelegraphSubsys (적 공격 경로 표시 스폰·제거)  Subsystem/EnemyTelegraphSubsys
-└ UHitStopSubsys (전역 시간 배율 히트 스톱)            Subsystem/HitStopSubsys
+├ UHitStopSubsys (전역 시간 배율 히트 스톱)            Subsystem/HitStopSubsys
+├ UFeedbackSubsys (셰이크·나이아가라·사운드 피드백, 본문 T036) Subsystem/FeedbackSubsys
+└ UTutorialSubsys (훈련장 튜토리얼 진행, 본문 T037)     Subsystem/TutorialSubsys
+
+UTickableWorldSubsystem
+└ UCinematicSubsys (전투 중 연출: 정지·도약·포효 시퀀스)  Subsystem/CinematicSubsys
 
 UGameInstanceSubsystem
 ├ UExpeditionSubsys (출정·귀환·지도 판매/보관·골드)   Subsystem/ExpeditionSubsys
 ├ UTownSubsys (거점 경제: 보관함·해금·제작·상점·준비물·룬 해금률, 본문 T026·T030) Subsystem/TownSubsys
 ├ USaveSubsys (자동 저장·불러오기, 슬롯 1개, 본문 T030)          Subsystem/SaveSubsys
-└ UQuestSubsys (의뢰 진행·완료·의뢰 완료금)                       Subsystem/QuestSubsys
+├ UQuestSubsys (의뢰 진행·완료·의뢰 완료금)                       Subsystem/QuestSubsys
+└ UGameOptionSubsys (플레이어 옵션: 카메라 셰이크, GameUserSettings.ini) Subsystem/GameOptionSubsys
 
 USaveGame
 └ URASG (저장 파일: FTownState + 정산 대기 지도)       Save/RASG
@@ -462,6 +488,9 @@ ERuneSocketState                                      Widget/RuneSocketSlotWdgt
 EItemCategory                                         Data/ItemDefinitionDA
 FEnemyAttackEffect                                    GAS/Ability/EnemyAttackGA
 FEnemySummonEntry                                     GAS/Ability/EnemySummonGA
+FImpactFeedback                                       Data/FeedbackData
+FEnemyHealthCinematic                                 Data/CinematicData
+FTutorialStep                                         Data/TutorialDefinitionDA
 FEnemyEncounterKey                                    Subsystem/EnemyEncounterSubsys
 EEnemyRepositionMode                                  AI/EnemyRepositionBTT
 namespace RACombat (IsSameTeam · IsValidAttackTarget) GAS/RACombatUtils
@@ -726,6 +755,12 @@ UAttributeSet
 | `UQuestTrackerWdgt` | `Public/Widget/QuestTrackerWdgt.h` | 던전 의뢰 진행(M3-1, 본문 T034, Tab 지도 화면 안). 지형 생성·층 이동·표식 조사·적 처치 이벤트에서 갱신. |
 | `UBossHealthBarWdgt` | `Public/Widget/BossHealthBarWdgt.h` | 화면 위 보스 체력 바(M3-1, 본문 T034). `UEnemyEncounterSubsys::OnBossChanged` + 보스 ASC 체력 변경 델리게이트. |
 | `UQuestCompleteWdgt` | `Public/Widget/QuestCompleteWdgt.h` | 결과창 뒤 의뢰 완료 화면(M3-1, 본문 T034). `ARAPC::CloseReportScreen`이 `UQuestSubsys::FindCompletionQuest`로 연다. |
+| `FImpactFeedback` · `UFeedbackSubsys` | `Public/Data/FeedbackData.h` · `Public/Subsystem/FeedbackSubsys.h` | 타격·시각 피드백 한 묶음과 재생(M3-2, 본문 T036). `Play(컨텍스트, 묶음, 위치, 회전)`: 나이아가라 스폰 → 소리 → 셰이크(옵션이 켜져 있고 거리 안일 때 첫 로컬 PC 카메라). 칸 목록은 "타격 피드백·조작 안내·연출" 결정. |
+| `UGameOptionSubsys` | `Public/Subsystem/GameOptionSubsys.h` | 플레이어 옵션(M3-2). `IsCameraShakeEnabled`·`SetCameraShakeEnabled`·`GetCameraShakeScale`·`SetCameraShakeScale`, 바뀌면 `SaveConfig` + `OnGameOptionsChanged`. |
+| `UCinematicSubsys` | `Public/Subsystem/CinematicSubsys.h` | 전투 중 연출(M3-2, Claude 구현). `PlayEnemyCinematic(적, FEnemyHealthCinematic)` → 정지(`State.Cinematic`·`State.Invincible`, `OnCinematicStateChanged(true)`) → 칸 가운데 도약 → 포효·`LS_` 시퀀스(`CreateLevelSequencePlayer`, `TransformOrigin`, `SetBindingByTag`, `ForceRestoreState`) → `StopCinematic`. `IsCinematicPlaying`. 로그 `LogCinematic`. |
+| `UTutorialDefinitionDA` · `UTutorialSubsys` | `Public/Data/TutorialDefinitionDA.h` · `Public/Subsystem/TutorialSubsys.h` | 훈련장 튜토리얼(M3-2, 본문 T037). `StartTutorial`·`NotifyTutorialEvent`·`SkipTutorial`·`GetCurrentStep`·`GetCurrentProgress`, `OnTutorialChanged`·`OnTutorialFinished`, 끝나면 `FTownState::bTutorialCompleted` 저장. |
+| `ATrainingZoneVol` | `Public/Level/TrainingZoneVol.h` | 거점 훈련장 볼륨(M3-2, 본문 T037). 겹치는 동안 전투·지도 입력 켜기, 새 게임이면 시작 지점으로 옮겨 튜토리얼 시작. |
+| `UTutorialWdgt` · `USystemMenuWdgt` | `Public/Widget/TutorialWdgt.h` · `Public/Widget/SystemMenuWdgt.h` | 튜토리얼 안내 패널(진행 중일 때만, 건너뛰기)·Esc 시스템 메뉴(계속·조작 안내·셰이크 옵션·종료 확인·튜토리얼 건너뛰기)(M3-2, 본문 T037). `ARAPC::OpenSystemMenu`·`CloseSystemMenu`. |
 | `URASG` | `Public/Save/RASG.h` | 저장 파일(M2-6). `SaveVersion`(현재 `CurrentVersion` 1), `TownState`, `PendingResult`. 로직 없음. |
 | `FRuneUnlockRow` | `Public/Data/RuneUnlockRow.h` | 룬 해금률 한 줄(M2-6). 행 이름 = 룬 에셋 이름, `ProgressPerReturn`(귀환 때 낀 룬 하나당 증가량 0~1). `UTownDS::RuneUnlockTable`. |
 | `UExpeditionReportWdgt` | `Public/Widget/ExpeditionReportWdgt.h` | 정산 결과창(M2-6, 본문 T031, `WBP_Town_Report`). `ShowReport(FExpeditionReport)`: 생존/구출 패널, 회수·소실 아이템 목록(`UTownItemEntryWdgt` 재사용), 제작식 해금 수, 룬 해금률 줄, 지도 소실, 잃은 장비·영구 룬, 망치 지급 안내. 문구 형식은 `EditDefaultsOnly`, 라벨은 WBP. 닫기 → `OnCloseRequested` → `ARAPC::CloseReportScreen`. |
@@ -734,7 +769,8 @@ UAttributeSet
 
 | 분류 | 태그 |
 | :--- | :--- |
-| 상태 | `State.Dead`, `State.Dodging`, `State.AimLocked`, `State.Shielded`, `State.StaggerResist`, `State.Staggered`, `State.Invincible`, `State.HitRecovery`(피격 후 역경직: 적 행동 정지) |
+| 상태 | `State.Dead`, `State.Dodging`, `State.AimLocked`, `State.Shielded`, `State.StaggerResist`, `State.Staggered`, `State.Invincible`, `State.HitRecovery`(피격 후 역경직: 적 행동 정지), `State.Cinematic`(연출 중: 적 행동 정지, M3-2) |
+| 튜토리얼 | `Tutorial.Move`, `Tutorial.Dodge`, `Tutorial.Interact`, `Tutorial.Map`, `Tutorial.QuickSlot` (ARAPC 입력 → `UTutorialSubsys::NotifyTutorialEvent`) |
 | 상태이상 | `Status.Burn`, `Status.Stun`, `Status.Slow`, `Status.Knockback`, `Status.BloodCharge` |
 | 진영 | `Team.Player`, `Team.Enemy` (`ACombatChar::DefaultOwnedTags`) |
 | 능력치 이벤트 | `Event.Stat.Damaged`, `Event.Stat.ShieldBroken`, `Event.Stat.Overheal` (룬 최초 발동 훅이 아니다) |

@@ -1,4 +1,6 @@
 #include "Framework/RAPC.h"
+#include "Subsystem/CinematicSubsys.h"
+#include "Widget/SystemMenuWdgt.h"
 
 #include "AbilitySystemBlueprintLibrary.h"
 #include "Blueprint/UserWidget.h"
@@ -43,7 +45,7 @@ void ARAPC::PlayerTick(float DeltaTime)
 {
 	Super::PlayerTick(DeltaTime);
 
-	if (bFaceCursor && !bPawnDead && !IsReportOpen())
+	if (bFaceCursor && !IsInputLocked() && !IsReportOpen())
 	{
 		UpdateFaceCursor(DeltaTime);
 	}
@@ -159,6 +161,10 @@ void ARAPC::BeginPlay()
 	{
 		OpenReportScreen();
 	}
+	if (UCinematicSubsys* Cinematic = UCinematicSubsys::Get(this))
+	{
+		Cinematic->OnCinematicStateChanged.AddUniqueDynamic(this, &ARAPC::HandleCinematicStateChanged);
+	}
 }
 
 void ARAPC::SetupInputComponent()
@@ -211,7 +217,7 @@ void ARAPC::SetupInputComponent()
 
 void ARAPC::OnMove(const FInputActionValue& Value)
 {
-	if (bPawnDead || IsFacilityOpen() || IsReportOpen())
+	if (IsInputLocked() || IsFacilityOpen() || IsReportOpen())
 	{
 		return;
 	}
@@ -234,7 +240,7 @@ void ARAPC::OnMove(const FInputActionValue& Value)
 
 void ARAPC::OnDodge()
 {
-	if (bPawnDead || !bCombatInputEnabled || IsFacilityOpen() || IsReportOpen() || IsRuneChoiceOpen() || IsReplaceOpen())
+	if (IsInputLocked() || !bCombatInputEnabled || IsFacilityOpen() || IsReportOpen() || IsRuneChoiceOpen() || IsReplaceOpen())
 	{
 		return;
 	}
@@ -247,7 +253,7 @@ void ARAPC::OnDodge()
 
 void ARAPC::OnAttack()
 {
-	if (bPawnDead || !bCombatInputEnabled || IsFacilityOpen() || IsReportOpen() || IsRuneChoiceOpen() || IsReplaceOpen()
+	if (IsInputLocked() || !bCombatInputEnabled || IsFacilityOpen() || IsReportOpen() || IsRuneChoiceOpen() || IsReplaceOpen()
 		|| (MapWidget && MapWidget->IsInViewport()))
 	{
 		return;
@@ -284,7 +290,7 @@ void ARAPC::OnAttack()
 
 void ARAPC::OnInteract()
 {
-	if (bPawnDead || IsFacilityOpen() || IsReportOpen() || IsRuneChoiceOpen() || IsReplaceOpen())
+	if (IsInputLocked() || IsFacilityOpen() || IsReportOpen() || IsRuneChoiceOpen() || IsReplaceOpen())
 	{
 		return;
 	}
@@ -305,7 +311,7 @@ void ARAPC::OnInteract()
 
 void ARAPC::OnToggleMap()
 {
-	if (bPawnDead || !bMapInputEnabled || IsFacilityOpen() || IsReportOpen())
+	if (IsInputLocked() || !bMapInputEnabled || IsFacilityOpen() || IsReportOpen())
 	{
 		return;
 	}
@@ -346,7 +352,7 @@ bool ARAPC::CloseMap()
 
 void ARAPC::OnCloseUI()
 {
-	if (bPawnDead || CloseReportScreen() || CloseFacilityScreen())
+	if (IsInputLocked() || CloseReportScreen() || CloseFacilityScreen())
 	{
 		return;
 	}
@@ -363,7 +369,7 @@ void ARAPC::OnCloseUI()
 
 void ARAPC::OnMapFloor(const FInputActionValue& Value)
 {
-	if (bPawnDead || IsFacilityOpen() || IsReportOpen())
+	if (IsInputLocked() || IsFacilityOpen() || IsReportOpen())
 	{
 		return;
 	}
@@ -381,6 +387,11 @@ void ARAPC::OnMapFloor(const FInputActionValue& Value)
 
 void ARAPC::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
+	if (UCinematicSubsys* Cinematic = UCinematicSubsys::Get(this))
+	{
+		Cinematic->OnCinematicStateChanged.RemoveDynamic(this, &ARAPC::HandleCinematicStateChanged);
+	}
+	CloseSystemMenu();
 	if (DeathNoticeWidget)
 	{
 		DeathNoticeWidget->RemoveFromParent();
@@ -600,7 +611,7 @@ bool ARAPC::IsReplaceOpen() const
 
 void ARAPC::OnQuickSlot(int32 SlotNumber)
 {
-	if (!bPawnDead && bCombatInputEnabled && !IsFacilityOpen() && !IsReportOpen() && !IsRuneChoiceOpen()
+	if (!IsInputLocked() && bCombatInputEnabled && !IsFacilityOpen() && !IsReportOpen() && !IsRuneChoiceOpen()
 		&& !IsReplaceOpen() && BoundInventory.IsValid() && BoundInventory->GetOwner() == GetPawn())
 	{
 		BoundInventory->UseQuickSlot(SlotNumber);
@@ -843,7 +854,7 @@ void ARAPC::UpdateInteractPrompt()
 		return;
 	}
 
-	AActor* Target = (bPawnDead || IsFacilityOpen() || IsReportOpen() || IsRuneChoiceOpen() || IsReplaceOpen())
+	AActor* Target = (IsInputLocked() || IsFacilityOpen() || IsReportOpen() || IsRuneChoiceOpen() || IsReplaceOpen())
 		? nullptr : FindBestInteractable();
 	FVector2D ScreenPos = FVector2D::ZeroVector;
 	if (Target && !ProjectWorldLocationToScreen(Target->GetActorLocation() + InteractPromptOffset, ScreenPos, true))
@@ -1054,4 +1065,70 @@ void ARAPC::HandleReportCloseRequested(UExpeditionReportWdgt* Screen)
 	{
 		CloseReportScreen();
 	}
+}
+
+// ---- 시스템 메뉴 (M3-2, 본문 T037) ----
+
+bool ARAPC::OpenSystemMenu()
+{
+	return false;
+}
+
+bool ARAPC::CloseSystemMenu()
+{
+	return false;
+}
+
+void ARAPC::HandleSystemMenuCloseRequested(USystemMenuWdgt* Screen)
+{
+}
+
+// ---- 연출 (M3-2) ----
+
+void ARAPC::HandleCinematicStateChanged(bool bPlaying)
+{
+	if (!IsLocalController() || bCinematicPlaying == bPlaying)
+	{
+		return;
+	}
+	bCinematicPlaying = bPlaying;
+	if (bPlaying)
+	{
+		CloseSystemMenu();
+		CloseMap();
+		HandleReplaceClosed();
+	}
+	SetHUDHidden(bPlaying);
+}
+
+void ARAPC::SetHUDHidden(bool bHide)
+{
+	TArray<UUserWidget*> Widgets;
+	for (UUserWidget* HUDWidget : HUDWidgets)
+	{
+		Widgets.Add(HUDWidget);
+	}
+	Widgets.Add(QuickSlotBar);
+
+	if (bHide)
+	{
+		SavedHUDVisibility.Reset();
+		for (UUserWidget* Widget : Widgets)
+		{
+			if (Widget)
+			{
+				SavedHUDVisibility.Add(Widget, Widget->GetVisibility());
+				Widget->SetVisibility(ESlateVisibility::Collapsed);
+			}
+		}
+		return;
+	}
+	for (UUserWidget* Widget : Widgets)
+	{
+		if (const ESlateVisibility* Saved = Widget ? SavedHUDVisibility.Find(Widget) : nullptr)
+		{
+			Widget->SetVisibility(*Saved);
+		}
+	}
+	SavedHUDVisibility.Reset();
 }

@@ -21,6 +21,7 @@ class UInteractPromptWdgt;
 class UExpeditionReportWdgt;
 class UQuestCompleteWdgt;
 class UQuestDefinitionDA;
+class USystemMenuWdgt;
 struct FInputActionValue;
 
 /**
@@ -60,6 +61,16 @@ struct FInputActionValue;
  * - 상호작용 안내 (2026-11-30 사용자 요청): 매 틱 E로 상호작용할 대상(FindBestInteractable, OnInteract와 같은 규칙)이 있으면
  *   InteractPromptClass(WBP_HUD_InteractPrompt) 위젯을 띄워 대상 위치 + InteractPromptOffset을 화면에 투영한 자리에 두고,
  *   대상이 바뀔 때 IInteractIntf::GetInteractLabel로 문구를 넣는다. 대상이 없거나 시설 화면·3지선다·교체 팝업이 떠 있으면 숨긴다.
+ * - 시스템 메뉴 (M3-2, 사용자 결정 12-02, 본문 T037): Esc(CloseUIAction)를 눌렀을 때 닫을 화면(결과창·시설·지도·교체 팝업)이 하나도 없으면
+ *   OpenSystemMenu, 시스템 메뉴가 떠 있으면 CloseSystemMenu. 3지선다가 떠 있거나 폰이 쓰러졌거나 연출 중이면 열지 않는다.
+ *   OpenSystemMenu: SystemMenuClass를 만들어 SystemMenuZOrder로 띄우고 OnCloseRequested 구독, 지도 닫기, 상호작용 안내 숨기기,
+ *   입력 모드 FInputModeGameAndUI(포커스 = 메뉴), bPauseWhileSystemMenu면 SetPause(true). 떠 있는 동안 이동·전투·조사·지도·퀵슬롯 입력 무시.
+ *   CloseSystemMenu: 내리고 멈춤 해제, ApplyGameInputMode.
+ * - 튜토리얼 (M3-2, 본문 T037): 입력을 실제로 처리했을 때 UTutorialSubsys::NotifyTutorialEvent — 이동(OnMove, 입력 크기 > 0) = Tutorial.Move,
+ *   회피(어빌리티 활성화 성공) = Tutorial.Dodge, 조사(Interact를 부름) = Tutorial.Interact, 지도 열기 = Tutorial.Map, 퀵슬롯 사용 성공 = Tutorial.QuickSlot.
+ *   튜토리얼이 없거나 진행 중이 아니면 서브시스템이 무시한다.
+ * - 연출 (M3-2, Claude 구현): UCinematicSubsys::OnCinematicStateChanged(true)면 지도·교체 팝업·시스템 메뉴를 닫고 HUD 위젯·퀵슬롯 바·상호작용 안내를 숨기고
+ *   이동·전투·조사·지도·Esc 입력을 무시한다(IsInputLocked). false면 HUD를 되돌린다.
  * 입력 에셋과 조준 설정은 블루프린트 기본값에서 지정한다.
  */
 UCLASS(abstract)
@@ -134,6 +145,29 @@ public:
 
 	UFUNCTION(BlueprintCallable, Category = "Input")
 	void SetMapInputEnabled(bool bEnabled) { bMapInputEnabled = bEnabled; }
+
+	UFUNCTION(BlueprintPure, Category = "Input")
+	bool IsCombatInputEnabled() const { return bCombatInputEnabled; }
+
+	UFUNCTION(BlueprintPure, Category = "Input")
+	bool IsMapInputEnabled() const { return bMapInputEnabled; }
+
+	// ---- 시스템 메뉴 (M3-2, 본문 T037) ----
+
+	/** 시스템 메뉴를 연다. 클래스가 없거나 다른 화면이 떠 있거나 쓰러짐·연출 중이면 false (계약은 클래스 주석) */
+	UFUNCTION(BlueprintCallable, Category = "UI")
+	bool OpenSystemMenu();
+
+	/** 시스템 메뉴가 떠 있으면 내린다. 내렸으면 true */
+	UFUNCTION(BlueprintCallable, Category = "UI")
+	bool CloseSystemMenu();
+
+	UFUNCTION(BlueprintPure, Category = "UI")
+	bool IsSystemMenuOpen() const { return SystemMenuWidget != nullptr; }
+
+	/** 쓰러졌거나 연출 중이라 플레이어 입력을 받지 않는가 */
+	UFUNCTION(BlueprintPure, Category = "Input")
+	bool IsInputLocked() const { return bPawnDead || bCinematicPlaying; }
 
 	/** 장착 룬과 임시 룬을 모두 비운다. */
 	UFUNCTION(Exec)
@@ -267,6 +301,18 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "UI")
 	int32 FacilityWidgetZOrder = 15;
 
+	/** Esc 시스템 메뉴 (WBP_System_Menu, 부모 USystemMenuWdgt). 던전·거점 PC BP 모두 지정. 비우면 Esc로 열지 않는다 (M3-2) */
+	UPROPERTY(EditDefaultsOnly, Category = "UI")
+	TSubclassOf<USystemMenuWdgt> SystemMenuClass;
+
+	/** 시스템 메뉴의 뷰포트 Z 순서 (모든 화면 위) */
+	UPROPERTY(EditDefaultsOnly, Category = "UI")
+	int32 SystemMenuZOrder = 40;
+
+	/** true면 시스템 메뉴가 떠 있는 동안 게임을 멈춘다 */
+	UPROPERTY(EditDefaultsOnly, Category = "UI")
+	bool bPauseWhileSystemMenu = true;
+
 	/** true면 시설 화면이 떠 있는 동안 게임을 멈춘다 */
 	UPROPERTY(EditDefaultsOnly, Category = "UI")
 	bool bPauseWhileFacility = false;
@@ -357,6 +403,25 @@ private:
 	void FocusScreen(UUserWidget* Screen);
 
 	bool bPawnDead = false;
+
+	// ---- 시스템 메뉴·연출 (M3-2) ----
+
+	UPROPERTY(Transient)
+	TObjectPtr<USystemMenuWdgt> SystemMenuWidget;
+
+	/** 시스템 메뉴의 닫기 요청 (USystemMenuWdgt::OnCloseRequested) */
+	void HandleSystemMenuCloseRequested(USystemMenuWdgt* Screen);
+
+	UFUNCTION()
+	void HandleCinematicStateChanged(bool bPlaying);
+
+	/** HUD 위젯·퀵슬롯 바를 보이거나 숨긴다 (연출) */
+	void SetHUDHidden(bool bHide);
+
+	bool bCinematicPlaying = false;
+
+	/** 연출 동안 숨긴 HUD 위젯의 원래 보이기 상태 */
+	TMap<TWeakObjectPtr<UUserWidget>, ESlateVisibility> SavedHUDVisibility;
 
 	/** 결과창의 닫기 요청 (UExpeditionReportWdgt::OnCloseRequested) */
 	void HandleReportCloseRequested(UExpeditionReportWdgt* Screen);

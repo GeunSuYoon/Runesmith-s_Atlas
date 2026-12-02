@@ -17,6 +17,7 @@
 #include "GAS/RAGameplayTags.h"
 #include "Item/LootDropAct.h"
 #include "Subsystem/EnemyEncounterSubsys.h"
+#include "Subsystem/CinematicSubsys.h"
 
 AEnemyChar::AEnemyChar()
 {
@@ -28,6 +29,7 @@ AEnemyChar::AEnemyChar()
 	ActionBlockedTags.AddTag(RATags::Status_Knockback);
 	ActionBlockedTags.AddTag(RATags::State_Dead);
 	ActionBlockedTags.AddTag(RATags::State_HitRecovery);
+	ActionBlockedTags.AddTag(RATags::State_Cinematic);
 }
 
 const FEnemyDataRow* AEnemyChar::GetEnemyData() const
@@ -124,6 +126,7 @@ void AEnemyChar::BeginPlay()
 	ApplyEnemyData();
 
 	UAbilitySystemComponent* ASC = GetAbilitySystemComponent();
+	ActionBlockedTags.AddTag(RATags::State_Cinematic);
 	for (const FGameplayTag& Tag : ActionBlockedTags)
 	{
 		ASC->RegisterGameplayTagEvent(Tag, EGameplayTagEventType::NewOrRemoved)
@@ -132,6 +135,13 @@ void AEnemyChar::BeginPlay()
 	if (!CanAct())
 	{
 		OnActionBlocked();
+	}
+
+	PlayedCinematics.Init(false, HealthCinematics.Num());
+	if (HealthCinematics.Num() > 0)
+	{
+		ASC->GetGameplayAttributeValueChangeDelegate(UStatAttrSet::GetHealthAttribute())
+			.AddUObject(this, &AEnemyChar::OnHealthChangedForCinematic);
 	}
 }
 
@@ -278,4 +288,31 @@ void AEnemyChar::SpawnDrops()
 			Drop->InitializeDrop(Row.ItemId, Count);
 		}
 	});
+}
+
+void AEnemyChar::OnHealthChangedForCinematic(const FOnAttributeChangeData& Data)
+{
+	if (IsDead() || Data.NewValue <= 0.f || Data.NewValue >= Data.OldValue)
+	{
+		return;
+	}
+	const UStatAttrSet* Stats = GetStatAttrSet();
+	const float MaxHealth = Stats ? Stats->GetMaxHealth() : 0.f;
+	if (MaxHealth <= 0.f)
+	{
+		return;
+	}
+	const float Ratio = Data.NewValue / MaxHealth;
+	for (int32 Index = 0; Index < HealthCinematics.Num(); ++Index)
+	{
+		if (PlayedCinematics.IsValidIndex(Index) && !PlayedCinematics[Index] && Ratio <= HealthCinematics[Index].HealthRatio)
+		{
+			PlayedCinematics[Index] = true;
+			if (UCinematicSubsys* Cinematic = UCinematicSubsys::Get(this))
+			{
+				Cinematic->PlayEnemyCinematic(this, HealthCinematics[Index]);
+			}
+			return;
+		}
+	}
 }
