@@ -342,6 +342,19 @@ README에 있으나 구현하지 않았던 세 가지(T040)를 채웠다.
 | 회복 물약 등급 | 등급 = 아이템 DA 셋(`DA_Item_HealPotion` 하급·`_Mid` 중급·`_High` 상급), 같은 `GA_Item_HealPotion`·`GE_Item_HealPotion`. `UItemDefinitionDA::UseAbilityLevel`(1/2/3)을 `UInventoryComp`가 어빌리티 레벨로 주고 `UItemEffectGA`가 GE 레벨로 넘겨, 계수 CT `HealPotion.HealRatio` 열 1/2/3(0.4/0.6/0.85, `Data/Item/Stat.csv`)을 고른다. 칸당 3/2/1개, 구매 30/60/110G·판매 12/25/45G. `DA_Shop_Town` 진열 = 중급 누적 200G·상급 450G. |
 | 조명탄 빛 | `UItemFlareGA`: `LightClass`가 비면 폰에 `UPointLightComponent`(`LightIntensity` 8000·`LightRadius` 2000·`LightColor`·`LightOffset` Z 250, 그림자 없음)를 붙여 `LightDuration`(20초) 뒤 지운다. 지도 공개(`RevealRadius` 1칸)는 그대로. |
 
+### 미개방 칸 봉쇄·벽 높이·정산 커서 (2026-12-03, M3-3, 사용자 결정, 테스트 024)
+
+3인칭이 되며 통로·낮은 벽 너머가 다 보여서, 통로를 처음부터 막아 두고 칸을 열 때 연다.
+
+| 항목 | 결정 |
+| :--- | :--- |
+| 봉쇄 | `UDungeonDefinitionDA::bSealUnopenedCells`(기본 true). `UDungeonSubsys::RefreshSealDoors`가 현재 층의 통로 경계마다 양쪽 칸이 모두 열리지 않았으면 봉쇄 문(`SpawnEdgeDoor`, 전투 잠금 문과 같은 `DoorClass`)을 두고, 하나라도 열렸으면 `OpenDoor`. 경계 키 `MakeEdgeKey`(남·서 변 → 이웃의 북·동). 층을 지을 때(`BuildFloor` 끝)·칸이 열릴 때·`SetEdge`(금 간 벽 파괴) 때 다시 맞춘다. |
+| 칸이 열리는 때 | 적이 없는 칸은 플레이어가 들어간 순간(`Tick` → `OpenCell`), 적이 있는 칸은 전투 잠금이 풀린 순간(`UnlockCombatCell` → `OpenCell`). 입구는 시작하자마자 열린다. 열린 칸은 이번 출정·층별로 `RunFloorStates.OpenedCells`에 남아 층을 다시 지어도 열린 채다. 그래서 늘 지금 열린 칸과 그 바로 옆 칸만 보인다. |
+| 전투 잠금과의 관계 | 잠글 때 봉쇄 문이 이미 있는 변에는 잠금 문을 놓지 않는다(들어온 변만 잠금 문). 풀리면 잠금 문은 열리고 나머지 변은 `OpenCell`이 연다. |
+| 벽 높이 | `ADungeonModuleAct::WallHeight` 600(이전 250), 문 `ADungeonDoorAct::DoorSize` Z 610, 금 간 벽 `ACrackedWallAct::WallSize` Z 600. |
+| 정산 커서 | 3인칭 이후 거점 HUD의 정산 대기 지도(판매·보관) 버튼을 누를 수 없었다. `ARAPC::bCursorWhilePendingMap`(`PC_Player_Town` = true)이면 `UExpeditionSubsys::HasPendingResult`인 동안 커서 화면으로 친다(`IsCursorScreenOpen`) — 커서가 보이고 카메라는 돌지 않으며 이동은 된다. `OnTownStateChanged`에서 정산이 끝나면 게임 입력으로 돌아간다. |
+| 엔트리 구분선 | 거점 엔트리 WBP 8종의 `Divider` 높이 1 → 2px(스크롤·DPI 배율에서 1px 줄이 반올림으로 사라졌다). |
+
 ---
 
 ## 클래스 구조
@@ -687,6 +700,7 @@ UAttributeSet
 | `/Game/RA/UI/HUD/WBP_HUD_Radar` · `WBP_HUD_RadarView` | `UUserWidget` · `URadarWdgt` | `RootCanvas`(SelfHitTestInvisible) → `RadarBox`(SizeBox 180×180, 앵커 왼쪽 위, 여백 24) → `Radar`(`WBP_HUD_RadarView`, 위젯 트리 없음, C++ NativePaint). `PC_Player`·`PC_Player_Town`의 `HUDWidgetClasses` |
 | `/Game/RA/Test/022_ThirdPersonRadar/*` | 테스트 022 | 3인칭·레이더: `Lvl_Test_ThirdPersonRadar`(`Lvl_Test_MineEnemies` 복제: 평지 + 방 5개에 광산 적 5종, GameMode Override = `GM_Test_ThirdPersonRadar`), `GM_Test_ThirdPersonRadar`(`GM_Test_MineEnemies` 복제: `BP_PlayerChar`·`PC_Player`) |
 | `/Game/RA/Test/023_DetectPotionFlare/*` | 테스트 023 | 탐지 반경·물약 등급·조명탄 빛: `Lvl_Test_DetectPotionFlare`(`Lvl_OldMine` 복제, MapSeed 무작위, GameMode Override = `GM_Test_DetectPotionFlare`), `GM_Test_DetectPotionFlare`(`GM_Test_Extensibility` 복제, Pawn = `BP_Test_DetectPotionFlare_Player`, PC `PC_Player`), `BP_Test_DetectPotionFlare_Player`(`BP_Test_WeaponSocket_Player` 복제: 일반 망치 + 파쇄, 전설 가죽, 시작 아이템 하급 3·중급 2·상급 1·조명탄 1) |
+| `/Game/RA/Test/024_SealCells/*` | 테스트 024 | 미개방 칸 봉쇄·벽 높이·정산 커서·구분선: `Lvl_Test_SealCells`(`Lvl_Town` 복제, GameMode Override = `GM_Test_SealCells`), `GM_Test_SealCells`(`GM_Town` 복제: `BP_PlayerChar`·`PC_Player_Town`). 출정하면 본편 `Lvl_OldMine`, 귀환하면 `Lvl_Town` |
 | `/Game/RA/Rune/DA_RuneChoicePool_OldMine` | `URuneChoicePoolDA` | `Entries` = 룬 6종(`DA_Rune_Break` 비중 0.5, `DA_Rune_Guard`·`DA_Rune_Fire`·`DA_Rune_Gust`·`DA_Rune_Lightning`·`DA_Rune_Vampire` 각 1.0), `ChoiceCount` 3, `bExcludeMaxStacked` true |
 | `/Game/RA/Rune/Shrine/BP_RuneShrineAct` | `ARuneShrineAct` | 기본 모습(엔진 원뿔 — 표식 원기둥과 구분, 조사 반경 250). `DT_Dungeon_OldMine_Discovery` `RuneShrine` 행의 `ActorClass` |
 | `/Game/RA/Test/010_RuneChoice/GM_Test_RuneChoice` | `ARAGM` | `DefaultPawnClass` = `BP_PlayerChar`, `PlayerControllerClass` = `PC_Player`(재사용) |

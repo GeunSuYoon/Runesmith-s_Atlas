@@ -65,7 +65,7 @@ protected:
 
 	/** 벽 크기 (X = 두께, Y = 폭, Z = 높이, cm). 모듈의 통로 폭·벽 높이와 맞춘다. */
 	UPROPERTY(EditDefaultsOnly, Category = "CrackedWall")
-	FVector WallSize = FVector(50.f, 500.f, 250.f);
+	FVector WallSize = FVector(50.f, 500.f, 600.f);
 
 	/** 메시 머티리얼에 "Color" 벡터 파라미터가 있으면 넣는다. */
 	UPROPERTY(EditDefaultsOnly, Category = "CrackedWall")

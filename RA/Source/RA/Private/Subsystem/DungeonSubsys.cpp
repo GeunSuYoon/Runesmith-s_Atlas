@@ -786,6 +786,7 @@ bool UDungeonSubsys::BuildFloor(int32 FloorIndex)
 	UE_LOG(LogDungeon, Log, TEXT("던전 %d/%d층 생성: %s  %s  RunSeed=%d  적·발견물 %d\n%s"),
 		CurrentFloor + 1, GetNumFloors(), *Definition->GetName(), *DescribeLayout(Layout), RunSeed, RunPlacements.Num(), *Layout.ToAsciiString());
 
+	RefreshSealDoors();
 	SpawnBossReturnPointIfCleared();
 	OnFloorChanged.Broadcast(CurrentFloor);
 	return true;
@@ -1151,8 +1152,10 @@ bool UDungeonSubsys::SetEdge(FIntPoint Coord, EDungeonDir Dir, EDungeonEdge NewE
 		FloorLayouts[CurrentFloor].SetEdgeBoth(Coord, Dir, NewEdge);
 	}
 
-	// 잠긴 칸의 금 간 벽을 전투 중에 부수면 그 틈도 문으로 막는다.
-	if (bCombatLocked && NewEdge == EDungeonEdge::Passage
+	RefreshSealDoors();
+
+	// 잠긴 칸의 금 간 벽을 전투 중에 부수면 그 틈도 문으로 막는다(봉쇄 문이 이미 있으면 그대로 둔다).
+	if (bCombatLocked && NewEdge == EDungeonEdge::Passage && !SealDoors.Contains(MakeEdgeKey(Coord, Dir))
 		&& (Coord == LockedCell || Coord + FDungeonLayout::DirOffset(Dir) == LockedCell))
 	{
 		SpawnLockDoor(Coord, Dir);
@@ -1314,6 +1317,12 @@ void UDungeonSubsys::Tick(float DeltaTime)
 	}
 
 	UpdateCombatLock(Pawn);
+
+	// 적이 없는 칸(또는 전투가 끝난 칸)은 들어간 순간 열린다(미개방 칸 봉쇄).
+	if (bHasPlayerCell && !bCombatLocked && !PendingEnemies.Contains(PlayerCell))
+	{
+		OpenCell(PlayerCell);
+	}
 }
 
 // ============================================================================
@@ -1374,7 +1383,7 @@ void UDungeonSubsys::LockCombatCell(const FIntPoint& Coord)
 	{
 		for (const EDungeonDir Dir : { EDungeonDir::North, EDungeonDir::East, EDungeonDir::South, EDungeonDir::West })
 		{
-			if (Cell->GetEdge(Dir) == EDungeonEdge::Passage)
+			if (Cell->GetEdge(Dir) == EDungeonEdge::Passage && !SealDoors.Contains(MakeEdgeKey(Coord, Dir)))
 			{
 				SpawnLockDoor(Coord, Dir);
 			}
@@ -1416,6 +1425,7 @@ void UDungeonSubsys::UnlockCombatCell()
 	bCombatLocked = false;
 	RunFloorStates.FindOrAdd(CurrentFloor).ClearedCells.Add(Coord);
 	LockedCell = FIntPoint(INDEX_NONE, INDEX_NONE);
+	OpenCell(Coord);
 
 	// 전투가 끝난 칸의 발견물(룬 성소 등)을 이제 놓는다.
 	TArray<FDungeonPlacement> Rewards;
@@ -1432,6 +1442,14 @@ void UDungeonSubsys::UnlockCombatCell()
 }
 
 void UDungeonSubsys::SpawnLockDoor(const FIntPoint& Coord, EDungeonDir Dir)
+{
+	if (AActor* Door = SpawnEdgeDoor(Coord, Dir))
+	{
+		LockDoors.Add(Door);
+	}
+}
+
+AActor* UDungeonSubsys::SpawnEdgeDoor(const FIntPoint& Coord, EDungeonDir Dir)
 {
 	UClass* DoorClass = Definition && !Definition->DoorClass.IsNull() ? Definition->DoorClass.LoadSynchronous() : nullptr;
 	if (!DoorClass)
@@ -1453,9 +1471,10 @@ void UDungeonSubsys::SpawnLockDoor(const FIntPoint& Coord, EDungeonDir Dir)
 		{
 			DungeonDoor->InitializeDoor(Coord, Dir);
 		}
-		LockDoors.Add(Door);
 		SpawnedActors.Add(Door);
+		return Door;
 	}
+	return nullptr;
 }
 
 void UDungeonSubsys::ResetCombatLock()
@@ -1465,6 +1484,7 @@ void UDungeonSubsys::ResetCombatLock()
 	const FIntPoint Coord = LockedCell;
 	PendingEnemies.Reset();
 	PendingRewards.Reset();
+	SealDoors.Reset();
 	LockDoors.Reset();
 	bCombatLocked = false;
 	LockedCell = FIntPoint(INDEX_NONE, INDEX_NONE);
@@ -1578,5 +1598,100 @@ void UDungeonSubsys::UpdateMarkDetection(const APawn* Pawn, float DeltaTime)
 	if (Detected.Num() > 0 && RevealCells(Detected) > 0)
 	{
 		UE_LOG(LogDungeon, Log, TEXT("표식 탐지: %d칸 (반경 %.0f)"), Detected.Num(), Radius);
+	}
+}
+
+// ============================================================================
+// 미개방 칸 봉쇄 (2026-12-03 사용자 결정)
+// ============================================================================
+
+FIntVector UDungeonSubsys::MakeEdgeKey(const FIntPoint& Coord, EDungeonDir Dir)
+{
+	switch (Dir)
+	{
+	case EDungeonDir::North: return FIntVector(Coord.X, Coord.Y, 0);
+	case EDungeonDir::East: return FIntVector(Coord.X, Coord.Y, 1);
+	case EDungeonDir::South: return FIntVector(Coord.X - 1, Coord.Y, 0);
+	case EDungeonDir::West: return FIntVector(Coord.X, Coord.Y - 1, 1);
+	default: return FIntVector(Coord.X, Coord.Y, 0);
+	}
+}
+
+bool UDungeonSubsys::IsCellOpened(const FIntPoint& Coord) const
+{
+	const FFloorRunState* State = RunFloorStates.Find(CurrentFloor);
+	return State && State->OpenedCells.Contains(Coord);
+}
+
+void UDungeonSubsys::OpenCell(const FIntPoint& Coord)
+{
+	if (!Definition || !Definition->bSealUnopenedCells || IsCellOpened(Coord))
+	{
+		return;
+	}
+	RunFloorStates.FindOrAdd(CurrentFloor).OpenedCells.Add(Coord);
+	UE_LOG(LogDungeon, Log, TEXT("칸 열림 (%d,%d)"), Coord.X, Coord.Y);
+	RefreshSealDoors();
+}
+
+void UDungeonSubsys::RefreshSealDoors()
+{
+	if (!Definition || !Definition->bSealUnopenedCells || !GetWorld())
+	{
+		return;
+	}
+
+	TSet<FIntVector> Wanted;
+	for (const FDungeonCell& Cell : Layout.Cells)
+	{
+		if (!Cell.IsActive())
+		{
+			continue;
+		}
+		// 북·동 변만 보면 경계 하나를 한 번씩 본다.
+		for (const EDungeonDir Dir : { EDungeonDir::North, EDungeonDir::East })
+		{
+			const FIntPoint Next = Cell.Coord + FDungeonLayout::DirOffset(Dir);
+			const FDungeonCell* NextCell = Layout.FindCell(Next);
+			if (Cell.GetEdge(Dir) != EDungeonEdge::Passage || !NextCell || !NextCell->IsActive())
+			{
+				continue;
+			}
+			if (!IsCellOpened(Cell.Coord) && !IsCellOpened(Next))
+			{
+				Wanted.Add(MakeEdgeKey(Cell.Coord, Dir));
+			}
+		}
+	}
+
+	// 더 이상 막지 않을 문은 연다.
+	for (auto It = SealDoors.CreateIterator(); It; ++It)
+	{
+		if (Wanted.Contains(It.Key()))
+		{
+			continue;
+		}
+		if (ADungeonDoorAct* DungeonDoor = Cast<ADungeonDoorAct>(It.Value().Get()))
+		{
+			DungeonDoor->OpenDoor();
+		}
+		else if (AActor* Door = It.Value().Get())
+		{
+			Door->Destroy();
+		}
+		It.RemoveCurrent();
+	}
+
+	// 새로 막을 경계에 문을 놓는다.
+	for (const FIntVector& Key : Wanted)
+	{
+		if (SealDoors.Contains(Key))
+		{
+			continue;
+		}
+		if (AActor* Door = SpawnEdgeDoor(FIntPoint(Key.X, Key.Y), Key.Z == 0 ? EDungeonDir::North : EDungeonDir::East))
+		{
+			SealDoors.Add(Key, Door);
+		}
 	}
 }

@@ -45,7 +45,7 @@ protected:
 
 	/** 문 크기 (cm): X 두께, Y 폭(통로 폭보다 조금 크게), Z 높이 */
 	UPROPERTY(EditDefaultsOnly, Category = "Door")
-	FVector DoorSize = FVector(40.f, 540.f, 260.f);
+	FVector DoorSize = FVector(40.f, 540.f, 610.f);
 
 	UPROPERTY(EditDefaultsOnly, Category = "Door")
 	FLinearColor DoorColor = FLinearColor(0.55f, 0.1f, 0.08f);

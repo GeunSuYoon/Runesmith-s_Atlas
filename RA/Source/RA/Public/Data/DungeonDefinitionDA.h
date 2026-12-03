@@ -343,6 +343,14 @@ public:
 	float LockInsetDistance = 250.f;
 
 	/**
+	 * 미개방 칸 봉쇄 (2026-12-03 사용자 결정: 3인칭이 되며 통로 너머가 다 보였다). true면 모든 통로를 문(DoorClass)으로 막아 두고,
+	 * 칸이 열리면(적 없는 칸은 들어간 순간, 적이 있는 칸은 전투를 끝낸 순간) 그 칸의 통로 문을 연다.
+	 * 통로 하나는 양쪽 칸 중 하나라도 열려 있으면 열린다. false면 예전처럼 통로가 처음부터 열려 있다.
+	 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Combat Lock")
+	bool bSealUnopenedCells = true;
+
+	/**
 	 * 이 던전의 임시 룬 3지선다 후보 풀 (M2-1). 룬 성소(풀을 따로 지정하지 않은 것)와 전투 보상이 쓴다.
 	 * 비우면 이 던전에서는 3지선다가 열리지 않는다.
 	 */

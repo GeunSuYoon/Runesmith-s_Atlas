@@ -67,7 +67,7 @@ protected:
 	float FloorThickness = 20.f;
 
 	UPROPERTY(EditDefaultsOnly, Category = "Module|Size", meta = (ClampMin = "0"))
-	float WallHeight = 250.f;
+	float WallHeight = 600.f;
 
 	/** 벽 두께. 이웃 칸도 같은 변에 벽을 세우므로 실제 벽은 이 값의 두 배가 된다. */
 	UPROPERTY(EditDefaultsOnly, Category = "Module|Size", meta = (ClampMin = "1"))

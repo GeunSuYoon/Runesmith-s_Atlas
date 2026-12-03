@@ -307,6 +307,13 @@ protected:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Input")
 	bool bQuickSlotAlwaysEnabled = false;
 
+	/**
+	 * true면 귀환한 지도 정산(UExpeditionSubsys::HasPendingResult)이 남아 있는 동안 커서를 보인다(2026-12-03 사용자 요청: 3인칭이 되며 거점 HUD의
+	 * 판매·보관 버튼을 누를 수 없었다). 그동안 카메라는 돌지 않고 이동은 된다. 정산이 끝나면(OnTownStateChanged) 게임 입력으로 돌아간다. 거점 PC BP에서 켠다
+	 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Input")
+	bool bCursorWhilePendingMap = false;
+
 	/** BeginPlay에 만들어 늘 띄우는 위젯 (거점: WBP_Town_HUD). 퀵슬롯 바와 별개 */
 	UPROPERTY(EditDefaultsOnly, Category = "UI")
 	TArray<TSubclassOf<UUserWidget>> HUDWidgetClasses;
@@ -459,6 +466,16 @@ private:
 
 	UFUNCTION()
 	void HandleCinematicStateChanged(bool bPlaying);
+
+	/** 정산 대기 지도가 생기거나 사라지면 입력 모드를 다시 고른다 (bCursorWhilePendingMap) */
+	UFUNCTION()
+	void HandleTownStateChangedForCursor();
+
+	/** bCursorWhilePendingMap이고 정산 대기 지도가 있다 */
+	bool IsPendingMapCursorActive() const;
+
+	/** 지금 정산 대기 지도 때문에 커서를 보이고 있다 */
+	bool bPendingMapCursorShown = false;
 
 	/** HUD 위젯·퀵슬롯 바를 보이거나 숨긴다 (연출) */
 	void SetHUDHidden(bool bHide);

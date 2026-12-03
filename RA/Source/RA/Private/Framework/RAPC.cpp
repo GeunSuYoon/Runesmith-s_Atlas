@@ -86,7 +86,7 @@ void ARAPC::OnLook(const FInputActionValue& Value)
 bool ARAPC::IsCursorScreenOpen() const
 {
 	return (MapWidget && MapWidget->IsInViewport()) || IsFacilityOpen() || IsReportOpen() || QuestCompleteWidget
-		|| IsRuneChoiceOpen() || IsReplaceOpen() || SystemMenuWidget;
+		|| IsRuneChoiceOpen() || IsReplaceOpen() || SystemMenuWidget || IsPendingMapCursorActive();
 }
 
 void ARAPC::BeginPlay()
@@ -139,6 +139,14 @@ void ARAPC::BeginPlay()
 	if (ReportWidgetClass)
 	{
 		OpenReportScreen();
+	}
+	if (bCursorWhilePendingMap && IsLocalController())
+	{
+		if (UExpeditionSubsys* Expedition = GetGameInstance() ? GetGameInstance()->GetSubsystem<UExpeditionSubsys>() : nullptr)
+		{
+			Expedition->OnTownStateChanged.AddUniqueDynamic(this, &ARAPC::HandleTownStateChangedForCursor);
+		}
+		HandleTownStateChangedForCursor();
 	}
 	if (UCinematicSubsys* Cinematic = UCinematicSubsys::Get(this))
 	{
@@ -394,6 +402,10 @@ void ARAPC::OnMapFloor(const FInputActionValue& Value)
 
 void ARAPC::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
+	if (UExpeditionSubsys* Expedition = GetGameInstance() ? GetGameInstance()->GetSubsystem<UExpeditionSubsys>() : nullptr)
+	{
+		Expedition->OnTownStateChanged.RemoveDynamic(this, &ARAPC::HandleTownStateChangedForCursor);
+	}
 	if (UCinematicSubsys* Cinematic = UCinematicSubsys::Get(this))
 	{
 		Cinematic->OnCinematicStateChanged.RemoveDynamic(this, &ARAPC::HandleCinematicStateChanged);
@@ -1232,4 +1244,38 @@ void ARAPC::SetHUDHidden(bool bHide)
 		}
 	}
 	SavedHUDVisibility.Reset();
+}
+
+// ---- 정산 대기 지도 커서 (2026-12-03) ----
+
+bool ARAPC::IsPendingMapCursorActive() const
+{
+	if (!bCursorWhilePendingMap)
+	{
+		return false;
+	}
+	const UGameInstance* GameInstance = GetGameInstance();
+	const UExpeditionSubsys* Expedition = GameInstance ? GameInstance->GetSubsystem<UExpeditionSubsys>() : nullptr;
+	return Expedition && Expedition->HasPendingResult();
+}
+
+void ARAPC::HandleTownStateChangedForCursor()
+{
+	if (!IsLocalController())
+	{
+		return;
+	}
+	const bool bWant = IsPendingMapCursorActive();
+	if (bWant != bPendingMapCursorShown)
+	{
+		bPendingMapCursorShown = bWant;
+		if (bWant)
+		{
+			ApplyUIInputMode(nullptr);
+		}
+		else
+		{
+			ApplyGameInputMode();
+		}
+	}
 }

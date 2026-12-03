@@ -291,7 +291,23 @@ private:
 	void UpdateCombatLock(const APawn* Pawn);
 	void LockCombatCell(const FIntPoint& Coord);
 	void UnlockCombatCell();
+	/** 경계 중앙에 문을 스폰한다(SpawnedActors에 넣는다). 잠금 문·봉쇄 문 공용 */
+	AActor* SpawnEdgeDoor(const FIntPoint& Coord, EDungeonDir Dir);
 	void SpawnLockDoor(const FIntPoint& Coord, EDungeonDir Dir);
+
+	/**
+	 * 미개방 칸 봉쇄 (던전 정의 bSealUnopenedCells, 2026-12-03). 현재 층의 통로 변마다 양쪽 칸이 모두 열리지 않았으면 봉쇄 문을 두고,
+	 * 하나라도 열렸으면 문을 연다. BuildFloor 끝·OpenCell·SetEdge(금 간 벽 파괴) 때 부른다.
+	 */
+	void RefreshSealDoors();
+
+	/** 칸을 연다(이번 출정·층 기록 RunFloorStates.OpenedCells) → RefreshSealDoors. 이미 열렸으면 무시 */
+	void OpenCell(const FIntPoint& Coord);
+
+	bool IsCellOpened(const FIntPoint& Coord) const;
+
+	/** 경계 하나의 키: 남·서 변은 이웃 칸의 북·동 변으로 바꾼다 (X, Y, 0 = 북 / 1 = 동) */
+	static FIntVector MakeEdgeKey(const FIntPoint& Coord, EDungeonDir Dir);
 	void ResetCombatLock();
 
 	UPROPERTY()
@@ -339,6 +355,8 @@ private:
 	{
 		TSet<FIntPoint> ClearedCells;
 		TSet<int32> UsedPlacements;
+		/** 열린 칸(봉쇄 문이 열린 칸, 2026-12-03) */
+		TSet<FIntPoint> OpenedCells;
 	};
 	TMap<int32, FFloorRunState> RunFloorStates;
 
@@ -351,6 +369,9 @@ private:
 
 	FIntPoint LockedCell = FIntPoint(INDEX_NONE, INDEX_NONE);
 	bool bCombatLocked = false;
+
+	/** 봉쇄 문 (경계 키 → 문, SpawnedActors에도 들어 있다) */
+	TMap<FIntVector, TWeakObjectPtr<AActor>> SealDoors;
 
 	/** 현재 층에 보스방 귀환 지점을 놓았는지 (BuildFloor 때 false) */
 	bool bBossReturnSpawned = false;
