@@ -48,7 +48,41 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "Dodge")
 	TObjectPtr<UAnimMontage> DodgeMontage;
 
+	/**
+	 * 회피하는 동안 캡슐이 무시할 채널 (2026-12-03 사용자 요청: 적 사이로 빠져나가게). 기본 Pawn — 적은 통과하고 벽·바닥은 그대로 막힌다.
+	 * 끝나면 원래 응답으로 되돌린다
+	 */
+	UPROPERTY(EditDefaultsOnly, Category = "Dodge|Collision")
+	TArray<TEnumAsByte<ECollisionChannel>> IgnoredChannelsWhileDodging;
+
+	/**
+	 * 회피가 끝났을 때 아직 IgnoredChannelsWhileDodging 오브젝트와 겹쳐 있으면 겹침이 풀릴 때까지 무시를 이 시간(초)까지 더 유지한다.
+	 * 그래도 겹쳐 있으면 되돌리고 이동 컴포넌트의 밀어내기에 맡긴다
+	 */
+	UPROPERTY(EditDefaultsOnly, Category = "Dodge|Collision", meta = (ClampMin = "0"))
+	float MaxExtraIgnoreTime = 0.5f;
+
+	/** 위 겹침 확인 간격(초) */
+	UPROPERTY(EditDefaultsOnly, Category = "Dodge|Collision", meta = (ClampMin = "0.01"))
+	float OverlapCheckInterval = 0.05f;
+
+	virtual void EndAbility(const FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo,
+		const FGameplayAbilityActivationInfo ActivationInfo, bool bReplicateEndAbility, bool bWasCancelled) override;
+
 private:
 	UFUNCTION()
 	void OnDodgeFinished();
+
+	/** 캡슐 응답을 바꾼다(이미 바꿔 둔 상태면 원래 값은 그대로 둔다) */
+	void BeginIgnoreCollision(ACharacter* Character);
+
+	/** 겹침이 없거나 시간이 다 되면 되돌린다. 아니면 OverlapCheckInterval 뒤 다시 확인 */
+	void TryRestoreCollision();
+
+	bool IsOverlappingIgnoredObjects(const ACharacter* Character) const;
+
+	TWeakObjectPtr<ACharacter> IgnoringCharacter;
+	TMap<TEnumAsByte<ECollisionChannel>, TEnumAsByte<ECollisionResponse>> SavedResponses;
+	FTimerHandle RestoreTimer;
+	double RestoreDeadline = 0.0;
 };
