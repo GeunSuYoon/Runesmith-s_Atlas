@@ -58,7 +58,10 @@ APlayerChar::APlayerChar()
 	CameraBoom->SetRelativeRotation(FRotator::ZeroRotator);
 	CameraBoom->TargetOffset = FVector(0.f, 0.f, 90.f);
 	CameraBoom->SocketOffset = FVector(0.f, 0.f, 0.f);
-	CameraBoom->bDoCollisionTest = false;
+	// 벽에 닿으면 카메라를 캐릭터 쪽으로 당긴다(2026-12-03 사용자 요청: 벽 숨기기 대신 스프링 암 충돌).
+	CameraBoom->bDoCollisionTest = true;
+	CameraBoom->ProbeSize = 12.f;
+	CameraBoom->ProbeChannel = ECC_Camera;
 	CameraBoom->bEnableCameraLag = true;
 	CameraBoom->CameraLagSpeed = 14.f;
 

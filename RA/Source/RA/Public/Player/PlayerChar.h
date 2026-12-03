@@ -15,13 +15,13 @@ class UEquipmentComp;
 /**
  * 플레이어 캐릭터 (3인칭, 2026-12-03 사용자 결정: 쿼터뷰 → 마우스로 도는 3인칭).
  * - 카메라: CameraBoom(스프링 암)이 컨트롤러 회전(ARAPC가 마우스로 돌린다)을 따른다. 길이·높이(TargetOffset)·어깨 오프셋(SocketOffset)·
- *   지연은 BP_PlayerChar의 CameraBoom 기본값에서 바꾼다. 벽 충돌 검사는 끈다(사용자 결정: 벽을 통과해 보인다).
+ *   지연은 BP_PlayerChar의 CameraBoom 기본값에서 바꾼다. 벽에 닿으면 스프링 암 충돌 검사로 카메라를 당긴다(12-03 사용자 요청).
  * - 방향: 이동 방향을 바라본다(CharacterMovement bOrientRotationToMovement, BP에서 끌 수 있다).
  *   State.AimLocked(공격 중 방향 고정)가 붙어 있는 동안은 이동 입력으로 돌지 않는다(BeginPlay에서 태그 이벤트 구독).
  *   공격 방향은 ARAPC가 카메라 Yaw로 정한다.
  * - 가림 숨기기 (2026-12-03 사용자 요청): 매 틱 카메라 → 캐릭터(붐 TargetOffset 높이)로 OccluderTraceChannel 구 스윕을 최대 MaxOccluders번 이어 하며
  *   막은 컴포넌트 중 폰이 아니고 맞은 면이 수직에 가까운(|법선 Z| <= OccluderMaxNormalZ, 바닥·천장 제외) 것을 SetHiddenInGame(true)로 숨긴다.
- *   더 이상 가리지 않으면 되돌린다. 원래 숨어 있던 컴포넌트는 건드리지 않는다. bHideCameraOccluders로 끈다. EndPlay에 모두 되돌린다.
+ *   더 이상 가리지 않으면 되돌린다. 원래 숨어 있던 컴포넌트는 건드리지 않는다. bHideCameraOccluders로 켠다(기본 꺼짐 — 스프링 암 충돌로 바꿈). EndPlay에 모두 되돌린다.
  */
 UCLASS(abstract)
 class APlayerChar : public ACombatChar
@@ -83,7 +83,7 @@ public:
 protected:
 	/** 카메라와 캐릭터 사이를 가리는 벽을 숨긴다 */
 	UPROPERTY(EditDefaultsOnly, Category = "Camera|Occlusion")
-	bool bHideCameraOccluders = true;
+	bool bHideCameraOccluders = false;
 
 	UPROPERTY(EditDefaultsOnly, Category = "Camera|Occlusion")
 	TEnumAsByte<ECollisionChannel> OccluderTraceChannel = ECC_Camera;
