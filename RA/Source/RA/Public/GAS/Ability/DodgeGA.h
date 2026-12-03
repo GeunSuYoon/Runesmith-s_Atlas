@@ -36,7 +36,7 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "Dodge", meta = (ClampMin = "0.01"))
 	float DodgeDuration = 0.1f;
 
-	/** 재사용 대기 시간 (초). 쿨다운 GE에 SetByCaller.Duration으로 전달한다. */
+	/** 재사용 대기 시간 (초). 쿨다운 GE에 SetByCaller.Duration으로 전달한다. 소유자 UStatAttrSet::DodgeCooldownRate(가죽 회피 쿨감)를 곱한다. */
 	UPROPERTY(EditDefaultsOnly, Category = "Dodge", meta = (ClampMin = "0"))
 	float CooldownDuration = 0.f;
 

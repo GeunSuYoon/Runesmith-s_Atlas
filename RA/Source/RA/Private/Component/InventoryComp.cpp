@@ -297,7 +297,7 @@ bool UInventoryComp::UseSlot(EInventorySection Section, int32 Index)
 	FGameplayAbilitySpecHandle Handle = GrantedUseAbilities.FindRef(Previous.ItemId);
 	if (!ASC->FindAbilitySpecFromHandle(Handle))
 	{
-		Handle = ASC->GiveAbility(FGameplayAbilitySpec(Definition->UseAbility, 1, INDEX_NONE, Definition));
+		Handle = ASC->GiveAbility(FGameplayAbilitySpec(Definition->UseAbility, FMath::Max(1, Definition->UseAbilityLevel), INDEX_NONE, Definition));
 		if (!Handle.IsValid())
 		{
 			UE_LOG(LogRA, Warning, TEXT("[Inventory] Could not grant ability for %s"), *Previous.ItemId.ToString());

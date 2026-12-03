@@ -9,6 +9,8 @@ UStatAttrSet::UStatAttrSet()
 {
 	// InitStatsTable에 행이 없어도 피니시가 정상 속도로 재생되도록 초깃값을 둔다.
 	InitFinisherAttackSpeed(1.f);
+	InitDodgeCooldownRate(1.f);
+	InitMarkDetectRadius(0.f);
 }
 
 void UStatAttrSet::PostAttributeChange(const FGameplayAttribute& Attribute, float OldValue, float NewValue)
@@ -56,9 +58,14 @@ void UStatAttrSet::PreAttributeChange(const FGameplayAttribute& Attribute, float
 		|| Attribute == GetShieldAttribute()
 		|| Attribute == GetAttackPowerAttribute()
 		|| Attribute == GetMoveSpeedAttribute()
-		|| Attribute == GetFinisherAttackSpeedAttribute())
+		|| Attribute == GetFinisherAttackSpeedAttribute()
+		|| Attribute == GetMarkDetectRadiusAttribute())
 	{
 		NewValue = FMath::Max(NewValue, 0.f);
+	}
+	else if (Attribute == GetDodgeCooldownRateAttribute())
+	{
+		NewValue = FMath::Max(NewValue, 0.05f);
 	}
 	else if (Attribute == GetDamageReductionAttribute())
 	{

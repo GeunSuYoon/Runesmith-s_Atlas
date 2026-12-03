@@ -1,6 +1,9 @@
 #include "Subsystem/DungeonSubsys.h"
 
 #include "AbilitySystemBlueprintLibrary.h"
+#include "AbilitySystemComponent.h"
+#include "AbilitySystemGlobals.h"
+#include "GAS/StatAttrSet.h"
 #include "Data/DungeonDefinitionDA.h"
 #include "Enemy/EnemyChar.h"
 #include "Engine/World.h"
@@ -1297,6 +1300,7 @@ void UDungeonSubsys::Tick(float DeltaTime)
 	}
 
 	const APawn* Pawn = UGameplayStatics::GetPlayerPawn(this, 0);
+	UpdateMarkDetection(Pawn, DeltaTime);
 	FIntPoint Coord;
 	if (!Pawn || !WorldToCell(Pawn->GetActorLocation(), Coord))
 	{
@@ -1533,4 +1537,46 @@ void UDungeonSubsys::NotifyPlacementUsed(AActor* PlacedActor)
 	}
 	RunFloorStates.FindOrAdd(CurrentFloor).UsedPlacements.Add(*PlacementIndex);
 	UE_LOG(LogDungeon, Log, TEXT("발견물 사용 기록: %d층 배치 %d"), CurrentFloor + 1, *PlacementIndex);
+}
+
+void UDungeonSubsys::UpdateMarkDetection(const APawn* Pawn, float DeltaTime)
+{
+	MarkDetectTimer -= DeltaTime;
+	if (MarkDetectTimer > 0.f || !Pawn)
+	{
+		return;
+	}
+	MarkDetectTimer = MarkDetectInterval;
+
+	const UAbilitySystemComponent* ASC = UAbilitySystemGlobals::GetAbilitySystemComponentFromActor(Pawn);
+	bool bFound = false;
+	const float Radius = ASC ? ASC->GetGameplayAttributeValue(UStatAttrSet::GetMarkDetectRadiusAttribute(), bFound) : 0.f;
+	const FDungeonFloorRecord* Record = FindFloorRecord(CurrentFloor);
+	if (!bFound || Radius <= 0.f || !Record)
+	{
+		return;
+	}
+
+	const FVector PawnLocation = Pawn->GetActorLocation();
+	TArray<FIntPoint> Detected;
+	for (const FDungeonCell& Cell : Layout.Cells)
+	{
+		if (!Cell.IsActive() || Cell.MarkRowName.IsNone())
+		{
+			continue;
+		}
+		const FIntPoint Coord = Cell.Coord;
+		if (Record->IsSurveyed(Coord) || Record->IsVisited(Coord) || Record->IsRevealed(Coord))
+		{
+			continue;
+		}
+		if (FVector::Dist2D(CellToWorld(Coord), PawnLocation) <= Radius)
+		{
+			Detected.Add(Coord);
+		}
+	}
+	if (Detected.Num() > 0 && RevealCells(Detected) > 0)
+	{
+		UE_LOG(LogDungeon, Log, TEXT("표식 탐지: %d칸 (반경 %.0f)"), Detected.Num(), Radius);
+	}
 }

@@ -1,6 +1,8 @@
 #include "GAS/Ability/ItemFlareGA.h"
 
+#include "Components/PointLightComponent.h"
 #include "Engine/World.h"
+#include "TimerManager.h"
 #include "GameFramework/Pawn.h"
 #include "Subsystem/DungeonSubsys.h"
 
@@ -49,5 +51,25 @@ void UItemFlareGA::UseItem()
 			Light->AttachToActor(Pawn, FAttachmentTransformRules::KeepWorldTransform);
 			Light->SetLifeSpan(LightDuration);
 		}
+	}
+	else if (LightDuration > 0.f && LightIntensity > 0.f)
+	{
+		UPointLightComponent* Light = NewObject<UPointLightComponent>(Pawn, NAME_None, RF_Transient);
+		Light->SetupAttachment(Pawn->GetRootComponent());
+		Light->SetRelativeLocation(LightOffset);
+		Light->SetIntensity(LightIntensity);
+		Light->SetAttenuationRadius(LightRadius);
+		Light->SetLightColor(LightColor);
+		Light->SetCastShadows(false);
+		Light->RegisterComponent();
+		TWeakObjectPtr<UPointLightComponent> WeakLight = Light;
+		FTimerHandle Timer;
+		World->GetTimerManager().SetTimer(Timer, FTimerDelegate::CreateLambda([WeakLight]()
+		{
+			if (UPointLightComponent* L = WeakLight.Get())
+			{
+				L->DestroyComponent();
+			}
+		}), LightDuration, false);
 	}
 }

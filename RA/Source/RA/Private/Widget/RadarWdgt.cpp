@@ -4,6 +4,9 @@
 #include "Brushes/SlateRoundedBoxBrush.h"
 #include "Character/CombatChar.h"
 #include "Enemy/EnemyChar.h"
+#include "AbilitySystemGlobals.h"
+#include "GAS/StatAttrSet.h"
+#include "Level/DungeonMarkAct.h"
 #include "EngineUtils.h"
 #include "Engine/World.h"
 #include "GameFramework/Pawn.h"
@@ -129,6 +132,41 @@ int32 URadarWdgt::NativePaint(const FPaintArgs& Args, const FGeometry& AllottedG
 		FLinearColor Color = bBoss ? BossColor : EnemyColor;
 		Color.A *= Opacity;
 		Dot(OutDrawElements, LayerId, AllottedGeometry, &CircleBrush, Center + Offset, bBoss ? BossDotSize : EnemyDotSize, Color);
+	}
+
+	// 탐지 반경 안의 미조사 표식 (마름모)
+	if (bShowMarks)
+	{
+		const UAbilitySystemComponent* PawnASC = UAbilitySystemGlobals::GetAbilitySystemComponentFromActor(Pawn);
+		bool bFound = false;
+		const float DetectRadius = PawnASC ? PawnASC->GetGameplayAttributeValue(UStatAttrSet::GetMarkDetectRadiusAttribute(), bFound) : 0.f;
+		if (bFound && DetectRadius > 0.f)
+		{
+			for (TActorIterator<ADungeonMarkAct> It(World); It; ++It)
+			{
+				const ADungeonMarkAct* Mark = *It;
+				if (!Mark || Mark->IsSurveyed())
+				{
+					continue;
+				}
+				const FVector Delta = Mark->GetActorLocation() - Origin;
+				if (Delta.Size2D() > DetectRadius)
+				{
+					continue;
+				}
+				FVector2f Offset((float)FVector::DotProduct(Delta, RightAxis), -(float)FVector::DotProduct(Delta, Forward));
+				Offset *= Scale;
+				if (Offset.Size() > Radius)
+				{
+					Offset = Offset.GetSafeNormal() * Radius;
+				}
+				const FVector2f P = Center + Offset;
+				const float Half = MarkSize * 0.5f;
+				TArray<FVector2f> Diamond = { P + FVector2f(0.f, -Half), P + FVector2f(Half, 0.f), P + FVector2f(0.f, Half), P + FVector2f(-Half, 0.f), P + FVector2f(0.f, -Half) };
+				FSlateDrawElement::MakeLines(OutDrawElements, LayerId, AllottedGeometry.ToPaintGeometry(), Diamond,
+					ESlateDrawEffect::None, MarkColor, true, 2.5f);
+			}
+		}
 	}
 
 	// 플레이어 화살표: 캐릭터가 향한 방향을 카메라 기준으로 돌린다

@@ -16,6 +16,8 @@
  *   → 대상 점 → 플레이어 화살표(가운데, 캐릭터가 향한 방향을 카메라 기준으로 돌린 삼각형).
  * - 대상 = 월드의 ACombatChar 중 소유 폰이 아니고 ASC에 TrackedTags 중 하나가 있고 IgnoredTags가 하나도 없는 것(기본 Team.Enemy, State.Dead 제외).
  *   AEnemyChar::IsBoss면 BossColor·BossDotSize. 범위 밖 대상은 bShowOutOfRangeAtEdge면 가장자리에 OutOfRangeOpacity로, 아니면 그리지 않는다.
+ * - 표식 (2026-12-03): bShowMarks면 조사하지 않은 ADungeonMarkAct 중 소유 폰 ASC의 UStatAttrSet::MarkDetectRadius 안에 있는 것을
+ *   MarkColor 마름모(MarkSize)로 그린다(범위 밖이면 가장자리). 반경이 0이면 그리지 않는다.
  * - 마우스를 받지 않는다. 폰이 없으면 배경만 그린다.
  */
 UCLASS()
@@ -89,6 +91,15 @@ protected:
 
 	UPROPERTY(EditAnywhere, Category = "Radar|Color")
 	FLinearColor BossColor = FLinearColor(1.f, 0.55f, 0.1f, 1.f);
+
+	UPROPERTY(EditAnywhere, Category = "Radar")
+	bool bShowMarks = true;
+
+	UPROPERTY(EditAnywhere, Category = "Radar|Layout", meta = (ClampMin = "1"))
+	float MarkSize = 12.f;
+
+	UPROPERTY(EditAnywhere, Category = "Radar|Color")
+	FLinearColor MarkColor = FLinearColor(0.35f, 0.8f, 1.f, 1.f);
 
 private:
 	FSlateBrush CircleBrush;

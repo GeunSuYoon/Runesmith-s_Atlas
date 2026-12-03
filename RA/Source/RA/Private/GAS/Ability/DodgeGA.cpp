@@ -9,6 +9,7 @@
 #include "TimerManager.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GAS/RAGameplayTags.h"
+#include "GAS/StatAttrSet.h"
 #include "Subsystem/FeedbackSubsys.h"
 
 UDodgeGA::UDodgeGA()
@@ -158,7 +159,18 @@ void UDodgeGA::ApplyCooldown(const FGameplayAbilitySpecHandle Handle, const FGam
 	FGameplayEffectSpecHandle Spec = MakeOutgoingGameplayEffectSpec(CooldownGE->GetClass(), GetAbilityLevel());
 	if (Spec.IsValid())
 	{
-		Spec.Data->SetSetByCallerMagnitude(RATags::SetByCaller_Duration, CooldownDuration);
+		// 가죽 방어구 회피 쿨감 (UStatAttrSet::DodgeCooldownRate, 기본 1)
+		float Rate = 1.f;
+		if (const UAbilitySystemComponent* ASC = ActorInfo ? ActorInfo->AbilitySystemComponent.Get() : nullptr)
+		{
+			bool bFound = false;
+			const float Value = ASC->GetGameplayAttributeValue(UStatAttrSet::GetDodgeCooldownRateAttribute(), bFound);
+			if (bFound)
+			{
+				Rate = FMath::Max(Value, 0.05f);
+			}
+		}
+		Spec.Data->SetSetByCallerMagnitude(RATags::SetByCaller_Duration, CooldownDuration * Rate);
 		ApplyGameplayEffectSpecToOwner(Handle, ActorInfo, ActivationInfo, Spec);
 	}
 }

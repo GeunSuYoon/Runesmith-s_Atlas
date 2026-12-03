@@ -36,6 +36,8 @@ public:
 	ATTRIBUTE_ACCESSORS_BASIC(UStatAttrSet, Damage);
 	ATTRIBUTE_ACCESSORS_BASIC(UStatAttrSet, FinisherAttackSpeed);
 	ATTRIBUTE_ACCESSORS_BASIC(UStatAttrSet, Healing);
+	ATTRIBUTE_ACCESSORS_BASIC(UStatAttrSet, DodgeCooldownRate);
+	ATTRIBUTE_ACCESSORS_BASIC(UStatAttrSet, MarkDetectRadius);
 
 	virtual void PreAttributeChange(const FGameplayAttribute& Attribute, float& NewValue) override;
 	virtual void PostGameplayEffectExecute(const FGameplayEffectModCallbackData& Data) override;
@@ -75,6 +77,20 @@ public:
 	 */
 	UPROPERTY(BlueprintReadOnly, Category = "Stat")
 	FGameplayAttributeData FinisherAttackSpeed;
+
+	/**
+	 * 회피 쿨다운 배율 (2026-12-03, 가죽 방어구 회피 쿨감). 기본 1(생성자 초깃값). UDodgeGA가 쿨다운 시간에 곱한다. 0.05 미만은 0.05로 본다.
+	 * 가죽 GE가 CT_Armor_Stat Leather.DodgeCooldownRatio로 곱한다.
+	 */
+	UPROPERTY(BlueprintReadOnly, Category = "Stat")
+	FGameplayAttributeData DodgeCooldownRate;
+
+	/**
+	 * 표식 탐지 반경 (cm, 2026-12-03). 기본 0(생성자) — 플레이어는 InitStatsTable 행 StatAttrSet.MarkDetectRadius로 준다.
+	 * UDungeonSubsys가 이 반경 안의 미조사 표식 칸을 지도에 드러내고(RevealCells), 레이더(URadarWdgt)가 그 표식을 보인다. 가죽 GE가 Leather.DetectRadiusRatio로 곱한다.
+	 */
+	UPROPERTY(BlueprintReadOnly, Category = "Stat")
+	FGameplayAttributeData MarkDetectRadius;
 
 	/**
 	 * 메타 속성. 회복량을 받아 체력을 최대 체력까지 올린 뒤 0으로 돌아간다.

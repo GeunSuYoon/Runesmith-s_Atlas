@@ -257,6 +257,15 @@ private:
 	bool BuildFloor(int32 FloorIndex);
 	void DestroySpawnedActors();
 	FDungeonFloorRecord* GetCurrentFloorRecordMutable();
+
+	/**
+	 * 표식 탐지 (2026-12-03, 가죽 방어구 탐지 반경): MarkDetectInterval마다 플레이어 ASC의 UStatAttrSet::MarkDetectRadius(cm) 안에
+	 * 칸 중심이 있는 미조사 표식 칸을 RevealCells로 지도에 드러낸다(지도는 흐린 미리보기로 표식을 그린다). 반경 0이면 아무것도 하지 않는다.
+	 */
+	void UpdateMarkDetection(const APawn* Pawn, float DeltaTime);
+
+	float MarkDetectTimer = 0.f;
+	static constexpr float MarkDetectInterval = 0.25f;
 	void SpawnModules();
 
 	/** 그 칸 중심 + 귀환 지점 클래스의 GetSpawnOffset에 귀환 지점(던전 정의 ReturnClass, 비면 기본)을 스폰한다 */
