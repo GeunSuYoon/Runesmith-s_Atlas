@@ -296,6 +296,15 @@ M1-4의 거점(폰 없는 UI 전용 화면 `UTownScreenWdgt`)을 **걸어 다니
 | 시스템 메뉴 (사용자 결정) | 다른 창이 없을 때 Esc → `USystemMenuWdgt`(계속·조작 안내·설정(셰이크)·게임 종료(확인), 튜토리얼 중이면 건너뛰기). 떠 있는 동안 게임을 멈춘다(`bPauseWhileSystemMenu`). 던전에서 종료하면 출발 직전 상태로 돌아간다는 경고(저장 규칙, M2-6). |
 | 체력 연출 (사용자 요청·결정) | `AEnemyChar::HealthCinematics`(`FEnemyHealthCinematic`: 체력 비율, `LS_` 시퀀스, 바인딩 태그, 도약 시간·높이, 착지·포효 피드백, 포효 애니메이션). 체력이 비율 이하로 처음 내려가면 `UCinematicSubsys::PlayEnemyCinematic`: 모든 `ACombatChar`에 `State.Cinematic`·`State.Invincible`(적 행동 정지·피해 0, 플레이어 콤보·회피 취소) → ARAPC가 HUD를 숨기고 입력 무시 → 적이 지금 칸 가운데로 포물선 도약(플레이어가 겹치면 밀어냄) → 포효 애니메이션·피드백 + 시퀀스(원점 = 칸 가운데·적 방향, `Boss`·`Player` 바인딩 태그를 런타임에 묶음, 끝나면 상태 복원) → 풀림. 시퀀스가 없으면 `HoldDuration` 정지. 거대 거미 = 0.5(소환 패턴과 같은 비율 — 연출이 끝난 뒤 소환이 나간다). 코드에 보스 이름이 없다. |
 
+### 확장성 테스트와 패키징 (2026-12-03, M3-3, 사용자 결정)
+
+| 항목 | 결정 |
+| :--- | :--- |
+| 더미 던전 | 코드 수정 없이 데이터만으로 붙었다(테스트 020): `DA_Dungeon_Dummy`(`DA_Dungeon_OldMine` 복제 → 층 2개 = 5×3 격자층 + 보스층, 보스 = 광석 딱정벌레, 판매가 칸 9·표식 40, 리롤 4) + 격자 프리셋 `DT_Dungeon_Dummy_GridPreset`(← `Data/Test/DummyGridPreset.csv`, 5×3·입구 (0,1)) + 적 표 `DT_Dungeon_Dummy_Enemy`(← `Data/Test/DummyEnemy.csv`, 벌레·거미줄 거미) + 던전 레벨(`DungeonLevel`). 표식·발견물·3지선다 풀은 옛 광산 것을 그대로 썼다. 출정 게시판에 올리려면 `UExpeditionDS::ExpeditionDungeons`에 한 줄(설정)만 더한다 — 이번에는 테스트 레벨에서만 확인한다(사용자 결정). |
+| 더미 무기 | `DA_Weapon_Dummy`(`DA_Weapon_Hammer` 복제 → "더미 대검", 타별 피해 0.7/0.7/2.2·판정 길이·반지름·2타 대시 200·3타 밀림 3) 하나로 붙었다. 타 수는 `Steps` 길이이고 몽타주 섹션과 맞으면 된다. 거점에서 얻게 하려면 제작식 DA(+ 필요하면 제작서 아이템 DA)만 더한다. |
+| 데이터만으로 안 되는 곳 | 무기 메시 부착 코드가 없어(알려진 제한) 새 무기도 메시가 보이지 않는다. 적 수치는 적 BP의 `EnemyData` 행 핸들에 묶여 있어 같은 적을 던전마다 다른 수치로 쓰려면 적 BP 자식을 하나 더 만든다(데이터 작업, 코드 수정 아님). 보스 체력 바는 적 BP의 `bIsBoss`일 때만 뜬다. |
+| 패키지 | Shipping으로 확인한다(사용자 결정). `Content/RA/Test/`는 `DirectoriesToNeverCook`으로 패키지에서 뺀다(사용자 결정 — AssetManager가 `/Game/RA` 전체를 AlwaysCook으로 스캔해 테스트 데이터 에셋까지 들어가던 문제). 본편 에셋은 테스트 폴더를 참조하지 않는다(통합 때 확인). 개발용 명령(`RA.GoFloor`·`RA.GiveTownItem`·`RA.GiveGold`·`RA.SaveDelete`·`RA.SaveNow`·`RuneSet` 등)과 시험 지급(`bGrantTestEquipment`·`bGrantTestItems`)은 `!UE_BUILD_SHIPPING`으로 빠지고, 설정 값도 false다. `BP_PlayerChar`의 `bApplyTestLoadout` = false·`TestStartingItems` 비움. |
+
 ---
 
 ## 클래스 구조
@@ -640,6 +649,7 @@ UAttributeSet
 | `/Game/RA/Town/Training/BP_Town_TrainingDummy` · `DT_Town_TrainingDummy_Stats` | `ATrainingDummyChar` · `UDataTable` | `BP_Test_RuneEffects_Dummy` 복제 후 부모를 `ATrainingDummyChar`로 바꿈(체력 2000, `Team.Enemy`, 이동 0, 회복 0.5초·100%). 통계 테이블은 테스트 것 복제(CSV 원본 없음) |
 | `/Game/RA/Town/Lvl_Town` (M3-2 추가) | (레벨) | `TrainingZoneVol_0`(-1000, -1300, 300, `ZoneBox` 800×600×300 반경 → X −1800~−200, Y −1900~−700), `TutorialDefinition` = `DA_Tutorial_Training`, 시작 지점 `TargetPoint_0`(-1000, -950, 92, Yaw −90), 허수아비 2개(-1200, -1550)·(-800, -1600). 훈련장 구역 표시(바닥·이름표)는 없다 |
 | `/Game/RA/Test/019_TrainingFeedback/*` | 테스트 019 | `Lvl_Test_TrainingFeedback`(`Lvl_Town` 복제, 훈련장 포함, GameMode Override = `GM_Test_TrainingFeedback`), `GM_Test_TrainingFeedback`(`GM_Town` 복제: `BP_PlayerChar`·`PC_Player_Town`). PIE는 저장을 쓰지 않아(`bUseSaveInEditor` false) 매번 새 게임 → 튜토리얼이 시작된다 |
+| `/Game/RA/Test/020_Extensibility/*` | 테스트 020 | 확장성 테스트(M3-3): `DA_Dungeon_Dummy`·`DT_Dungeon_Dummy_GridPreset`·`DT_Dungeon_Dummy_Enemy`·`DA_Weapon_Dummy`(위 "확장성 테스트와 패키징"), `Lvl_Test_Extensibility`(`Lvl_OldMine` 복제: 그리드 액터 `Dungeon` = 더미 던전, MapSeed 무작위, GameMode Override = `GM_Test_Extensibility`), `GM_Test_Extensibility`(`GM_Default` 복제, Pawn = `BP_Test_Extensibility_Player`, PC `PC_Player`), `BP_Test_Extensibility_Player`(`BP_Test_WeaponSocket_Player` 복제: `bApplyTestLoadout`, 희귀 더미 대검 + 영구 파쇄·돌풍, 일반 판금). 패키지에는 들어가지 않는다 |
 | `/Game/RA/Rune/DA_RuneChoicePool_OldMine` | `URuneChoicePoolDA` | `Entries` = 룬 6종(`DA_Rune_Break` 비중 0.5, `DA_Rune_Guard`·`DA_Rune_Fire`·`DA_Rune_Gust`·`DA_Rune_Lightning`·`DA_Rune_Vampire` 각 1.0), `ChoiceCount` 3, `bExcludeMaxStacked` true |
 | `/Game/RA/Rune/Shrine/BP_RuneShrineAct` | `ARuneShrineAct` | 기본 모습(엔진 원뿔 — 표식 원기둥과 구분, 조사 반경 250). `DT_Dungeon_OldMine_Discovery` `RuneShrine` 행의 `ActorClass` |
 | `/Game/RA/Test/010_RuneChoice/GM_Test_RuneChoice` | `ARAGM` | `DefaultPawnClass` = `BP_PlayerChar`, `PlayerControllerClass` = `PC_Player`(재사용) |
