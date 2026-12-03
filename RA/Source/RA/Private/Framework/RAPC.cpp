@@ -20,6 +20,8 @@
 #include "EnhancedInputComponent.h"
 #include "EnhancedInputSubsystems.h"
 #include "Engine/LocalPlayer.h"
+#include "Engine/GameViewportClient.h"
+#include "UnrealClient.h"
 #include "Engine/World.h"
 #include "GameFramework/Pawn.h"
 #include "GAS/RAGameplayTags.h"
@@ -27,6 +29,7 @@
 #include "Interface/InteractIntf.h"
 #include "Data/QuestDefinitionDA.h"
 #include "Subsystem/ExpeditionSubsys.h"
+#include "Subsystem/GameOptionSubsys.h"
 #include "Subsystem/QuestSubsys.h"
 #include "Subsystem/TutorialSubsys.h"
 #include "Widget/QuestCompleteWdgt.h"
@@ -39,77 +42,51 @@
 
 ARAPC::ARAPC()
 {
-	bShowMouseCursor = true;
-	FaceCursorBlockedTags.AddTag(RATags::State_AimLocked);
+	bShowMouseCursor = false;
+	AimTurnBlockedTags.AddTag(RATags::State_AimLocked);
 }
 
 void ARAPC::PlayerTick(float DeltaTime)
 {
 	Super::PlayerTick(DeltaTime);
-
-	if (bFaceCursor && !IsInputLocked() && !SystemMenuWidget && !IsReportOpen())
-	{
-		UpdateFaceCursor(DeltaTime);
-	}
 	UpdateInteractPrompt();
 }
 
-void ARAPC::UpdateFaceCursor(float DeltaTime)
+float ARAPC::GetAimYaw() const
 {
-	APawn* ControlledPawn = GetPawn();
-	if (!ControlledPawn)
-	{
-		return;
-	}
-
-	if (const UAbilitySystemComponent* ASC = UAbilitySystemBlueprintLibrary::GetAbilitySystemComponent(ControlledPawn))
-	{
-		if (ASC->HasAnyMatchingGameplayTags(FaceCursorBlockedTags))
-		{
-			return;
-		}
-	}
-
-	float AimYaw = 0.f;
-	if (!GetCursorAimYaw(AimYaw))
-	{
-		return;
-	}
-
-	const FRotator Current = ControlledPawn->GetActorRotation();
-	const FRotator Target(0.f, AimYaw, 0.f);
-	const FRotator NewRotation = FaceCursorRotationRate > 0.f
-		? FMath::RInterpConstantTo(Current, Target, DeltaTime, FaceCursorRotationRate)
-		: Target;
-	ControlledPawn->SetActorRotation(NewRotation);
+	return GetControlRotation().Yaw;
 }
 
-bool ARAPC::GetCursorAimYaw(float& OutYaw) const
+void ARAPC::OnLook(const FInputActionValue& Value)
 {
-	const APawn* ControlledPawn = GetPawn();
-	FVector RayOrigin;
-	FVector RayDirection;
-	if (!ControlledPawn || !DeprojectMousePositionToWorld(RayOrigin, RayDirection) || FMath::IsNearlyZero(RayDirection.Z))
+	if (IsInputLocked() || IsCursorScreenOpen())
 	{
-		return false;
+		return;
+	}
+	const FVector2D Axis = Value.Get<FVector2D>();
+	if (Axis.IsNearlyZero())
+	{
+		return;
 	}
 
-	// 폰 높이의 수평면과 커서 광선의 교점을 조준 지점으로 쓴다.
-	const FVector PawnLocation = ControlledPawn->GetActorLocation();
-	const double T = (PawnLocation.Z - RayOrigin.Z) / RayDirection.Z;
-	if (T <= 0.0)
+	float Scale = LookSensitivity;
+	if (const UGameOptionSubsys* Options = UGameOptionSubsys::Get(this))
 	{
-		return false;
+		Scale *= Options->GetMouseSensitivityScale();
 	}
 
-	const FVector ToCursor = (RayOrigin + RayDirection * T - PawnLocation).GetSafeNormal2D();
-	if (ToCursor.IsNearlyZero())
-	{
-		return false;
-	}
+	FRotator Rotation = GetControlRotation();
+	Rotation.Yaw = FRotator::NormalizeAxis(Rotation.Yaw + Axis.X * Scale);
+	const float PitchDelta = Axis.Y * Scale * (bInvertLookY ? -1.f : 1.f);
+	Rotation.Pitch = FMath::Clamp(FRotator::NormalizeAxis(Rotation.Pitch) + PitchDelta, CameraPitchMin, CameraPitchMax);
+	Rotation.Roll = 0.f;
+	SetControlRotation(Rotation);
+}
 
-	OutYaw = ToCursor.Rotation().Yaw;
-	return true;
+bool ARAPC::IsCursorScreenOpen() const
+{
+	return (MapWidget && MapWidget->IsInViewport()) || IsFacilityOpen() || IsReportOpen() || QuestCompleteWidget
+		|| IsRuneChoiceOpen() || IsReplaceOpen() || SystemMenuWidget;
 }
 
 void ARAPC::BeginPlay()
@@ -186,6 +163,10 @@ void ARAPC::SetupInputComponent()
 		{
 			Input->BindAction(QuickSlotActions[Index], ETriggerEvent::Started, this, &ARAPC::OnQuickSlot, Index + 1);
 		}
+	}
+	if (LookAction)
+	{
+		Input->BindAction(LookAction, ETriggerEvent::Triggered, this, &ARAPC::OnLook);
 	}
 	if (MoveAction)
 	{
@@ -278,9 +259,8 @@ void ARAPC::OnAttack()
 		return;
 	}
 
-	// 클릭한 순간의 커서 방향. 구할 수 없으면 지금 바라보는 방향을 쓴다.
-	float AimYaw = ControlledPawn->GetActorRotation().Yaw;
-	GetCursorAimYaw(AimYaw);
+	// 클릭한 순간의 카메라 Yaw 방향 (3인칭, 2026-12-03).
+	const float AimYaw = GetAimYaw();
 
 	// 콤보가 이미 진행 중이면 다음 타를 예약하고(방향은 그 타가 시작될 때 적용), 아니면 그 방향으로 돌고 새로 시작한다.
 	if (ASC->HasMatchingGameplayTag(RATags::Ability_Combo))
@@ -293,7 +273,7 @@ void ARAPC::OnAttack()
 		return;
 	}
 
-	if (!ASC->HasAnyMatchingGameplayTags(FaceCursorBlockedTags) && !ASC->HasMatchingGameplayTag(RATags::State_Dodging))
+	if (!ASC->HasAnyMatchingGameplayTags(AimTurnBlockedTags) && !ASC->HasMatchingGameplayTag(RATags::State_Dodging))
 	{
 		ControlledPawn->SetActorRotation(FRotator(0.f, AimYaw, 0.f));
 	}
@@ -349,10 +329,12 @@ void ARAPC::OnToggleMap()
 	if (MapWidget->IsInViewport())
 	{
 		MapWidget->RemoveFromParent();
+		ApplyGameInputMode();
 	}
 	else
 	{
 		MapWidget->AddToViewport(MapWidgetZOrder);
+		ApplyUIInputMode(nullptr);
 		if (MapWidget->IsInViewport())
 		{
 			if (UTutorialSubsys* Tutorial = GetWorld()->GetSubsystem<UTutorialSubsys>())
@@ -370,6 +352,7 @@ bool ARAPC::CloseMap()
 		return false;
 	}
 	MapWidget->RemoveFromParent();
+	ApplyGameInputMode();
 	return true;
 }
 
@@ -503,12 +486,7 @@ void ARAPC::HandleRuneChoiceRequested(const FRuneChoiceRequest& Request)
 	}
 	RuneChoiceWidget->SetRequest(Request);
 
-	FInputModeGameAndUI InputMode;
-	InputMode.SetWidgetToFocus(RuneChoiceWidget->TakeWidget());
-	InputMode.SetHideCursorDuringCapture(false);
-	InputMode.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock);
-	SetInputMode(InputMode);
-	SetShowMouseCursor(true);
+	ApplyUIInputMode(RuneChoiceWidget);
 	if (bPauseWhileRuneChoice)
 	{
 		SetPause(true);
@@ -534,12 +512,41 @@ void ARAPC::HandleRuneChoiceResolved(UObject* Source, URuneDefinitionDA* Chosen)
 
 void ARAPC::ApplyGameInputMode()
 {
-	// 커서 조준을 위해 커서를 늘 보이고, 클릭 중에도 숨기거나 뷰포트에 가두지 않는다.
+	if (IsCursorScreenOpen())
+	{
+		// 아직 떠 있는 화면이 있으면 커서를 유지한다(포커스는 그 화면이 가진 그대로).
+		FInputModeGameAndUI InputMode;
+		InputMode.SetHideCursorDuringCapture(false);
+		InputMode.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock);
+		SetInputMode(InputMode);
+		SetShowMouseCursor(true);
+		return;
+	}
+	// 3인칭: 커서를 숨기고 마우스는 카메라 회전에 쓴다.
+	SetInputMode(FInputModeGameOnly());
+	SetShowMouseCursor(false);
+}
+
+void ARAPC::ApplyUIInputMode(UUserWidget* Screen)
+{
 	FInputModeGameAndUI InputMode;
+	if (Screen)
+	{
+		InputMode.SetWidgetToFocus(Screen->TakeWidget());
+	}
 	InputMode.SetHideCursorDuringCapture(false);
 	InputMode.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock);
 	SetInputMode(InputMode);
 	SetShowMouseCursor(true);
+	if (ULocalPlayer* LocalPlayer = GetLocalPlayer())
+	{
+		// 숨겨 두었던 커서가 화면 가운데에서 나오게 한다.
+		if (LocalPlayer->ViewportClient && LocalPlayer->ViewportClient->Viewport)
+		{
+			const FIntPoint Size = LocalPlayer->ViewportClient->Viewport->GetSizeXY();
+			SetMouseLocation(Size.X / 2, Size.Y / 2);
+		}
+	}
 }
 
 bool ARAPC::IsRuneChoiceOpen() const
@@ -553,6 +560,11 @@ void ARAPC::OnPossess(APawn* InPawn)
 {
 	Super::OnPossess(InPawn);
 	BindInventory(InPawn);
+	if (InPawn)
+	{
+		// 카메라는 폰 정면에서 시작한다.
+		SetControlRotation(FRotator(FMath::Clamp(InitialCameraPitch, CameraPitchMin, CameraPitchMax), InPawn->GetActorRotation().Yaw, 0.f));
+	}
 }
 
 void ARAPC::BindInventory(APawn* InPawn)
@@ -600,12 +612,7 @@ void ARAPC::HandlePickupBlocked(ALootDropAct* Drop)
 	ReplaceWidget->AddToViewport(ReplaceWidgetZOrder);
 	ReplaceWidget->Open(BoundInventory.Get(), Drop);
 
-	FInputModeGameAndUI InputMode;
-	InputMode.SetWidgetToFocus(ReplaceWidget->TakeWidget());
-	InputMode.SetHideCursorDuringCapture(false);
-	InputMode.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock);
-	SetInputMode(InputMode);
-	SetShowMouseCursor(true);
+	ApplyUIInputMode(ReplaceWidget);
 	if (bPauseWhileReplace)
 	{
 		SetPause(true);
@@ -817,12 +824,7 @@ bool ARAPC::OpenFacilityScreen(ATownFacilityAct* Facility)
 	FacilityWidget->AddToViewport(FacilityWidgetZOrder);
 	FacilityWidget->SetFacility(Facility);
 
-	FInputModeGameAndUI InputMode;
-	InputMode.SetWidgetToFocus(FacilityWidget->TakeWidget());
-	InputMode.SetHideCursorDuringCapture(false);
-	InputMode.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock);
-	SetInputMode(InputMode);
-	SetShowMouseCursor(true);
+	ApplyUIInputMode(FacilityWidget);
 	if (bPauseWhileFacility)
 	{
 		SetPause(true);
@@ -1023,13 +1025,7 @@ void ARAPC::FocusScreen(UUserWidget* Screen)
 	{
 		return;
 	}
-	const TSharedRef<SWidget> FocusWidget = Screen->TakeWidget();
-	FInputModeGameAndUI InputMode;
-	InputMode.SetWidgetToFocus(FocusWidget);
-	InputMode.SetHideCursorDuringCapture(false);
-	InputMode.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock);
-	SetInputMode(InputMode);
-	SetShowMouseCursor(true);
+	ApplyUIInputMode(Screen);
 	UpdateInteractPrompt();
 }
 

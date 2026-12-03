@@ -34,26 +34,32 @@ APlayerChar::APlayerChar()
 	// Set size for player capsule
 	GetCapsuleComponent()->InitCapsuleSize(42.f, 96.0f);
 
-	// Don't rotate character to camera direction
+	// 캐릭터는 카메라(컨트롤러) 방향으로 돌지 않고 이동 방향을 본다. 공격 방향은 ARAPC가 카메라 Yaw로 돌린다.
 	bUseControllerRotationPitch = false;
 	bUseControllerRotationYaw = false;
 	bUseControllerRotationRoll = false;
 
-	// Configure character movement
-	// Facing is driven by ARAPC (mouse cursor), not by movement direction
-	GetCharacterMovement()->bOrientRotationToMovement = false;
-	GetCharacterMovement()->RotationRate = FRotator(0.f, 640.f, 0.f);
+	GetCharacterMovement()->bOrientRotationToMovement = true;
+	GetCharacterMovement()->RotationRate = FRotator(0.f, 720.f, 0.f);
 	GetCharacterMovement()->bConstrainToPlane = true;
 	GetCharacterMovement()->bSnapToPlaneAtStart = true;
 
-	// Create the camera boom component
+	// 3인칭 카메라 붐: 컨트롤러 회전을 따른다. 수치는 BP 기본값에서 조정한다.
 	CameraBoom = CreateDefaultSubobject<USpringArmComponent>(TEXT("CameraBoom"));
 
 	CameraBoom->SetupAttachment(RootComponent);
-	CameraBoom->SetUsingAbsoluteRotation(true);
-	CameraBoom->TargetArmLength = 800.f;
-	CameraBoom->SetRelativeRotation(FRotator(-60.f, 0.f, 0.f));
+	CameraBoom->SetUsingAbsoluteRotation(false);
+	CameraBoom->bUsePawnControlRotation = true;
+	CameraBoom->bInheritPitch = true;
+	CameraBoom->bInheritYaw = true;
+	CameraBoom->bInheritRoll = false;
+	CameraBoom->TargetArmLength = 450.f;
+	CameraBoom->SetRelativeRotation(FRotator::ZeroRotator);
+	CameraBoom->TargetOffset = FVector(0.f, 0.f, 90.f);
+	CameraBoom->SocketOffset = FVector(0.f, 0.f, 0.f);
 	CameraBoom->bDoCollisionTest = false;
+	CameraBoom->bEnableCameraLag = true;
+	CameraBoom->CameraLagSpeed = 14.f;
 
 	// Create the camera component
 	TopDownCameraComponent = CreateDefaultSubobject<UCameraComponent>(TEXT("TopDownCamera"));
@@ -70,7 +76,19 @@ void APlayerChar::BeginPlay()
 {
 	Super::BeginPlay();
 
-	// stub
+	bDefaultOrientToMovement = GetCharacterMovement()->bOrientRotationToMovement;
+	if (UAbilitySystemComponent* ASC = GetAbilitySystemComponent())
+	{
+		ASC->RegisterGameplayTagEvent(RATags::State_AimLocked, EGameplayTagEventType::NewOrRemoved)
+			.AddUObject(this, &APlayerChar::HandleAimLockedChanged);
+		HandleAimLockedChanged(RATags::State_AimLocked, ASC->GetTagCount(RATags::State_AimLocked));
+	}
+}
+
+void APlayerChar::HandleAimLockedChanged(const FGameplayTag Tag, int32 NewCount)
+{
+	// 공격 중(방향 고정)에는 이동 입력이 남아 있어도 그쪽으로 돌지 않는다.
+	GetCharacterMovement()->bOrientRotationToMovement = bDefaultOrientToMovement && NewCount <= 0;
 }
 
 void APlayerChar::Tick(float DeltaSeconds)

@@ -32,6 +32,18 @@ void UGameOptionSubsys::SetCameraShakeScale(float NewScale)
 	OnGameOptionsChanged.Broadcast();
 }
 
+void UGameOptionSubsys::SetMouseSensitivityScale(float NewScale)
+{
+	NewScale = FMath::Clamp(NewScale, MouseSensitivityMin, MouseSensitivityMax);
+	if (FMath::IsNearlyEqual(MouseSensitivityScale, NewScale))
+	{
+		return;
+	}
+	MouseSensitivityScale = NewScale;
+	SaveConfig();
+	OnGameOptionsChanged.Broadcast();
+}
+
 UGameOptionSubsys* UGameOptionSubsys::Get(const UObject* WorldContext)
 {
 	const UWorld* World = WorldContext ? WorldContext->GetWorld() : nullptr;

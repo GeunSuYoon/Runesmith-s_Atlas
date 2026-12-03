@@ -13,7 +13,12 @@ class UInventoryComp;
 class UEquipmentComp;
 
 /**
- *  A controllable top-down perspective character
+ * 플레이어 캐릭터 (3인칭, 2026-12-03 사용자 결정: 쿼터뷰 → 마우스로 도는 3인칭).
+ * - 카메라: CameraBoom(스프링 암)이 컨트롤러 회전(ARAPC가 마우스로 돌린다)을 따른다. 길이·높이(TargetOffset)·어깨 오프셋(SocketOffset)·
+ *   지연은 BP_PlayerChar의 CameraBoom 기본값에서 바꾼다. 벽 충돌 검사는 끈다(사용자 결정: 벽을 통과해 보인다).
+ * - 방향: 이동 방향을 바라본다(CharacterMovement bOrientRotationToMovement, BP에서 끌 수 있다).
+ *   State.AimLocked(공격 중 방향 고정)가 붙어 있는 동안은 이동 입력으로 돌지 않는다(BeginPlay에서 태그 이벤트 구독).
+ *   공격 방향은 ARAPC가 카메라 Yaw로 정한다.
  */
 UCLASS(abstract)
 class APlayerChar : public ACombatChar
@@ -92,6 +97,12 @@ private:
 	FTimerHandle RescueTimerHandle;
 
 	void UpdateImpactZoom();
+
+	/** State.AimLocked가 붙거나 떨어지면 이동 방향으로 도는 것을 끄고 켠다 */
+	void HandleAimLockedChanged(const FGameplayTag Tag, int32 NewCount);
+
+	/** BeginPlay 때 이동 컴포넌트의 bOrientRotationToMovement (BP 값) */
+	bool bDefaultOrientToMovement = true;
 
 	/** 줌을 시작하기 전 붐 길이 (진행 중일 때만 유효) */
 	float ZoomBaseArmLength = 0.f;
