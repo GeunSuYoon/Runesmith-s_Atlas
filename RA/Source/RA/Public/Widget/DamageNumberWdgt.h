@@ -13,6 +13,7 @@ class UTextBlock;
  * 동작 계약
  * - Setup(월드 위치, 피해량): DamageText = DamageFormat({Damage}, 올림 정수), 가로로 ±RandomOffsetX 흩뜨린다.
  * - NativeTick: 월드 위치를 화면에 투영하고 RiseSpeed(px/초)만큼 위로 올리며, Lifetime 뒤쪽 FadeRatio 구간에서 투명해진다.
+ * - 동시에 여러 번 맞으면 ARAPC가 넘긴 StackIndex만큼 StackSpacing px 위에서 시작한다.
  *   Lifetime이 지나거나 화면 밖이면 스스로 뷰포트에서 빠진다. 마우스를 받지 않는다.
  */
 UCLASS(Abstract)
@@ -21,7 +22,12 @@ class RA_API UDamageNumberWdgt : public UUserWidget
 	GENERATED_BODY()
 
 public:
-	void Setup(const FVector& InWorldLocation, float Damage);
+	/** StackIndex = 같은 자리에 거의 동시에 뜬 숫자 중 몇 번째인지(ARAPC가 센다). StackSpacing px씩 위로 올려 겹치지 않게 한다 */
+	void Setup(const FVector& InWorldLocation, float Damage, int32 InStackIndex = 0);
+
+	const FVector& GetWorldLocation() const { return WorldLocation; }
+	float GetAge() const { return Age; }
+	int32 GetStackIndex() const { return StackIndex; }
 
 protected:
 	virtual void NativeConstruct() override;
@@ -50,10 +56,15 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "DamageNumber", meta = (ClampMin = "0", ClampMax = "1"))
 	float FadeRatio = 0.4f;
 
+	/** 동시에 뜬 숫자 하나당 위로 올리는 거리 (화면 px, 2026-12-03 사용자 요청: 겹쳐 보임) */
+	UPROPERTY(EditDefaultsOnly, Category = "DamageNumber", meta = (ClampMin = "0"))
+	float StackSpacing = 26.f;
+
 private:
 	void UpdatePosition();
 
 	FVector WorldLocation = FVector::ZeroVector;
 	float OffsetX = 0.f;
 	float Age = 0.f;
+	int32 StackIndex = 0;
 };

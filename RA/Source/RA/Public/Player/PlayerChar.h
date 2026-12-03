@@ -19,6 +19,9 @@ class UEquipmentComp;
  * - 방향: 이동 방향을 바라본다(CharacterMovement bOrientRotationToMovement, BP에서 끌 수 있다).
  *   State.AimLocked(공격 중 방향 고정)가 붙어 있는 동안은 이동 입력으로 돌지 않는다(BeginPlay에서 태그 이벤트 구독).
  *   공격 방향은 ARAPC가 카메라 Yaw로 정한다.
+ * - 가림 숨기기 (2026-12-03 사용자 요청): 매 틱 카메라 → 캐릭터(붐 TargetOffset 높이)로 OccluderTraceChannel 구 스윕을 최대 MaxOccluders번 이어 하며
+ *   막은 컴포넌트 중 폰이 아니고 맞은 면이 수직에 가까운(|법선 Z| <= OccluderMaxNormalZ, 바닥·천장 제외) 것을 SetHiddenInGame(true)로 숨긴다.
+ *   더 이상 가리지 않으면 되돌린다. 원래 숨어 있던 컴포넌트는 건드리지 않는다. bHideCameraOccluders로 끈다. EndPlay에 모두 되돌린다.
  */
 UCLASS(abstract)
 class APlayerChar : public ACombatChar
@@ -75,7 +78,28 @@ public:
 	 */
 	void PlayImpactZoom(float ZoomRatio, float InTime, float OutTime);
 
+	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
+
 protected:
+	/** 카메라와 캐릭터 사이를 가리는 벽을 숨긴다 */
+	UPROPERTY(EditDefaultsOnly, Category = "Camera|Occlusion")
+	bool bHideCameraOccluders = true;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Camera|Occlusion")
+	TEnumAsByte<ECollisionChannel> OccluderTraceChannel = ECC_Camera;
+
+	/** 스윕 구 반지름 (cm) */
+	UPROPERTY(EditDefaultsOnly, Category = "Camera|Occlusion", meta = (ClampMin = "0"))
+	float OccluderTraceRadius = 24.f;
+
+	/** 한 틱에 숨길 수 있는 최대 컴포넌트 수 */
+	UPROPERTY(EditDefaultsOnly, Category = "Camera|Occlusion", meta = (ClampMin = "1"))
+	int32 MaxOccluders = 6;
+
+	/** 맞은 면 법선의 |Z|가 이보다 크면(바닥·천장) 숨기지 않는다 */
+	UPROPERTY(EditDefaultsOnly, Category = "Camera|Occlusion", meta = (ClampMin = "0", ClampMax = "1"))
+	float OccluderMaxNormalZ = 0.7f;
+
 	/**
 	 * 구출 사망 시작 (M2-6, 본문 T031). ACombatChar가 체력 0일 때 한 번 부른다(State.Dead는 이미 붙어 있다).
 	 * 1. Super::HandleDeath
@@ -97,6 +121,12 @@ private:
 	FTimerHandle RescueTimerHandle;
 
 	void UpdateImpactZoom();
+
+	void UpdateCameraOccluders();
+	void RestoreAllOccluders();
+
+	/** 지금 숨겨 둔 컴포넌트 */
+	TSet<TWeakObjectPtr<UPrimitiveComponent>> HiddenOccluders;
 
 	/** State.AimLocked가 붙거나 떨어지면 이동 방향으로 도는 것을 끄고 켠다 */
 	void HandleAimLockedChanged(const FGameplayTag Tag, int32 NewCount);

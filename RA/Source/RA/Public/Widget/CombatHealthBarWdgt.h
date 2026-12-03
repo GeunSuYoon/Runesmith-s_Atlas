@@ -18,6 +18,7 @@ class UTextBlock;
  * - SetTarget: 이전 구독 해제 → 대상 ASC의 Health·MaxHealth·Shield 변경 델리게이트 구독 → UpdateBar. nullptr이면 해제만.
  * - UpdateBar: HealthBar = Health / MaxHealth, ShieldBar(있으면) = Shield / MaxHealth(방어막이 0이면 숨김),
  *   HealthText(있으면) = HealthFormat({Health} {MaxHealth} {Shield}, 올림 정수). 대상이 State.Dead면 bHideWhenDead일 때 숨긴다.
+ * - 대상에 묶여 있는데 최대 체력이 아직 0이면(폰 BeginPlay의 능력치 초기화 전, 2026-12-03 "0/0" 수정) 매 틱 UpdateBar를 다시 부른다.
  * - 마우스를 받지 않는다(HitTestInvisible). 수치·문구·색은 WBP 기본값에서 바꾼다.
  */
 UCLASS(Abstract)
@@ -69,4 +70,7 @@ private:
 	FDelegateHandle HealthHandle;
 	FDelegateHandle MaxHealthHandle;
 	FDelegateHandle ShieldHandle;
+
+	/** 마지막으로 그린 최대 체력. 0이면 아직 능력치 초기화 전(InitStats는 변경 델리게이트를 부르지 않는다)이라 NativeTick에서 다시 읽는다 */
+	float ShownMaxHealth = 0.f;
 };

@@ -34,6 +34,10 @@ void UCombatHealthBarWdgt::NativeTick(const FGeometry& MyGeometry, float InDelta
 	{
 		SetTarget(GetOwningPlayerPawn());
 	}
+	else if (BoundASC.IsValid() && ShownMaxHealth <= 0.f)
+	{
+		UpdateBar();
+	}
 }
 
 void UCombatHealthBarWdgt::SetTarget(AActor* InTarget)
@@ -75,6 +79,7 @@ void UCombatHealthBarWdgt::UpdateBar()
 	const float Health = ASC ? ASC->GetNumericAttribute(UStatAttrSet::GetHealthAttribute()) : 0.f;
 	const float MaxHealth = ASC ? ASC->GetNumericAttribute(UStatAttrSet::GetMaxHealthAttribute()) : 0.f;
 	const float Shield = ASC ? ASC->GetNumericAttribute(UStatAttrSet::GetShieldAttribute()) : 0.f;
+	ShownMaxHealth = MaxHealth;
 
 	if (bHideWhenDead)
 	{

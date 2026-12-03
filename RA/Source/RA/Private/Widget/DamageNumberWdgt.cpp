@@ -10,8 +10,9 @@ void UDamageNumberWdgt::NativeConstruct()
 	SetAlignmentInViewport(FVector2D(0.5f, 1.f));
 }
 
-void UDamageNumberWdgt::Setup(const FVector& InWorldLocation, float Damage)
+void UDamageNumberWdgt::Setup(const FVector& InWorldLocation, float Damage, int32 InStackIndex)
 {
+	StackIndex = FMath::Max(0, InStackIndex);
 	WorldLocation = InWorldLocation;
 	OffsetX = FMath::FRandRange(-RandomOffsetX, RandomOffsetX);
 	Age = 0.f;
@@ -50,5 +51,6 @@ void UDamageNumberWdgt::UpdatePosition()
 	}
 	ScreenPos.X += OffsetX;
 	ScreenPos.Y -= RiseSpeed * Age;
+	ScreenPos.Y -= StackSpacing * StackIndex;
 	SetPositionInViewport(ScreenPos, false);
 }

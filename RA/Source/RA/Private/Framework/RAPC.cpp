@@ -646,10 +646,29 @@ void ARAPC::ShowDamageNumber(FVector WorldLocation, float Damage)
 	{
 		return;
 	}
+
+	// 같은 자리에 거의 동시에 뜬 숫자가 쓰는 줄을 피해 가장 낮은 빈 줄에 놓는다.
+	ActiveDamageNumbers.RemoveAll([](const UDamageNumberWdgt* Number) { return !Number || !Number->IsInViewport(); });
+	TSet<int32> UsedRows;
+	for (const UDamageNumberWdgt* Number : ActiveDamageNumbers)
+	{
+		if (Number->GetAge() <= DamageNumberStackWindow
+			&& FVector::DistSquared(Number->GetWorldLocation(), WorldLocation) <= FMath::Square(DamageNumberStackRadius))
+		{
+			UsedRows.Add(Number->GetStackIndex());
+		}
+	}
+	int32 Row = 0;
+	while (UsedRows.Contains(Row))
+	{
+		++Row;
+	}
+
 	if (UDamageNumberWdgt* Number = CreateWidget<UDamageNumberWdgt>(this, DamageNumberClass))
 	{
 		Number->AddToViewport(DamageNumberZOrder);
-		Number->Setup(WorldLocation, Damage);
+		Number->Setup(WorldLocation, Damage, Row);
+		ActiveDamageNumbers.Add(Number);
 	}
 }
 

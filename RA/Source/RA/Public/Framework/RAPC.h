@@ -208,7 +208,7 @@ protected:
 	float CameraPitchMin = -60.f;
 
 	UPROPERTY(EditDefaultsOnly, Category = "Camera", meta = (ClampMin = "-89", ClampMax = "89"))
-	float CameraPitchMax = 25.f;
+	float CameraPitchMax = 5.f;
 
 	/** 폰을 잡을 때 카메라 Pitch (Yaw는 폰 정면) */
 	UPROPERTY(EditDefaultsOnly, Category = "Camera", meta = (ClampMin = "-89", ClampMax = "89"))
@@ -320,6 +320,16 @@ protected:
 
 	UPROPERTY(EditDefaultsOnly, Category = "UI")
 	int32 DamageNumberZOrder = 2;
+
+	/** 이 거리(cm) 안에서 DamageNumberStackWindow초 안에 뜬 숫자끼리는 서로 다른 줄(StackIndex)에 놓는다 (2026-12-03 겹침 수정) */
+	UPROPERTY(EditDefaultsOnly, Category = "UI", meta = (ClampMin = "0"))
+	float DamageNumberStackRadius = 150.f;
+
+	UPROPERTY(EditDefaultsOnly, Category = "UI", meta = (ClampMin = "0"))
+	float DamageNumberStackWindow = 0.5f;
+
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<UDamageNumberWdgt>> ActiveDamageNumbers;
 
 	/** 상호작용 안내 위젯 (WBP_HUD_InteractPrompt). 비우면 띄우지 않는다 */
 	UPROPERTY(EditDefaultsOnly, Category = "UI")
