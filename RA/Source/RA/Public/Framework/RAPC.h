@@ -22,6 +22,7 @@ class UExpeditionReportWdgt;
 class UQuestCompleteWdgt;
 class UQuestDefinitionDA;
 class USystemMenuWdgt;
+class UDamageNumberWdgt;
 struct FInputActionValue;
 
 /**
@@ -152,6 +153,10 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Input")
 	bool IsMapInputEnabled() const { return bMapInputEnabled; }
 
+	/** 피해 숫자를 월드 위치에 띄운다 (DamageNumberClass, 비우면 없음, 2026-12-03 사용자 요청). ACombatChar가 피해를 받을 때 부른다 */
+	UFUNCTION(BlueprintCallable, Category = "UI")
+	void ShowDamageNumber(FVector WorldLocation, float Damage);
+
 	// ---- 시스템 메뉴 (M3-2, 본문 T037) ----
 
 	/** 시스템 메뉴를 연다. 클래스가 없거나 다른 화면이 떠 있거나 쓰러짐·연출 중이면 false (계약은 클래스 주석) */
@@ -279,12 +284,26 @@ protected:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Input")
 	bool bMapInputEnabled = true;
 
+	/**
+	 * true면 bCombatInputEnabled가 꺼져 있어도 퀵슬롯 1·2·3을 쓴다 (2026-12-03 사용자 요청: 거점에서도 퀵슬롯이 보이고 쓰인다.
+	 * 튜토리얼 마지막 단계가 훈련장 밖에서도 끝나게). 쓸 수 없는 아이템(귀환 부적·조명탄)은 어빌리티가 거절한다
+	 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Input")
+	bool bQuickSlotAlwaysEnabled = false;
+
 	/** BeginPlay에 만들어 늘 띄우는 위젯 (거점: WBP_Town_HUD). 퀵슬롯 바와 별개 */
 	UPROPERTY(EditDefaultsOnly, Category = "UI")
 	TArray<TSubclassOf<UUserWidget>> HUDWidgetClasses;
 
 	UPROPERTY(EditDefaultsOnly, Category = "UI")
 	int32 HUDWidgetZOrder = 1;
+
+	/** 피해 숫자 위젯 (WBP_HUD_DamageNumber, 부모 UDamageNumberWdgt). 비우면 띄우지 않는다 */
+	UPROPERTY(EditDefaultsOnly, Category = "UI")
+	TSubclassOf<UDamageNumberWdgt> DamageNumberClass;
+
+	UPROPERTY(EditDefaultsOnly, Category = "UI")
+	int32 DamageNumberZOrder = 2;
 
 	/** 상호작용 안내 위젯 (WBP_HUD_InteractPrompt). 비우면 띄우지 않는다 */
 	UPROPERTY(EditDefaultsOnly, Category = "UI")

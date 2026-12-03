@@ -137,6 +137,13 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Expedition")
 	bool CanDepart() const;
 
+	/**
+	 * 이 던전의 새 지도 가격 (2026-12-03 사용자 결정): 던전 정의 NewMapPrice.
+	 * 단 NewMapFreeRule = WhenNoMaps이고 보관함·정산 대기에 지도가 하나도 없으면 0. StartNewExpedition이 이만큼 골드를 빼고, 모자라면 거절한다.
+	 */
+	UFUNCTION(BlueprintPure, Category = "Expedition")
+	int32 GetNewMapPrice(const UDungeonDefinitionDA* Dungeon) const;
+
 	// ---- 장비·영구 룬 (M2-2, 본문 T023) ----
 	//
 	// 동작 계약
@@ -199,6 +206,13 @@ protected:
 	int32 GetQuestReward(const UDungeonDefinitionDA* Dungeon, const FDungeonMapRecord& Record) const;
 
 private:
+	/**
+	 * 출정 목록(UExpeditionDS::ExpeditionDungeons) 중 NewMapFreeRule = GrantOnUnlock이고 아직 받지 않은 던전마다
+	 * 빈 지도(새 MapSeed, 기록 없음) 1장을 보관함에 넣고 FreeMapGrantedDungeons에 적는다. 보관함이 가득 차면 다음 기회로 미룬다.
+	 * 새 게임 초기화·저장 복원·보관 지도 판매 때 부른다. 브로드캐스트는 부른 쪽이 한다
+	 */
+	void GrantUnlockFreeMaps();
+
 	/** 레벨을 연다. 경로가 비었으면 false */
 	bool OpenLevel(const TSoftObjectPtr<UWorld>& Level) const;
 

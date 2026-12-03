@@ -91,6 +91,16 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "Combat")
 	FGameplayTagContainer MoveBlockedTags;
 
+	/**
+	 * true면 피해를 받을 때(메타 속성 Damage > 0) 첫 로컬 플레이어의 ARAPC::ShowDamageNumber로 피해 숫자를 띄운다
+	 * (2026-12-03 사용자 요청). 위치 = 액터 위치 + DamageNumberOffset. 플레이어 캐릭터 기본값은 false
+	 */
+	UPROPERTY(EditDefaultsOnly, Category = "Combat|UI")
+	bool bShowDamageNumbers = true;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Combat|UI")
+	FVector DamageNumberOffset = FVector(0.f, 0.f, 100.f);
+
 private:
 	void InitializeAbilitySystem();
 	void OnHealthChanged(const FOnAttributeChangeData& Data);

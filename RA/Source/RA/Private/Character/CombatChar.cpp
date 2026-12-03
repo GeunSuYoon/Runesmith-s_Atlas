@@ -2,6 +2,8 @@
 
 #include "AbilitySystemComponent.h"
 #include "Component/HitReactComp.h"
+#include "Framework/RAPC.h"
+#include "Kismet/GameplayStatics.h"
 #include "Abilities/GameplayAbility.h"
 #include "GameplayEffect.h"
 #include "GameplayEffectExtension.h"
@@ -82,6 +84,13 @@ void ACombatChar::InitializeAbilitySystem()
 			if (Data.GEModData && Data.NewValue > StatAttrSet->GetShield() && StatAttrSet->GetHealth() > 0.f)
 			{
 				LastDamageInstigator = Data.GEModData->EffectSpec.GetContext().GetOriginalInstigator();
+			}
+			if (bShowDamageNumbers && Data.GEModData && Data.NewValue > 0.f)
+			{
+				if (ARAPC* PC = Cast<ARAPC>(UGameplayStatics::GetPlayerController(this, 0)))
+				{
+					PC->ShowDamageNumber(GetActorLocation() + DamageNumberOffset, Data.NewValue);
+				}
 			}
 		});
 	AbilitySystemComp->GetGameplayAttributeValueChangeDelegate(UStatAttrSet::GetHealthAttribute())

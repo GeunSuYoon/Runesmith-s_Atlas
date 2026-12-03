@@ -14,6 +14,18 @@ class AEnemyChar;
 class UTexture2D;
 class URuneChoicePoolDA;
 
+/** 거점 "새 지도로 출정"을 무료로 할 수 있는 조건 (2026-12-03 사용자 결정) */
+UENUM(BlueprintType)
+enum class ENewMapFreeRule : uint8
+{
+	/** 늘 NewMapPrice를 낸다 */
+	None,
+	/** 보관함·정산 대기에 어느 던전 지도도 없으면 무료 (첫 던전: 지도를 모두 잃어도 다시 출정할 수 있게) */
+	WhenNoMaps,
+	/** 출정 목록(UExpeditionDS::ExpeditionDungeons)에 처음 열리면 빈 지도 1장을 보관함에 한 번 넣어 준다. 새 지도는 늘 유료 */
+	GrantOnUnlock
+};
+
 /**
  * 격자 프리셋 한 행. 던전 정의의 GridPresetTable에 들어간다.
  * MapSeed가 Weight 비율로 행 하나를 고르고, 그 행의 수치로 지형을 만든다.
@@ -294,6 +306,14 @@ public:
 	/** 지도 판매가: 부순 서로 다른 금 간 벽 하나당 골드. 지도에 지름길이 기록된 값어치다. */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Map Value", meta = (ClampMin = "0"))
 	int32 GoldPerOpenedWall = 0;
+
+	/** 거점에서 "새 지도로 출정"할 때 내는 골드 (2026-12-03 사용자 결정). 무료 조건은 NewMapFreeRule */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "New Map", meta = (ClampMin = "0"))
+	int32 NewMapPrice = 50;
+
+	/** 새 지도를 무료로 주는 조건. 첫 던전(옛 광산) = WhenNoMaps, 이후 지역 = GrantOnUnlock */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "New Map")
+	ENewMapFreeRule NewMapFreeRule = ENewMapFreeRule::GrantOnUnlock;
 
 	/**
 	 * true면 부순 금 간 벽이 지도에 남는다: 보관 지도로 재출정할 때 그 벽을 처음부터 통로로 짓는다.

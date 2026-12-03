@@ -151,7 +151,7 @@ void UTutorialSubsys::StartStep(int32 NewIndex)
 		const TArray<FItemStack> GrantItems = ActiveDefinition->Steps[StepIndex].GrantItems;
 		for (const FItemStack& Stack : GrantItems)
 		{
-			Inventory->AddItem(Stack.ItemId, Stack.Count);
+			Inventory->AddItemToQuickSlot(Stack.ItemId, Stack.Count);
 		}
 	}
 	OnTutorialChanged.Broadcast();

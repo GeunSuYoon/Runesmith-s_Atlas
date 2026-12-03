@@ -305,6 +305,17 @@ M1-4의 거점(폰 없는 UI 전용 화면 `UTownScreenWdgt`)을 **걸어 다니
 | 데이터만으로 안 되는 곳 | 무기 메시 부착 코드가 없어(알려진 제한) 새 무기도 메시가 보이지 않는다. 적 수치는 적 BP의 `EnemyData` 행 핸들에 묶여 있어 같은 적을 던전마다 다른 수치로 쓰려면 적 BP 자식을 하나 더 만든다(데이터 작업, 코드 수정 아님). 보스 체력 바는 적 BP의 `bIsBoss`일 때만 뜬다. |
 | 패키지 | Shipping으로 확인한다(사용자 결정). `Content/RA/Test/`는 `DirectoriesToNeverCook`으로 패키지에서 뺀다(사용자 결정 — AssetManager가 `/Game/RA` 전체를 AlwaysCook으로 스캔해 테스트 데이터 에셋까지 들어가던 문제). 본편 에셋은 테스트 폴더를 참조하지 않는다(통합 때 확인). 개발용 명령(`RA.GoFloor`·`RA.GiveTownItem`·`RA.GiveGold`·`RA.SaveDelete`·`RA.SaveNow`·`RuneSet` 등)과 시험 지급(`bGrantTestEquipment`·`bGrantTestItems`)은 `!UE_BUILD_SHIPPING`으로 빠지고, 설정 값도 false다. `BP_PlayerChar`의 `bApplyTestLoadout` = false·`TestStartingItems` 비움. |
 
+### 플레이 테스트 피드백 반영 (2026-12-03, M3-3, 사용자 요청·결정, 테스트 021)
+
+| 항목 | 결정 |
+| :--- | :--- |
+| 거점 퀵슬롯 | `PC_Player_Town.QuickSlotBarClass` = `WBP_HUD_QuickSlotBar`, `ARAPC::bQuickSlotAlwaysEnabled` = true(전투 입력이 꺼진 거점에서도 1·2·3). 쓸 수 없는 아이템(귀환 부적·조명탄)은 어빌리티가 거절한다. |
+| 튜토리얼 퀵슬롯 단계 | 지급 아이템을 `UInventoryComp::AddItemToQuickSlot`(소모품이면 빈 퀵슬롯부터)으로 넣는다. 전에는 배낭에 들어가 1을 눌러도 쓸 것이 없었고, 거점 전투 입력이 훈련장 밖에서 꺼져 단계가 끝나지 않았다. |
+| 금 간 벽 이펙트 | 무기 타 `HitFeedback`은 진영이 있는 대상에만 나온다(벽 제외). 벽은 상시 이펙트 `ACrackedWallAct::AmbientEffect`(나이아가라 컴포넌트, `BP_CrackedWallAct` = `NS_CrackedWall_Dust`, `FountainLightweight` 템플릿 임시)로 부술 수 있음을 보인다. |
+| 체력 표시 | `UCombatHealthBarWdgt` 하나: 플레이어 HUD `WBP_HUD_PlayerHealth`(`bFollowOwningPawn`, 왼쪽 아래, 체력 바 + 방어막 바 + 수치, `PC_Player`·`PC_Player_Town`의 `HUDWidgetClasses`), 적 머리 위 `WBP_Enemy_HealthBar`(`bHideWhenDead`, `AEnemyChar::HealthBarWidget` 화면 공간 위젯 컴포넌트 + `HealthBarWidgetClass`·`HealthBarHeight`, 보스는 화면 위 바만). 광산 적 5종 BP에 지정. |
+| 피해 숫자 | `ACombatChar::bShowDamageNumbers`(플레이어 false)면 메타 속성 `Damage` > 0일 때 `ARAPC::ShowDamageNumber` → `UDamageNumberWdgt`(`WBP_HUD_DamageNumber`, 떠오르며 사라짐: `Lifetime`·`RiseSpeed`·`RandomOffsetX`·`FadeRatio`). 방어막이 흡수한 피해도 포함한 들어온 피해량이다. 허수아비에도 뜬다. |
+| 새 지도 가격 (사용자 결정) | `UDungeonDefinitionDA::NewMapPrice`(기본 50G)·`NewMapFreeRule`. 옛 광산 = `WhenNoMaps`: 보관함·정산 대기에 **어느 던전 지도도** 없으면 무료. 이후 지역 = `GrantOnUnlock`(기본값): 출정 목록(`UExpeditionDS::ExpeditionDungeons`)에 처음 들어 있을 때 빈 지도(새 MapSeed) 1장을 보관함에 한 번 넣고 `FTownState::FreeMapGrantedDungeons`(저장)에 적는다 — 지역 해금 시스템이 생기면 출정 목록을 해금으로 거르는 곳에서 같은 함수(`GrantUnlockFreeMaps`)가 쓰인다. 보관함이 가득 차면 지도 판매 때 다시 시도한다. `StartNewExpedition`이 골드를 빼고 모자라면 거절, 출정 항목 문구 "{Dungeon} 새 지도로 출정 (50G)/(무료)". |
+
 ---
 
 ## 클래스 구조
@@ -403,6 +414,8 @@ UUserWidget
 ├ UQuestCompleteWdgt (abstract, 의뢰 완료 화면, 본문 T034)           Widget/QuestCompleteWdgt
 ├ UTutorialWdgt (abstract, 훈련장 튜토리얼 안내, 본문 T037)         Widget/TutorialWdgt
 ├ UTownMapGridWdgt (거점 간이 지도, NativePaint)                    Widget/TownMapGridWdgt
+├ UCombatHealthBarWdgt (abstract, 플레이어 HUD·적 머리 위 체력 바)     Widget/CombatHealthBarWdgt
+├ UDamageNumberWdgt (abstract, 떠오르는 피해 숫자)                   Widget/DamageNumberWdgt
 ├ USystemMenuWdgt (abstract, Esc 시스템 메뉴·조작 안내·설정, 본문 T037) Widget/SystemMenuWdgt
 └ URuneChoiceEntryWdgt (abstract, 3지선다 후보 하나)                Widget/RuneChoiceEntryWdgt
 
@@ -608,7 +621,7 @@ UAttributeSet
 | `/Game/RA/Recipe/DA_Recipe_*` | `URecipeDefinitionDA` | 14종: 망치·창·가죽·판금 일반/희귀, 영구 룬 6종(`DA_Recipe_Rune_<룬>`). 처음부터 해금 = 일반 망치·일반 가죽·일반 판금·룬 6종(룬은 `UnlockedRunes`로 막힘), 잠금 = 희귀 4종·일반 창(1번 의뢰). 골드·재료 T029 |
 | `/Game/RA/Town/DA_Shop_Town` | `UShopDefinitionDA` | "거점 상점". 진열 = 회복 물약·질긴 가죽·강철 주괴(0) → 룬 원석·탐지 조명탄(누적 120G) → 긴급 귀환 부적(300G). 아이템·장비 매입 |
 | `/Game/RA/Town/Facility/BP_TownFacilityAct_*` | `ATownFacilityAct` | `Storage`(창고 → `WBP_Town_Storage`), `Forge`(대장간 → `WBP_Town_Forge`), `Shop`(상점 → `WBP_Town_Shop`, `DA_Shop_Town`), `Depart`(출정 게시판 → `WBP_Town_Depart`). 레벨에 놓인 인스턴스에도 같은 값을 지정했다. 이름표 `NameplateWidget.WidgetClass` = `WBP_World_Label`(인스턴스에도) |
-| `/Game/RA/Town/PC_Player_Town` | `ARAPC` (`PC_Player` 복제) | `bCombatInputEnabled` = false(훈련장 볼륨 안에서만 켜짐), `bMapInputEnabled` = true(M3-2, `MapWidgetClass` = `WBP_Town_Map`), `HUDWidgetClasses` = `WBP_Town_HUD`·`WBP_HUD_Tutorial`, `QuickSlotBarClass` 비움, `ReportWidgetClass` = `WBP_Town_Report`, `QuestCompleteWidgetClass` = `WBP_Town_QuestComplete`, `SystemMenuClass` = `WBP_System_Menu` |
+| `/Game/RA/Town/PC_Player_Town` | `ARAPC` (`PC_Player` 복제) | `bCombatInputEnabled` = false(훈련장 볼륨 안에서만 켜짐), `bMapInputEnabled` = true(M3-2, `MapWidgetClass` = `WBP_Town_Map`), `HUDWidgetClasses` = `WBP_Town_HUD`·`WBP_HUD_Tutorial`·`WBP_HUD_PlayerHealth`, `QuickSlotBarClass` = `WBP_HUD_QuickSlotBar`·`bQuickSlotAlwaysEnabled`(12-03), `ReportWidgetClass` = `WBP_Town_Report`, `QuestCompleteWidgetClass` = `WBP_Town_QuestComplete`, `SystemMenuClass` = `WBP_System_Menu` |
 | `/Game/RA/Town/GM_Town` · `Lvl_Town` | `ARAGM` · (레벨) | M2-3부터 `DefaultPawnClass` = `BP_PlayerChar`, `PlayerControllerClass` = `PC_Player_Town`(이전 `PC_Town`·폰 없음). 레벨: 바닥 큐브 4000×4000(윗면 Z 0), `PlayerStart`(0, 0, 92), 시설 창고(800, −800)·대장간(800, 0)·상점(800, 800)·출정 게시판(−800, 0)(이름은 시설 이름표) |
 | `/Game/RA/UI/Town/WBP_Town_HUD` · `Storage` · `Depart` · `Shop` · `Forge` | `UTownHUDWdgt` · 시설 화면 | 시설 화면 공통 틀: `Backdrop`(반투명) → `PanelSize`(960×680) → `Panel` → `Content`(머리줄 `TitleText`·`CloseButton`). 창고: 탭 버튼 5개 + `TabSwitcher`(각 탭 ScrollBox 안에 `WBP_Town_EquipWeapon`·`WBP_Town_EquipArmor`·`WBP_Town_StorageRune`·`WBP_Town_ItemGrid`(보기)·`WBP_Town_StoredMapList`). 출정: `DepartList`·`PendingNotice`·보관 지도 목록·준비 칸 수·`LoadoutGrid`(준비 칸, 빼기)·`ConsumableGrid`(창고 소비템, 챙기기). 상점: 골드·누적 거래·다음 해금, 구매/판매 탭, `BuyList`, `EquipmentSellList`, `ItemSellGrid`(판매). 대장간: 골드·`RecipeList`. HUD: 왼쪽 위 골드, 가운데 정산 대기(`PendingSection`), 아래 조작 안내. 배치한 자식 위젯의 클래스 값은 인스턴스에 지정했다 |
 | `/Game/RA/UI/Town/WBP_Town_ItemEntry` · `ItemGrid` · `StoredMapList` · `StorageRune` · `EquipWeapon` · `EquipArmor` · `ShopEntry` · `SellEntry` · `RecipeEntry` | 각 위젯 클래스 | 줄 위젯과 목록. 엔트리 줄(아이템·상점·판매·제작식·장착·보관 지도·출정)은 모두 `EntryRoot`(VerticalBox) → 위쪽 구분선 `Divider`(Image 1px) + 카드 `EntryCard`(Border, 어두운 배경·여백 10/6) 안에 내용(2026-11-30 사용자 요청). `WBP_Town_EquipWeapon` = `WBP_Town_Equip` 복제에서 방어구 목록을 뺀 것, `WBP_Town_EquipArmor` = 방어구 목록만. `WBP_Town_RecipeEntry.ReasonTexts`에 막힌 이유 문구, 이름 줄 끝 `OwnedText`(보유 수) |
@@ -640,6 +653,9 @@ UAttributeSet
 | `/Game/RA/Town/Lvl_Town` (M3-2 추가) | (레벨) | `TrainingZoneVol_0`(-1000, -1300, 300, `ZoneBox` 800×600×300 반경 → X −1800~−200, Y −1900~−700), `TutorialDefinition` = `DA_Tutorial_Training`, 시작 지점 `TargetPoint_0`(-1000, -950, 92, Yaw −90), 허수아비 2개(-1200, -1550)·(-800, -1600). 훈련장 구역 표시(바닥·이름표)는 없다 |
 | `/Game/RA/Test/019_TrainingFeedback/*` | 테스트 019 | `Lvl_Test_TrainingFeedback`(`Lvl_Town` 복제, 훈련장 포함, GameMode Override = `GM_Test_TrainingFeedback`), `GM_Test_TrainingFeedback`(`GM_Town` 복제: `BP_PlayerChar`·`PC_Player_Town`). PIE는 저장을 쓰지 않아(`bUseSaveInEditor` false) 매번 새 게임 → 튜토리얼이 시작된다 |
 | `/Game/RA/Test/020_Extensibility/*` | 테스트 020 | 확장성 테스트(M3-3): `DA_Dungeon_Dummy`·`DT_Dungeon_Dummy_GridPreset`·`DT_Dungeon_Dummy_Enemy`·`DA_Weapon_Dummy`(위 "확장성 테스트와 패키징"), `Lvl_Test_Extensibility`(`Lvl_OldMine` 복제: 그리드 액터 `Dungeon` = 더미 던전, MapSeed 무작위, GameMode Override = `GM_Test_Extensibility`), `GM_Test_Extensibility`(`GM_Default` 복제, Pawn = `BP_Test_Extensibility_Player`, PC `PC_Player`), `BP_Test_Extensibility_Player`(`BP_Test_WeaponSocket_Player` 복제: `bApplyTestLoadout`, 희귀 더미 대검 + 영구 파쇄·돌풍, 일반 판금). 패키지에는 들어가지 않는다 |
+| `/Game/RA/UI/HUD/WBP_HUD_PlayerHealth` · `WBP_Enemy_HealthBar` · `WBP_HUD_DamageNumber` | `UCombatHealthBarWdgt` · `UDamageNumberWdgt` | 플레이어: `RootCanvas` → `HealthRoot`(왼쪽 아래, 여백 24) → `HealthText`(16 굵게) · `HealthBarSize`(320×20) → `HealthBar`(빨강) · `ShieldBarSize`(320×8) → `ShieldBar`(하늘색), `bFollowOwningPawn`. 적: `BarRoot` → 90×8 `HealthBar` · 90×4 `ShieldBar`, `bHideWhenDead`, 문구 없음. 피해 숫자: `DamageText`(26 굵게, 노랑, 외곽선 2). `PC_Player`·`PC_Player_Town`의 `DamageNumberClass`, 광산 적 5종 `HealthBarWidgetClass` |
+| `/Game/RA/Dungeon/CrackedWall/NS_CrackedWall_Dust` | `UNiagaraSystem` | `FountainLightweight` 템플릿 복제(임시). `BP_CrackedWallAct.AmbientEffect`(Z 30, 배율 0.5) |
+| `/Game/RA/Test/021_PlaytestFeedback/*` | 테스트 021 | 플레이 테스트 피드백 6건(위 결정): `Lvl_Test_PlaytestFeedback`(`Lvl_Town` 복제, GameMode Override = `GM_Test_PlaytestFeedback`), `GM_Test_PlaytestFeedback`(`GM_Town` 복제: `BP_PlayerChar`·`PC_Player_Town`). 출정하면 본편 `Lvl_OldMine`, 귀환하면 `Lvl_Town` |
 | `/Game/RA/Rune/DA_RuneChoicePool_OldMine` | `URuneChoicePoolDA` | `Entries` = 룬 6종(`DA_Rune_Break` 비중 0.5, `DA_Rune_Guard`·`DA_Rune_Fire`·`DA_Rune_Gust`·`DA_Rune_Lightning`·`DA_Rune_Vampire` 각 1.0), `ChoiceCount` 3, `bExcludeMaxStacked` true |
 | `/Game/RA/Rune/Shrine/BP_RuneShrineAct` | `ARuneShrineAct` | 기본 모습(엔진 원뿔 — 표식 원기둥과 구분, 조사 반경 250). `DT_Dungeon_OldMine_Discovery` `RuneShrine` 행의 `ActorClass` |
 | `/Game/RA/Test/010_RuneChoice/GM_Test_RuneChoice` | `ARAGM` | `DefaultPawnClass` = `BP_PlayerChar`, `PlayerControllerClass` = `PC_Player`(재사용) |
@@ -728,7 +744,7 @@ UAttributeSet
 | `ATownPC` | `Public/Framework/TownPC.h` | 거점 레벨 컨트롤러(폰 없음). `BeginPlay`에서 `TownScreenClass`(`WBP_Town_Screen`) 위젯을 생성해 뷰포트에 올리고, 마우스 커서를 보이게 한 뒤 입력 모드를 `FInputModeUIOnly`(포커스 = 거점 화면)로 둔다. |
 | `UTownScreenWdgt` | `Public/Widget/TownScreenWdgt.h` | 거점 화면(`WBP_Town_Screen`, `UExpeditionSubsys`만 읽고 호출). 미리 만든 `BindWidget` 위젯 트리(`GoldText`·`PendingSection`·`PendingText`·`SellPendingButton`·`StorePendingButton`·`StorageFullNotice`·`StoredMapList`·`EmptyStorageNotice`·`DepartList`)를 `OnTownStateChanged`에서만 `Refresh`한다. `NativeConstruct`에서 버튼과 서브시스템 이벤트를 구독하고 출정 항목(`BuildDepartEntries`)을 한 번 생성하며, `NativeDestruct`에서 구독을 해제한다. 보관 지도 항목(`StoredMapEntryClass`)은 개수 변화에 맞춰 재사용한다. |
 | `UTownStoredMapEntryWdgt` | `Public/Widget/TownStoredMapEntryWdgt.h` | 거점 화면의 보관 지도 한 장 항목(`WBP_Town_StoredMapEntry`). `SetStoredMap`으로 `MapId`·`InfoText`·`DepartButton` 활성 상태를 갱신하고, `DepartButton`·`SellButton` 클릭 시 `UExpeditionSubsys::StartExpeditionWithStoredMap`·`SellStoredMap`을 호출한다. |
-| `UTownDepartEntryWdgt` | `Public/Widget/TownDepartEntryWdgt.h` | 거점 화면의 새 지도로 출정 항목(`WBP_Town_DepartEntry`). `SetDungeon`·`SetCanDepart`로 `LabelText`와 `DepartButton` 활성 상태를 설정하고, 클릭 시 `UExpeditionSubsys::StartNewExpedition`을 호출한다. |
+| `UTownDepartEntryWdgt` | `Public/Widget/TownDepartEntryWdgt.h` | 거점 화면의 새 지도로 출정 항목(`WBP_Town_DepartEntry`). `SetDungeon`·`SetCanDepart`로 `LabelText`(가격 `{Cost}` = `GetNewMapPrice`, 무료면 `FreeText`)와 `DepartButton` 활성 상태(출정 가능 + 골드 충분)를 설정하고, 클릭 시 `UExpeditionSubsys::StartNewExpedition`을 호출한다. |
 | `ARuneEffectAct` | `Public/Rune/RuneEffectAct.h` | 룬 효과 액터 기반(M2-1, 본문 T010). `SpawnRuneEffect`(지연 스폰 → `InitializeRuneEffect(FRuneEffectContext)` → 완료, 같은 주인·클래스 수 `MaxInstancesPerSource` 초과 시 오래된 것 제거). `FRuneEffectContext`: 주인 ASC, 룬, 중첩, 대상, 이벤트 크기, SetByCaller 수치, 연쇄 깊이, 이미 맞은 대상. `IsValidEffectTarget`(ASC 있음, 주인 아님, 죽지 않음, `TargetTagRequirements`), `ApplyEffectToTarget`(레벨 = 중첩), `GetValueAtStack`, `EffectLifeSpan`. BP 연출 이벤트 `OnRuneEffectStarted`·`OnRuneEffectApplied`. 룬 훅을 보내지 않는다. |
 | `ARuneBurstAct` | `Public/Rune/RuneBurstAct.h` | 한 번 터지는 범위. 반경 `Radius`, 부채꼴 반각 `ConeHalfAngle`(0 = 원), 최대 대상 `MaxTargets` 안의 대상에 `Effect` 적용 후 `DestroyDelay` 뒤 제거. 충격파·방어막 파괴 피해·화염 폭발. |
 | `ARuneFieldAct` | `Public/Rune/RuneFieldAct.h` | 장판. 반경 `Radius`·지속 `EffectLifeSpan`(레벨 = 중첩) 동안 `PulseInterval`마다 범위 안 대상에 `Effect`. `OnFieldSized`로 BP 연출 크기를 맞춘다. |
@@ -778,6 +794,8 @@ UAttributeSet
 | `ATrainingZoneVol` | `Public/Level/TrainingZoneVol.h` | 거점 훈련장 볼륨(M3-2, 본문 T037). 겹치는 동안 전투·지도 입력 켜기, 새 게임이면 시작 지점으로 옮겨 튜토리얼 시작. |
 | `UTutorialWdgt` · `USystemMenuWdgt` | `Public/Widget/TutorialWdgt.h` · `Public/Widget/SystemMenuWdgt.h` | 튜토리얼 안내 패널(진행 중일 때만, 건너뛰기)·Esc 시스템 메뉴(계속·조작 안내·셰이크 옵션·종료 확인·튜토리얼 건너뛰기)(M3-2, 본문 T037). `ARAPC::OpenSystemMenu`·`CloseSystemMenu`. |
 | `UTownMapGridWdgt` | `Public/Widget/TownMapGridWdgt.h` | 거점 간이 지도(M3-2). 시설·훈련장·플레이어를 매 프레임 그린다. 색·크기·여백·"훈련장" 문구는 WBP 기본값. |
+| `UCombatHealthBarWdgt` | `Public/Widget/CombatHealthBarWdgt.h` | 체력 바(2026-12-03). `SetTarget(액터)` → 그 ASC의 Health·MaxHealth·Shield 변경에서만 `HealthBar`·`ShieldBar`(방어막 0이면 숨김)·`HealthText`(`HealthFormat`) 갱신. `bFollowOwningPawn`(HUD: 소유 폰이 바뀌면 다시 묶음), `bHideWhenDead`(적). |
+| `UDamageNumberWdgt` | `Public/Widget/DamageNumberWdgt.h` | 피해 숫자 하나(2026-12-03). `Setup(월드 위치, 피해)` → 매 틱 화면 투영·위로 이동·끝에서 투명 → 스스로 제거. `ARAPC::ShowDamageNumber`(`DamageNumberClass`)가 만든다. |
 | `ATrainingDummyChar` | `Public/Character/TrainingDummyChar.h` | 훈련장 허수아비(M3-2). 피해 이벤트 뒤 `RegenDelay`초에 `RegenRatio`만큼 회복. |
 | `URASG` | `Public/Save/RASG.h` | 저장 파일(M2-6). `SaveVersion`(현재 `CurrentVersion` 1), `TownState`, `PendingResult`. 로직 없음. |
 | `FRuneUnlockRow` | `Public/Data/RuneUnlockRow.h` | 룬 해금률 한 줄(M2-6). 행 이름 = 룬 에셋 이름, `ProgressPerReturn`(귀환 때 낀 룬 하나당 증가량 0~1). `UTownDS::RuneUnlockTable`. |

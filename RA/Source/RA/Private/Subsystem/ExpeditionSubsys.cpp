@@ -95,7 +95,46 @@ void UExpeditionSubsys::Initialize(FSubsystemCollectionBase& Collection)
 		TownState.UnlockedRunes = Town->StartingUnlockedRunes;
 		// 시험 아이템(bGrantTestItems)은 UTownSubsys::Initialize가 AddTownItems로 넣는다(제작서 해금 경로를 같이 시험하려고).
 		TownState.bInitialized = true;
+		GrantUnlockFreeMaps();
 		OnTownStateChanged.Broadcast();
+	}
+}
+
+int32 UExpeditionSubsys::GetNewMapPrice(const UDungeonDefinitionDA* Dungeon) const
+{
+	if (!Dungeon)
+	{
+		return 0;
+	}
+	if (Dungeon->NewMapFreeRule == ENewMapFreeRule::WhenNoMaps && TownState.StoredMaps.IsEmpty() && !PendingResult.bValid)
+	{
+		return 0;
+	}
+	return Dungeon->NewMapPrice;
+}
+
+void UExpeditionSubsys::GrantUnlockFreeMaps()
+{
+	for (const TSoftObjectPtr<UDungeonDefinitionDA>& DungeonPtr : GetDefault<UExpeditionDS>()->ExpeditionDungeons)
+	{
+		const UDungeonDefinitionDA* Dungeon = DungeonPtr.LoadSynchronous();
+		if (!Dungeon || Dungeon->NewMapFreeRule != ENewMapFreeRule::GrantOnUnlock || TownState.FreeMapGrantedDungeons.Contains(DungeonPtr))
+		{
+			continue;
+		}
+		if (!CanStoreMap())
+		{
+			UE_LOG(LogExpedition, Log, TEXT("무료 지도 지급 보류(보관함 가득): %s"), *Dungeon->GetName());
+			return;
+		}
+
+		FStoredMap Map;
+		Map.MapId = FGuid::NewGuid();
+		Map.Dungeon = DungeonPtr;
+		Map.Record.MapSeed = Dungeon->MapSeed != 0 ? Dungeon->MapSeed : FMath::RandRange(1, MAX_int32 - 1);
+		TownState.StoredMaps.Add(MoveTemp(Map));
+		TownState.FreeMapGrantedDungeons.Add(DungeonPtr);
+		UE_LOG(LogExpedition, Log, TEXT("무료 지도 지급: %s"), *Dungeon->GetName());
 	}
 }
 
@@ -146,8 +185,15 @@ bool UExpeditionSubsys::StartNewExpedition(UDungeonDefinitionDA* Dungeon)
 	{
 		return false;
 	}
+	const int32 Price = GetNewMapPrice(Dungeon);
+	if (TownState.Gold < Price)
+	{
+		UE_LOG(LogExpedition, Log, TEXT("새 지도 골드 부족: %s %dG (보유 %dG)"), *Dungeon->GetName(), Price, TownState.Gold);
+		return false;
+	}
 
 	ActiveLaunch = {true, Dungeon, {}};
+	TownState.Gold -= Price;
 	GetEquippedWeapon(ActiveLaunch.Weapon);
 	GetEquippedArmor(ActiveLaunch.Armor);
 	ActiveLaunch.Loadout = MoveTemp(TownState.PreparedLoadout);
@@ -155,11 +201,12 @@ bool UExpeditionSubsys::StartNewExpedition(UDungeonDefinitionDA* Dungeon)
 	if (!OpenLevel(Dungeon->DungeonLevel))
 	{
 		TownState.PreparedLoadout = MoveTemp(ActiveLaunch.Loadout);
+		TownState.Gold += Price;
 		ActiveLaunch = {};
 		return false;
 	}
 
-	UE_LOG(LogExpedition, Log, TEXT("새 지도로 출정: %s"), *Dungeon->GetName());
+	UE_LOG(LogExpedition, Log, TEXT("새 지도로 출정: %s (-%dG)"), *Dungeon->GetName(), Price);
 	OnTownStateChanged.Broadcast();
 	return true;
 }
@@ -324,6 +371,7 @@ int32 UExpeditionSubsys::SellStoredMap(FGuid MapId)
 	TownState.Gold += Gold;
 	TownState.StoredMaps.RemoveAt(MapIndex);
 	UE_LOG(LogExpedition, Log, TEXT("보관 지도 판매: MapId=%s, +%dG"), *MapId.ToString(), Gold);
+	GrantUnlockFreeMaps();
 	OnTownStateChanged.Broadcast();
 	return Gold;
 }
@@ -530,6 +578,7 @@ bool UExpeditionSubsys::RestoreSavedState(const FTownState& SavedTown, const FEx
 	PendingResult = SavedPending;
 	ActiveLaunch = {};
 	LastReport = {};
+	GrantUnlockFreeMaps();
 	OnTownStateChanged.Broadcast();
 	return true;
 }

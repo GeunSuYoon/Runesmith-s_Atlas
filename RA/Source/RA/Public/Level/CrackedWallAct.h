@@ -11,6 +11,7 @@
 class UAbilitySystemComponent;
 class UStatAttrSet;
 class UStaticMeshComponent;
+class UNiagaraComponent;
 struct FGameplayEffectSpec;
 struct FActiveGameplayEffectHandle;
 
@@ -79,6 +80,13 @@ private:
 	/** 벽 모습 (임시: 엔진 큐브). WallSize로 늘린다. */
 	UPROPERTY(VisibleAnywhere, Category = "CrackedWall")
 	TObjectPtr<UStaticMeshComponent> Mesh;
+
+	/**
+	 * 벽에 붙은 상시 이펙트 (2026-12-03 사용자 요청: 부술 수 있는 벽임을 보인다). 에셋·위치·크기는 BP에서 정한다(비우면 없음).
+	 * 무기 타격 이펙트(FWeaponComboStep::HitFeedback)는 진영 없는 대상에 나오지 않는다
+	 */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CrackedWall", meta = (AllowPrivateAccess = "true"))
+	TObjectPtr<UNiagaraComponent> AmbientEffect;
 
 	UPROPERTY(VisibleAnywhere, Category = "CrackedWall")
 	TObjectPtr<UAbilitySystemComponent> AbilitySystemComp;

@@ -33,6 +33,7 @@
 #include "Widget/DungeonMapWdgt.h"
 #include "Widget/ExpeditionReportWdgt.h"
 #include "Widget/QuickSlotBarWdgt.h"
+#include "Widget/DamageNumberWdgt.h"
 #include "Widget/RuneChoiceWdgt.h"
 #include "RA.h"
 
@@ -632,9 +633,22 @@ bool ARAPC::IsReplaceOpen() const
 	return ReplaceWidget != nullptr;
 }
 
+void ARAPC::ShowDamageNumber(FVector WorldLocation, float Damage)
+{
+	if (!IsLocalController() || !DamageNumberClass || Damage <= 0.f)
+	{
+		return;
+	}
+	if (UDamageNumberWdgt* Number = CreateWidget<UDamageNumberWdgt>(this, DamageNumberClass))
+	{
+		Number->AddToViewport(DamageNumberZOrder);
+		Number->Setup(WorldLocation, Damage);
+	}
+}
+
 void ARAPC::OnQuickSlot(int32 SlotNumber)
 {
-	if (!IsInputLocked() && !SystemMenuWidget && bCombatInputEnabled && !IsFacilityOpen() && !IsReportOpen() && !IsRuneChoiceOpen()
+	if (!IsInputLocked() && !SystemMenuWidget && (bCombatInputEnabled || bQuickSlotAlwaysEnabled) && !IsFacilityOpen() && !IsReportOpen() && !IsRuneChoiceOpen()
 		&& !IsReplaceOpen() && BoundInventory.IsValid() && BoundInventory->GetOwner() == GetPawn()
 		&& BoundInventory->UseQuickSlot(SlotNumber))
 	{
