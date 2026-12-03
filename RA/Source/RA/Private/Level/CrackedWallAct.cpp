@@ -9,6 +9,7 @@
 #include "GameplayEffect.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
+#include "NiagaraComponent.h"
 #include "Subsystem/DungeonSubsys.h"
 #include "Subsystem/FeedbackSubsys.h"
 #include "UObject/ConstructorHelpers.h"
@@ -41,6 +42,9 @@ ACrackedWallAct::ACrackedWallAct()
 	{
 		Mesh->SetMaterial(0, MaterialFinder.Object);
 	}
+
+	AmbientEffect = CreateDefaultSubobject<UNiagaraComponent>(TEXT("AmbientEffect"));
+	AmbientEffect->SetupAttachment(Root);
 
 	AbilitySystemComp = CreateDefaultSubobject<UAbilitySystemComponent>(TEXT("AbilitySystemComp"));
 	StatAttrSet = CreateDefaultSubobject<UStatAttrSet>(TEXT("StatAttrSet"));

@@ -30,7 +30,7 @@ struct FTutorialStep
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Tutorial", meta = (ClampMin = "1"))
 	int32 RequiredCount = 1;
 
-	/** 단계를 시작할 때 플레이어 배낭(UInventoryComp::AddItem)에 넣을 아이템 (퀵슬롯 연습용 물약 등) */
+	/** 단계를 시작할 때 플레이어에게 넣을 아이템 (퀵슬롯 연습용 물약 등). 소모품은 빈 퀵슬롯부터(UInventoryComp::AddItemToQuickSlot) */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Tutorial")
 	TArray<FItemStack> GrantItems;
 };

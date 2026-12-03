@@ -148,6 +148,10 @@ struct RA_API FTownState
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Town")
 	bool bTutorialCompleted = false;
 
+	/** 빈 지도 1장을 이미 받은 던전 (ENewMapFreeRule::GrantOnUnlock, 2026-12-03 사용자 결정). UExpeditionSubsys가 채운다 */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Town")
+	TArray<TSoftObjectPtr<UDungeonDefinitionDA>> FreeMapGrantedDungeons;
+
 	/** 시작 골드를 넣었는지. 새 게임에서 한 번만 UExpeditionDS::StartingGold를 넣는다. */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Town")
 	bool bInitialized = false;

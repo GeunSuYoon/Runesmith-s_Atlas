@@ -116,6 +116,24 @@ int32 UInventoryComp::AddItem(FPrimaryAssetId ItemId, int32 Count)
 	return Added;
 }
 
+int32 UInventoryComp::AddItemToQuickSlot(FPrimaryAssetId ItemId, int32 Count)
+{
+	const UItemDefinitionDA* Definition = UItemDefinitionDA::Resolve(ItemId);
+	if (!Definition || Count <= 0 || !Definition->IsUsableConsumable())
+	{
+		return AddItem(ItemId, Count);
+	}
+	const int32 Allowed = AllowedCount(*this, *Definition, Count);
+	const int32 InQuickSlots = FillBackpack(QuickSlots, ItemId, Allowed, Definition->MaxStack);
+	const int32 Added = InQuickSlots + FillBackpack(BackpackSlots, ItemId, Allowed - InQuickSlots, Definition->MaxStack);
+	UE_LOG(LogRA, Log, TEXT("[Inventory] Added %d/%d %s (quick slot %d)"), Added, Count, *ItemId.ToString(), InQuickSlots);
+	if (Added > 0)
+	{
+		BroadcastChanged();
+	}
+	return Added;
+}
+
 bool UInventoryComp::CanAddAny(FPrimaryAssetId ItemId) const
 {
 	const UItemDefinitionDA* Definition = UItemDefinitionDA::Resolve(ItemId);
@@ -279,7 +297,7 @@ bool UInventoryComp::UseSlot(EInventorySection Section, int32 Index)
 	FGameplayAbilitySpecHandle Handle = GrantedUseAbilities.FindRef(Previous.ItemId);
 	if (!ASC->FindAbilitySpecFromHandle(Handle))
 	{
-		Handle = ASC->GiveAbility(FGameplayAbilitySpec(Definition->UseAbility, 1, INDEX_NONE, Definition));
+		Handle = ASC->GiveAbility(FGameplayAbilitySpec(Definition->UseAbility, FMath::Max(1, Definition->UseAbilityLevel), INDEX_NONE, Definition));
 		if (!Handle.IsValid())
 		{
 			UE_LOG(LogRA, Warning, TEXT("[Inventory] Could not grant ability for %s"), *Previous.ItemId.ToString());

@@ -5,6 +5,8 @@
 #include "AI/EnemyAIC.h"
 #include "BrainComponent.h"
 #include "Components/CapsuleComponent.h"
+#include "Components/WidgetComponent.h"
+#include "Widget/CombatHealthBarWdgt.h"
 #include "Component/HitReactComp.h"
 #include "Data/DungeonDefinitionDA.h"
 #include "Data/EnemyDataRow.h"
@@ -31,6 +33,13 @@ AEnemyChar::AEnemyChar()
 	ActionBlockedTags.AddTag(RATags::State_Dead);
 	ActionBlockedTags.AddTag(RATags::State_HitRecovery);
 	ActionBlockedTags.AddTag(RATags::State_Cinematic);
+
+	HealthBarWidget = CreateDefaultSubobject<UWidgetComponent>(TEXT("HealthBarWidget"));
+	HealthBarWidget->SetupAttachment(GetRootComponent());
+	HealthBarWidget->SetWidgetSpace(EWidgetSpace::Screen);
+	HealthBarWidget->SetDrawAtDesiredSize(true);
+	HealthBarWidget->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	HealthBarWidget->SetGenerateOverlapEvents(false);
 }
 
 const FEnemyDataRow* AEnemyChar::GetEnemyData() const
@@ -126,6 +135,21 @@ void AEnemyChar::BeginPlay()
 
 	ApplyEnemyData();
 
+	if (HealthBarWidgetClass && !bIsBoss)
+	{
+		HealthBarWidget->SetRelativeLocation(FVector(0.f, 0.f, GetCapsuleComponent()->GetUnscaledCapsuleHalfHeight() + HealthBarHeight));
+		HealthBarWidget->SetWidgetClass(HealthBarWidgetClass);
+		HealthBarWidget->InitWidget();
+		if (UCombatHealthBarWdgt* Bar = Cast<UCombatHealthBarWdgt>(HealthBarWidget->GetUserWidgetObject()))
+		{
+			Bar->SetTarget(this);
+		}
+	}
+	else
+	{
+		HealthBarWidget->SetVisibility(false);
+	}
+
 	UAbilitySystemComponent* ASC = GetAbilitySystemComponent();
 	ActionBlockedTags.AddTag(RATags::State_Cinematic);
 	for (const FGameplayTag& Tag : ActionBlockedTags)
@@ -172,6 +196,7 @@ void AEnemyChar::HandleDeath()
 {
 	AActor* Killer = bDiedWithOwner ? nullptr : GetLastDamageInstigator();
 	Super::HandleDeath();
+	HealthBarWidget->SetVisibility(false);
 	UFeedbackSubsys::Play(this, DeathFeedback, GetActorLocation(), GetActorRotation());
 
 	UAbilitySystemComponent* ASC = GetAbilitySystemComponent();

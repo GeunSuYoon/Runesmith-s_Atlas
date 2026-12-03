@@ -55,6 +55,13 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Inventory")
 	int32 AddItem(FPrimaryAssetId ItemId, int32 Count);
 
+	/**
+	 * AddItem과 같지만 쓸 수 있는 소모품이면 빈 퀵슬롯에도 먼저 넣는다(퀵슬롯 같은 아이템 → 빈 퀵슬롯 → 배낭).
+	 * 튜토리얼 퀵슬롯 단계 지급용 (2026-12-03). 소모품이 아니면 AddItem과 같다
+	 */
+	UFUNCTION(BlueprintCallable, Category = "Inventory")
+	int32 AddItemToQuickSlot(FPrimaryAssetId ItemId, int32 Count);
+
 	UFUNCTION(BlueprintPure, Category = "Inventory")
 	bool CanAddAny(FPrimaryAssetId ItemId) const;
 

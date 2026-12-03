@@ -2,6 +2,8 @@
 
 #include "Components/Button.h"
 #include "Components/CheckBox.h"
+#include "Components/Slider.h"
+#include "Components/TextBlock.h"
 #include "Engine/GameInstance.h"
 #include "Engine/World.h"
 #include "Kismet/KismetSystemLibrary.h"
@@ -44,6 +46,15 @@ void USystemMenuWdgt::Refresh()
 			CameraShakeCheck->SetIsChecked(Options->IsCameraShakeEnabled());
 		}
 	}
+	if (const UGameOptionSubsys* Options = UGameOptionSubsys::Get(this))
+	{
+		const float Scale = Options->GetMouseSensitivityScale();
+		if (MouseSensitivitySlider)
+		{
+			MouseSensitivitySlider->SetValue(Scale);
+		}
+		RefreshSensitivityText(Scale);
+	}
 }
 
 void USystemMenuWdgt::NativeConstruct()
@@ -77,6 +88,13 @@ void USystemMenuWdgt::NativeConstruct()
 	if (CameraShakeCheck)
 	{
 		CameraShakeCheck->OnCheckStateChanged.AddUniqueDynamic(this, &USystemMenuWdgt::HandleCameraShakeChanged);
+	}
+	if (MouseSensitivitySlider)
+	{
+		MouseSensitivitySlider->SetMinValue(UGameOptionSubsys::MouseSensitivityMin);
+		MouseSensitivitySlider->SetMaxValue(UGameOptionSubsys::MouseSensitivityMax);
+		MouseSensitivitySlider->SetStepSize(0.1f);
+		MouseSensitivitySlider->OnValueChanged.AddUniqueDynamic(this, &USystemMenuWdgt::HandleMouseSensitivityChanged);
 	}
 	Refresh();
 }
@@ -135,4 +153,27 @@ void USystemMenuWdgt::HandleCameraShakeChanged(bool bIsChecked)
 	{
 		Options->SetCameraShakeEnabled(bIsChecked);
 	}
+}
+
+void USystemMenuWdgt::HandleMouseSensitivityChanged(float Value)
+{
+	if (UGameOptionSubsys* Options = UGameOptionSubsys::Get(this))
+	{
+		Options->SetMouseSensitivityScale(Value);
+		RefreshSensitivityText(Options->GetMouseSensitivityScale());
+	}
+}
+
+void USystemMenuWdgt::RefreshSensitivityText(float Value)
+{
+	if (!MouseSensitivityValue)
+	{
+		return;
+	}
+	FNumberFormattingOptions Format;
+	Format.MinimumFractionalDigits = 1;
+	Format.MaximumFractionalDigits = 1;
+	FFormatNamedArguments Args;
+	Args.Add(TEXT("Value"), FText::AsNumber(Value, &Format));
+	MouseSensitivityValue->SetText(FText::Format(SensitivityFormat, Args));
 }

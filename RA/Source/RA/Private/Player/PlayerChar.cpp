@@ -9,6 +9,7 @@
 #include "Component/RuneCombatComp.h"
 #include "Components/DecalComponent.h"
 #include "Components/CapsuleComponent.h"
+#include "Components/PrimitiveComponent.h"
 #include "Data/ExpeditionDS.h"
 #include "Engine/GameInstance.h"
 #include "Framework/RAPC.h"
@@ -26,6 +27,7 @@ APlayerChar::APlayerChar()
 	RuneCombatComp = CreateDefaultSubobject<URuneCombatComp>(TEXT("RuneCombatComp"));
 	InventoryComp = CreateDefaultSubobject<UInventoryComp>(TEXT("InventoryComp"));
 	EquipmentComp = CreateDefaultSubobject<UEquipmentComp>(TEXT("EquipmentComp"));
+	bShowDamageNumbers = false;
 
 	// 공격(콤보) 중에는 제자리에서 휘두른다. 회피는 콤보를 취소하므로 바로 움직일 수 있다.
 	MoveBlockedTags.AddTag(RATags::Ability_Combo);
@@ -33,26 +35,35 @@ APlayerChar::APlayerChar()
 	// Set size for player capsule
 	GetCapsuleComponent()->InitCapsuleSize(42.f, 96.0f);
 
-	// Don't rotate character to camera direction
+	// 캐릭터는 카메라(컨트롤러) 방향으로 돌지 않고 이동 방향을 본다. 공격 방향은 ARAPC가 카메라 Yaw로 돌린다.
 	bUseControllerRotationPitch = false;
 	bUseControllerRotationYaw = false;
 	bUseControllerRotationRoll = false;
 
-	// Configure character movement
-	// Facing is driven by ARAPC (mouse cursor), not by movement direction
-	GetCharacterMovement()->bOrientRotationToMovement = false;
-	GetCharacterMovement()->RotationRate = FRotator(0.f, 640.f, 0.f);
+	GetCharacterMovement()->bOrientRotationToMovement = true;
+	GetCharacterMovement()->RotationRate = FRotator(0.f, 720.f, 0.f);
 	GetCharacterMovement()->bConstrainToPlane = true;
 	GetCharacterMovement()->bSnapToPlaneAtStart = true;
 
-	// Create the camera boom component
+	// 3인칭 카메라 붐: 컨트롤러 회전을 따른다. 수치는 BP 기본값에서 조정한다.
 	CameraBoom = CreateDefaultSubobject<USpringArmComponent>(TEXT("CameraBoom"));
 
 	CameraBoom->SetupAttachment(RootComponent);
-	CameraBoom->SetUsingAbsoluteRotation(true);
-	CameraBoom->TargetArmLength = 800.f;
-	CameraBoom->SetRelativeRotation(FRotator(-60.f, 0.f, 0.f));
-	CameraBoom->bDoCollisionTest = false;
+	CameraBoom->SetUsingAbsoluteRotation(false);
+	CameraBoom->bUsePawnControlRotation = true;
+	CameraBoom->bInheritPitch = true;
+	CameraBoom->bInheritYaw = true;
+	CameraBoom->bInheritRoll = false;
+	CameraBoom->TargetArmLength = 450.f;
+	CameraBoom->SetRelativeRotation(FRotator::ZeroRotator);
+	CameraBoom->TargetOffset = FVector(0.f, 0.f, 90.f);
+	CameraBoom->SocketOffset = FVector(0.f, 0.f, 0.f);
+	// 벽에 닿으면 카메라를 캐릭터 쪽으로 당긴다(2026-12-03 사용자 요청: 벽 숨기기 대신 스프링 암 충돌).
+	CameraBoom->bDoCollisionTest = true;
+	CameraBoom->ProbeSize = 12.f;
+	CameraBoom->ProbeChannel = ECC_Camera;
+	CameraBoom->bEnableCameraLag = true;
+	CameraBoom->CameraLagSpeed = 14.f;
 
 	// Create the camera component
 	TopDownCameraComponent = CreateDefaultSubobject<UCameraComponent>(TEXT("TopDownCamera"));
@@ -69,7 +80,19 @@ void APlayerChar::BeginPlay()
 {
 	Super::BeginPlay();
 
-	// stub
+	bDefaultOrientToMovement = GetCharacterMovement()->bOrientRotationToMovement;
+	if (UAbilitySystemComponent* ASC = GetAbilitySystemComponent())
+	{
+		ASC->RegisterGameplayTagEvent(RATags::State_AimLocked, EGameplayTagEventType::NewOrRemoved)
+			.AddUObject(this, &APlayerChar::HandleAimLockedChanged);
+		HandleAimLockedChanged(RATags::State_AimLocked, ASC->GetTagCount(RATags::State_AimLocked));
+	}
+}
+
+void APlayerChar::HandleAimLockedChanged(const FGameplayTag Tag, int32 NewCount)
+{
+	// 공격 중(방향 고정)에는 이동 입력이 남아 있어도 그쪽으로 돌지 않는다.
+	GetCharacterMovement()->bOrientRotationToMovement = bDefaultOrientToMovement && NewCount <= 0;
 }
 
 void APlayerChar::Tick(float DeltaSeconds)
@@ -77,6 +100,7 @@ void APlayerChar::Tick(float DeltaSeconds)
     Super::Tick(DeltaSeconds);
 
 	UpdateImpactZoom();
+	UpdateCameraOccluders();
 }
 
 void APlayerChar::PlayImpactZoom(float InZoomRatio, float InTime, float OutTime)
@@ -164,4 +188,92 @@ void APlayerChar::StartRescue()
 	{
 		Expedition->FinishExpedition(this, false);
 	}
+}
+
+// ============================================================================
+// 카메라를 가리는 벽 숨기기 (2026-12-03)
+// ============================================================================
+
+void APlayerChar::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+	RestoreAllOccluders();
+	Super::EndPlay(EndPlayReason);
+}
+
+void APlayerChar::RestoreAllOccluders()
+{
+	for (const TWeakObjectPtr<UPrimitiveComponent>& Weak : HiddenOccluders)
+	{
+		if (UPrimitiveComponent* Comp = Weak.Get())
+		{
+			Comp->SetHiddenInGame(false);
+		}
+	}
+	HiddenOccluders.Reset();
+}
+
+void APlayerChar::UpdateCameraOccluders()
+{
+	if (!bHideCameraOccluders || !IsLocallyControlled() || !TopDownCameraComponent || !CameraBoom)
+	{
+		if (HiddenOccluders.Num() > 0)
+		{
+			RestoreAllOccluders();
+		}
+		return;
+	}
+
+	UWorld* World = GetWorld();
+	const FVector Start = TopDownCameraComponent->GetComponentLocation();
+	const FVector End = GetActorLocation() + CameraBoom->TargetOffset;
+
+	TSet<TWeakObjectPtr<UPrimitiveComponent>> Occluders;
+	FCollisionQueryParams Params(SCENE_QUERY_STAT(CameraOcclusion), false, this);
+	const FCollisionShape Shape = FCollisionShape::MakeSphere(OccluderTraceRadius);
+	for (int32 Step = 0; Step < MaxOccluders; ++Step)
+	{
+		FHitResult Hit;
+		if (!World->SweepSingleByChannel(Hit, Start, End, FQuat::Identity, OccluderTraceChannel, Shape, Params))
+		{
+			break;
+		}
+		UPrimitiveComponent* Comp = Hit.GetComponent();
+		if (!Comp)
+		{
+			break;
+		}
+		Params.AddIgnoredComponent(Comp);
+		const AActor* CompOwner = Comp->GetOwner();
+		if (CompOwner && CompOwner->IsA<APawn>())
+		{
+			continue;
+		}
+		// 바닥·천장은 숨기지 않는다 (카메라 안쪽에서 시작한 겹침은 벽으로 본다).
+		if (!Hit.bStartPenetrating && FMath::Abs(Hit.ImpactNormal.Z) > OccluderMaxNormalZ)
+		{
+			continue;
+		}
+		if (HiddenOccluders.Contains(Comp) || !Comp->bHiddenInGame)
+		{
+			Occluders.Add(Comp);
+		}
+	}
+
+	// 더 이상 가리지 않는 것은 되돌리고, 새로 가린 것은 숨긴다.
+	for (const TWeakObjectPtr<UPrimitiveComponent>& Weak : HiddenOccluders)
+	{
+		UPrimitiveComponent* Comp = Weak.Get();
+		if (Comp && !Occluders.Contains(Weak))
+		{
+			Comp->SetHiddenInGame(false);
+		}
+	}
+	for (const TWeakObjectPtr<UPrimitiveComponent>& Weak : Occluders)
+	{
+		if (UPrimitiveComponent* Comp = Weak.Get())
+		{
+			Comp->SetHiddenInGame(true);
+		}
+	}
+	HiddenOccluders = MoveTemp(Occluders);
 }

@@ -14,6 +14,18 @@ class AEnemyChar;
 class UTexture2D;
 class URuneChoicePoolDA;
 
+/** 거점 "새 지도로 출정"을 무료로 할 수 있는 조건 (2026-12-03 사용자 결정) */
+UENUM(BlueprintType)
+enum class ENewMapFreeRule : uint8
+{
+	/** 늘 NewMapPrice를 낸다 */
+	None,
+	/** 보관함·정산 대기에 어느 던전 지도도 없으면 무료 (첫 던전: 지도를 모두 잃어도 다시 출정할 수 있게) */
+	WhenNoMaps,
+	/** 출정 목록(UExpeditionDS::ExpeditionDungeons)에 처음 열리면 빈 지도 1장을 보관함에 한 번 넣어 준다. 새 지도는 늘 유료 */
+	GrantOnUnlock
+};
+
 /**
  * 격자 프리셋 한 행. 던전 정의의 GridPresetTable에 들어간다.
  * MapSeed가 Weight 비율로 행 하나를 고르고, 그 행의 수치로 지형을 만든다.
@@ -295,6 +307,14 @@ public:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Map Value", meta = (ClampMin = "0"))
 	int32 GoldPerOpenedWall = 0;
 
+	/** 거점에서 "새 지도로 출정"할 때 내는 골드 (2026-12-03 사용자 결정). 무료 조건은 NewMapFreeRule */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "New Map", meta = (ClampMin = "0"))
+	int32 NewMapPrice = 50;
+
+	/** 새 지도를 무료로 주는 조건. 첫 던전(옛 광산) = WhenNoMaps, 이후 지역 = GrantOnUnlock */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "New Map")
+	ENewMapFreeRule NewMapFreeRule = ENewMapFreeRule::GrantOnUnlock;
+
 	/**
 	 * true면 부순 금 간 벽이 지도에 남는다: 보관 지도로 재출정할 때 그 벽을 처음부터 통로로 짓는다.
 	 * false면 출정마다 금 간 벽이 다시 막힌다(판매가의 벽 항목은 이번 출정에서 부순 벽만 센다).
@@ -321,6 +341,14 @@ public:
 	/** 플레이어가 칸의 네 변에서 모두 이 거리(cm) 이상 안쪽에 있어야 잠근다. 통로에 선 채 문에 끼지 않게 한다 */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Combat Lock", meta = (ClampMin = "0", EditCondition = "bLockCellsDuringCombat"))
 	float LockInsetDistance = 250.f;
+
+	/**
+	 * 미개방 칸 봉쇄 (2026-12-03 사용자 결정: 3인칭이 되며 통로 너머가 다 보였다). true면 모든 통로를 문(DoorClass)으로 막아 두고,
+	 * 칸이 열리면(적 없는 칸은 들어간 순간, 적이 있는 칸은 전투를 끝낸 순간) 그 칸의 통로 문을 연다.
+	 * 통로 하나는 양쪽 칸 중 하나라도 열려 있으면 열린다. false면 예전처럼 통로가 처음부터 열려 있다.
+	 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Combat Lock")
+	bool bSealUnopenedCells = true;
 
 	/**
 	 * 이 던전의 임시 룬 3지선다 후보 풀 (M2-1). 룬 성소(풀을 따로 지정하지 않은 것)와 전투 보상이 쓴다.

@@ -1,6 +1,6 @@
 # Runesmith's Atlas — 에이전트 공통 가이드
 
-쿼터뷰 싱글 플레이 로그라이트 탐사 액션 RPG. Unreal Engine 5.8, Windows PC, 1인 개발 3주.
+3인칭 싱글 플레이 로그라이트 탐사 액션 RPG. Unreal Engine 5.8, Windows PC, 1인 개발 3주.
 이 파일은 Claude, Codex, Gemini가 모두 따르는 **공통 규칙**이다. 에이전트별 역할은 아래 "역할 분담"과 각자의 파일(`CLAUDE.md`, `GEMINI.md`)에 있다.
 
 ---

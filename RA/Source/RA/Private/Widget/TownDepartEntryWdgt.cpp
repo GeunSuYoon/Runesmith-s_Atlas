@@ -21,14 +21,34 @@ void UTownDepartEntryWdgt::NativeConstruct()
 void UTownDepartEntryWdgt::SetDungeon(const TSoftObjectPtr<UDungeonDefinitionDA>& InDungeon)
 {
 	Dungeon = InDungeon;
-	FFormatNamedArguments Args;
-	Args.Add(TEXT("Dungeon"), UDungeonDefinitionDA::GetDisplayNameSafe(Dungeon));
-	LabelText->SetText(FText::Format(LabelFormat, Args));
+	RefreshLabel(GetPrice());
 }
 
 void UTownDepartEntryWdgt::SetCanDepart(bool bCanDepart)
 {
-	DepartButton->SetIsEnabled(bCanDepart);
+	const int32 Price = GetPrice();
+	const UGameInstance* GameInstance = IsDesignTime() ? nullptr : GetGameInstance();
+	const UExpeditionSubsys* Expedition = GameInstance ? GameInstance->GetSubsystem<UExpeditionSubsys>() : nullptr;
+	const bool bAffordable = !Expedition || Expedition->GetGold() >= Price;
+	DepartButton->SetIsEnabled(bCanDepart && bAffordable);
+	RefreshLabel(Price);
+}
+
+int32 UTownDepartEntryWdgt::GetPrice() const
+{
+	const UGameInstance* GameInstance = IsDesignTime() ? nullptr : GetGameInstance();
+	const UExpeditionSubsys* Expedition = GameInstance ? GameInstance->GetSubsystem<UExpeditionSubsys>() : nullptr;
+	return Expedition ? Expedition->GetNewMapPrice(Dungeon.LoadSynchronous()) : 0;
+}
+
+void UTownDepartEntryWdgt::RefreshLabel(int32 Price)
+{
+	FFormatNamedArguments PriceArgs;
+	PriceArgs.Add(TEXT("Price"), FText::AsNumber(Price));
+	FFormatNamedArguments Args;
+	Args.Add(TEXT("Dungeon"), UDungeonDefinitionDA::GetDisplayNameSafe(Dungeon));
+	Args.Add(TEXT("Cost"), Price > 0 ? FText::Format(PriceFormat, PriceArgs) : FreeText);
+	LabelText->SetText(FText::Format(LabelFormat, Args));
 }
 
 void UTownDepartEntryWdgt::HandleDepartClicked()

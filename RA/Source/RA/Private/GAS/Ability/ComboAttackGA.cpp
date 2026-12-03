@@ -287,9 +287,9 @@ void UComboAttackGA::PerformHit(const FWeaponComboStep& Step)
 			continue;
 		}
 		AlreadyHit.Add(Target);
-		// 진영이 있는 대상(적)에 맞았을 때만 타격감을 준다. 금 간 벽 같은 진영 없는 대상은 제외.
-		if (!FirstCombatantLocation.IsSet()
-			&& (TargetASC->HasMatchingGameplayTag(RATags::Team_Enemy) || TargetASC->HasMatchingGameplayTag(RATags::Team_Player)))
+		// 진영이 있는 대상(적)에 맞았을 때만 타격감·타격 이펙트를 준다. 금 간 벽 같은 진영 없는 대상은 제외(벽은 자기 이펙트를 가진다, 2026-12-03).
+		const bool bTargetIsCombatant = TargetASC->HasMatchingGameplayTag(RATags::Team_Enemy) || TargetASC->HasMatchingGameplayTag(RATags::Team_Player);
+		if (!FirstCombatantLocation.IsSet() && bTargetIsCombatant)
 		{
 			FirstCombatantLocation = Target->GetActorLocation();
 		}
@@ -304,7 +304,10 @@ void UComboAttackGA::PerformHit(const FWeaponComboStep& Step)
 				Spec.Data->AddDynamicAssetTag(RATags::Effect_Hit_Finisher);
 			}
 			SourceASC->ApplyGameplayEffectSpecToTarget(*Spec.Data.Get(), TargetASC);
-			UFeedbackSubsys::Play(Avatar, Step.HitFeedback, Target->GetActorLocation(), Avatar->GetActorRotation());
+			if (bTargetIsCombatant)
+			{
+				UFeedbackSubsys::Play(Avatar, Step.HitFeedback, Target->GetActorLocation(), Avatar->GetActorRotation());
+			}
 
 			if (Step.bIsFinisher && IsValid(Target))
 			{

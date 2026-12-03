@@ -6,6 +6,8 @@
 
 class UButton;
 class UCheckBox;
+class USlider;
+class UTextBlock;
 class UWidget;
 
 DECLARE_MULTICAST_DELEGATE_OneParam(FOnSystemMenuCloseRequested, class USystemMenuWdgt*);
@@ -20,6 +22,8 @@ DECLARE_MULTICAST_DELEGATE_OneParam(FOnSystemMenuCloseRequested, class USystemMe
  *   QuitButton → QuitConfirmPanel 보이기(없으면 바로 종료). QuitConfirmButton → UKismetSystemLibrary::QuitGame(소유 PC, Quit, false).
  *   QuitCancelButton → QuitConfirmPanel 숨김. SkipTutorialButton → UTutorialSubsys::SkipTutorial 후 RequestClose.
  *   CameraShakeCheck: 체크 상태 = UGameOptionSubsys::IsCameraShakeEnabled, 바뀌면 SetCameraShakeEnabled.
+ *   MouseSensitivitySlider (12-03, 3인칭): 범위 = UGameOptionSubsys::MouseSensitivityMin~Max, 값 = GetMouseSensitivityScale, 바뀌면 SetMouseSensitivityScale
+ *   + MouseSensitivityValue = SensitivityFormat({Value}, 소수 첫째 자리).
  *   Refresh 호출.
  * - Refresh: OptionsPanel·QuitConfirmPanel 숨김(처음 열 때), ExpeditionQuitWarning = UExpeditionSubsys::IsExpeditionActive면 보임
  *   ("탐사 중 종료하면 출발 직전 상태로 돌아갑니다" 문구는 WBP), SkipTutorialButton = UTutorialSubsys 진행 중일 때만 보임,
@@ -68,6 +72,16 @@ protected:
 	TObjectPtr<UCheckBox> CameraShakeCheck;
 
 	UPROPERTY(meta = (BindWidgetOptional))
+	TObjectPtr<USlider> MouseSensitivitySlider;
+
+	UPROPERTY(meta = (BindWidgetOptional))
+	TObjectPtr<UTextBlock> MouseSensitivityValue;
+
+	/** {Value} = 감도 배율 */
+	UPROPERTY(EditDefaultsOnly, Category = "System Menu")
+	FText SensitivityFormat = NSLOCTEXT("SystemMenu", "SensitivityFormat", "x{Value}");
+
+	UPROPERTY(meta = (BindWidgetOptional))
 	TObjectPtr<UWidget> QuitConfirmPanel;
 
 	UPROPERTY(meta = (BindWidgetOptional))
@@ -100,4 +114,9 @@ private:
 
 	UFUNCTION()
 	void HandleCameraShakeChanged(bool bIsChecked);
+
+	UFUNCTION()
+	void HandleMouseSensitivityChanged(float Value);
+
+	void RefreshSensitivityText(float Value);
 };

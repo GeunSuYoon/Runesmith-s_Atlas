@@ -22,17 +22,19 @@ class UExpeditionReportWdgt;
 class UQuestCompleteWdgt;
 class UQuestDefinitionDA;
 class USystemMenuWdgt;
+class UDamageNumberWdgt;
 struct FInputActionValue;
 
 /**
- * 쿼터뷰 플레이어 컨트롤러.
- * - 이동: WASD. 카메라가 바라보는 방향(Yaw) 기준으로 이동한다.
+ * 3인칭 플레이어 컨트롤러 (2026-12-03 사용자 결정: 쿼터뷰 → 마우스로 카메라를 돌리는 3인칭, 락온 없음).
+ * - 카메라: LookAction(마우스 XY)으로 컨트롤러 Yaw·Pitch를 돌린다(LookSensitivity × 옵션 감도 배율, Pitch는 CameraPitchMin~Max).
+ *   폰을 잡을 때 Yaw = 폰 정면, Pitch = InitialCameraPitch. 커서 화면(IsCursorScreenOpen)이 떠 있으면 돌지 않는다.
+ * - 커서: 평소에는 숨기고 FInputModeGameOnly. 커서 화면을 열면 ApplyUIInputMode로 커서를 보이고, 닫으면 ApplyGameInputMode로 되돌린다.
+ * - 이동: WASD. 카메라가 바라보는 방향(Yaw) 기준으로 이동한다. 캐릭터는 이동 방향을 본다(APlayerChar).
  * - 회피: Ability.Dodge 태그 어빌리티를 활성화한다.
- * - 공격: 모든 공격 공통 규칙. 클릭한 순간의 커서 방향으로 나가고, 그 타가 끝날 때까지 방향이 고정된다.
- *   Ability.Combo가 없으면 폰을 커서 방향으로 돌린 뒤 활성화한다(활성화되면 GA가 State.AimLocked로 고정).
- *   진행 중이면 Event.Input.Attack을 보내 다음 타를 예약한다. 이때 EventMagnitude에 클릭 순간의 커서 Yaw(도)를 담는다.
- * - 조준: State.AimLocked 등 FaceCursorBlockedTags가 없으면 매 프레임 커서가 가리키는 지면 지점
- *   (폰 높이의 수평면)을 향해 폰을 돌린다. 회피 중에도 돈다.
+ * - 공격: 모든 공격 공통 규칙. 클릭한 순간의 카메라 Yaw 방향으로 나가고, 그 타가 끝날 때까지 방향이 고정된다.
+ *   Ability.Combo가 없으면 폰을 그 방향으로 돌린 뒤 활성화한다(활성화되면 GA가 State.AimLocked로 고정).
+ *   진행 중이면 Event.Input.Attack을 보내 다음 타를 예약한다. 이때 EventMagnitude에 클릭 순간의 카메라 Yaw(도)를 담는다.
  * - 조사: E. 폰과 겹친 액터 중 IInteractIntf를 구현하고 CanInteract가 true인 가장 가까운 것에 Interact를 부른다.
  * - 지도: Tab. MapWidgetClass 위젯(WBP_Dungeon_Map)을 화면에 띄우거나 내린다. 게임은 멈추지 않는다.
  *   지도가 떠 있으면 MapFloorAction(휠 위/↑ = 위층, 휠 아래/↓ = 아래층)으로 볼 층을 넘긴다.
@@ -152,6 +154,10 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Input")
 	bool IsMapInputEnabled() const { return bMapInputEnabled; }
 
+	/** 피해 숫자를 월드 위치에 띄운다 (DamageNumberClass, 비우면 없음, 2026-12-03 사용자 요청). ACombatChar가 피해를 받을 때 부른다 */
+	UFUNCTION(BlueprintCallable, Category = "UI")
+	void ShowDamageNumber(FVector WorldLocation, float Damage);
+
 	// ---- 시스템 메뉴 (M3-2, 본문 T037) ----
 
 	/** 시스템 메뉴를 연다. 클래스가 없거나 다른 화면이 떠 있거나 쓰러짐·연출 중이면 false (계약은 클래스 주석) */
@@ -181,17 +187,32 @@ protected:
 	virtual void BeginPlay() override;
 	virtual void SetupInputComponent() override;
 
-	/** true면 폰이 항상 마우스 커서 방향을 바라본다 */
+	/** 폰의 ASC에 이 태그 중 하나라도 있으면 공격 입력 때 폰을 카메라 방향으로 돌리지 않는다 (기본값 State.AimLocked = 공격 중 방향 고정) */
 	UPROPERTY(EditDefaultsOnly, Category = "Aim")
-	bool bFaceCursor = true;
+	FGameplayTagContainer AimTurnBlockedTags;
 
-	/** 커서 방향으로 도는 속도 (도/초). 0이면 즉시 돈다 */
-	UPROPERTY(EditDefaultsOnly, Category = "Aim", meta = (ClampMin = "0"))
-	float FaceCursorRotationRate = 0.f;
+	/** Vector2D 마우스 이동(IA_Look). X = 오른쪽, Y = 위쪽 */
+	UPROPERTY(EditDefaultsOnly, Category = "Input")
+	TObjectPtr<UInputAction> LookAction;
 
-	/** 폰의 ASC에 이 태그 중 하나라도 있으면 커서 방향으로 돌지 않는다 (기본값 State.AimLocked = 공격 중 방향 고정) */
-	UPROPERTY(EditDefaultsOnly, Category = "Aim")
-	FGameplayTagContainer FaceCursorBlockedTags;
+	/** 마우스 감도 기본값 (입력 1당 도). 플레이어 옵션의 감도 배율(UGameOptionSubsys::GetMouseSensitivityScale)을 곱한다 */
+	UPROPERTY(EditDefaultsOnly, Category = "Camera", meta = (ClampMin = "0"))
+	float LookSensitivity = 0.4f;
+
+	/** true면 마우스를 위로 올릴 때 카메라가 아래를 본다 */
+	UPROPERTY(EditDefaultsOnly, Category = "Camera")
+	bool bInvertLookY = false;
+
+	/** 카메라 Pitch 범위 (도, 음수 = 내려다봄) */
+	UPROPERTY(EditDefaultsOnly, Category = "Camera", meta = (ClampMin = "-89", ClampMax = "89"))
+	float CameraPitchMin = -60.f;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Camera", meta = (ClampMin = "-89", ClampMax = "89"))
+	float CameraPitchMax = 5.f;
+
+	/** 폰을 잡을 때 카메라 Pitch (Yaw는 폰 정면) */
+	UPROPERTY(EditDefaultsOnly, Category = "Camera", meta = (ClampMin = "-89", ClampMax = "89"))
+	float InitialCameraPitch = -20.f;
 
 	UPROPERTY(EditDefaultsOnly, Category = "Input")
 	TObjectPtr<UInputMappingContext> DefaultMappingContext;
@@ -279,12 +300,43 @@ protected:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Input")
 	bool bMapInputEnabled = true;
 
+	/**
+	 * true면 bCombatInputEnabled가 꺼져 있어도 퀵슬롯 1·2·3을 쓴다 (2026-12-03 사용자 요청: 거점에서도 퀵슬롯이 보이고 쓰인다.
+	 * 튜토리얼 마지막 단계가 훈련장 밖에서도 끝나게). 쓸 수 없는 아이템(귀환 부적·조명탄)은 어빌리티가 거절한다
+	 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Input")
+	bool bQuickSlotAlwaysEnabled = false;
+
+	/**
+	 * true면 귀환한 지도 정산(UExpeditionSubsys::HasPendingResult)이 남아 있는 동안 커서를 보인다(2026-12-03 사용자 요청: 3인칭이 되며 거점 HUD의
+	 * 판매·보관 버튼을 누를 수 없었다). 그동안 카메라는 돌지 않고 이동은 된다. 정산이 끝나면(OnTownStateChanged) 게임 입력으로 돌아간다. 거점 PC BP에서 켠다
+	 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Input")
+	bool bCursorWhilePendingMap = false;
+
 	/** BeginPlay에 만들어 늘 띄우는 위젯 (거점: WBP_Town_HUD). 퀵슬롯 바와 별개 */
 	UPROPERTY(EditDefaultsOnly, Category = "UI")
 	TArray<TSubclassOf<UUserWidget>> HUDWidgetClasses;
 
 	UPROPERTY(EditDefaultsOnly, Category = "UI")
 	int32 HUDWidgetZOrder = 1;
+
+	/** 피해 숫자 위젯 (WBP_HUD_DamageNumber, 부모 UDamageNumberWdgt). 비우면 띄우지 않는다 */
+	UPROPERTY(EditDefaultsOnly, Category = "UI")
+	TSubclassOf<UDamageNumberWdgt> DamageNumberClass;
+
+	UPROPERTY(EditDefaultsOnly, Category = "UI")
+	int32 DamageNumberZOrder = 2;
+
+	/** 이 거리(cm) 안에서 DamageNumberStackWindow초 안에 뜬 숫자끼리는 서로 다른 줄(StackIndex)에 놓는다 (2026-12-03 겹침 수정) */
+	UPROPERTY(EditDefaultsOnly, Category = "UI", meta = (ClampMin = "0"))
+	float DamageNumberStackRadius = 150.f;
+
+	UPROPERTY(EditDefaultsOnly, Category = "UI", meta = (ClampMin = "0"))
+	float DamageNumberStackWindow = 0.5f;
+
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<UDamageNumberWdgt>> ActiveDamageNumbers;
 
 	/** 상호작용 안내 위젯 (WBP_HUD_InteractPrompt). 비우면 띄우지 않는다 */
 	UPROPERTY(EditDefaultsOnly, Category = "UI")
@@ -415,6 +467,16 @@ private:
 	UFUNCTION()
 	void HandleCinematicStateChanged(bool bPlaying);
 
+	/** 정산 대기 지도가 생기거나 사라지면 입력 모드를 다시 고른다 (bCursorWhilePendingMap) */
+	UFUNCTION()
+	void HandleTownStateChangedForCursor();
+
+	/** bCursorWhilePendingMap이고 정산 대기 지도가 있다 */
+	bool IsPendingMapCursorActive() const;
+
+	/** 지금 정산 대기 지도 때문에 커서를 보이고 있다 */
+	bool bPendingMapCursorShown = false;
+
 	/** HUD 위젯·퀵슬롯 바를 보이거나 숨긴다 (연출) */
 	void SetHUDHidden(bool bHide);
 
@@ -439,14 +501,22 @@ private:
 	bool CloseMap();
 	void OnMapFloor(const FInputActionValue& Value);
 
-	/** 게임 입력 모드: FInputModeGameAndUI, 클릭 중 커서 숨김 없음, 뷰포트 고정 없음, 커서 보임. BeginPlay와 3지선다 종료 때 쓴다. */
+	/**
+	 * 화면을 닫은 뒤의 입력 모드. 커서가 필요한 화면(IsCursorScreenOpen)이 아직 남아 있으면 커서를 보이고 FInputModeGameAndUI를 유지한다.
+	 * 없으면 FInputModeGameOnly + 커서 숨김(마우스는 카메라 회전, 2026-12-03 3인칭). BeginPlay와 화면을 닫을 때 쓴다.
+	 */
 	void ApplyGameInputMode();
 
-	/** 커서가 가리키는 지면 지점으로 폰을 돌린다. */
-	void UpdateFaceCursor(float DeltaTime);
+	/** 커서를 보이고 FInputModeGameAndUI(포커스 = Screen, 없으면 포커스 없음). 화면을 열 때 쓴다 */
+	void ApplyUIInputMode(UUserWidget* Screen);
 
-	/** 폰에서 커서가 가리키는 지면 지점(폰 높이의 수평면)으로 향하는 Yaw(도). 구할 수 없으면 false. */
-	bool GetCursorAimYaw(float& OutYaw) const;
+	/** 지도·시설·결과창·완료 화면·3지선다·교체 팝업·시스템 메뉴 중 하나라도 떠 있으면 true (커서 보임·카메라 회전 막음) */
+	bool IsCursorScreenOpen() const;
+
+	void OnLook(const FInputActionValue& Value);
+
+	/** 공격 방향 = 카메라(컨트롤러) Yaw */
+	float GetAimYaw() const;
 
 	UPROPERTY(Transient)
 	TObjectPtr<UUserWidget> MapWidget;

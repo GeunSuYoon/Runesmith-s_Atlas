@@ -35,13 +35,25 @@ protected:
 	UPROPERTY(meta = (BindWidget))
 	TObjectPtr<UTextBlock> LabelText;
 
-	/** {Dungeon} */
+	/** {Dungeon}, {Cost} = 가격이 있으면 PriceFormat, 무료면 FreeText (2026-12-03 새 지도 유료화) */
 	UPROPERTY(EditDefaultsOnly, Category = "Town|Text")
-	FText LabelFormat = NSLOCTEXT("Town", "DepartNew", "{Dungeon} 새 지도로 출정");
+	FText LabelFormat = NSLOCTEXT("Town", "DepartNewCost", "{Dungeon} 새 지도로 출정 {Cost}");
+
+	/** {Price} */
+	UPROPERTY(EditDefaultsOnly, Category = "Town|Text")
+	FText PriceFormat = NSLOCTEXT("Town", "DepartNewPrice", "({Price}G)");
+
+	UPROPERTY(EditDefaultsOnly, Category = "Town|Text")
+	FText FreeText = NSLOCTEXT("Town", "DepartNewFree", "(무료)");
 
 private:
 	UFUNCTION()
 	void HandleDepartClicked();
+
+	/** UExpeditionSubsys::GetNewMapPrice (화면 미리보기에서는 0) */
+	int32 GetPrice() const;
+
+	void RefreshLabel(int32 Price);
 
 	TSoftObjectPtr<UDungeonDefinitionDA> Dungeon;
 };

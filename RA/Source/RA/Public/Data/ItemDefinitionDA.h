@@ -81,6 +81,13 @@ public:
 	TSubclassOf<UGameplayAbility> UseAbility;
 
 	/**
+	 * UseAbility를 부여할 레벨 (2026-12-03, 회복 물약 등급 차등). 같은 GA·GE를 쓰는 등급별 아이템이 레벨만 다르게 두면
+	 * GE의 커브 테이블 값이 그 레벨 열을 읽는다(예: CT_Item_Stat HealPotion.HealRatio 열 1/2/3 = 하급/중급/상급).
+	 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Use", meta = (ClampMin = "1"))
+	int32 UseAbilityLevel = 1;
+
+	/**
 	 * 제작서(분류 Recipe)가 해금하는 제작식 (M2-3, 2026-11-30 사용자 결정).
 	 * 이 아이템이 거점 보관함에 들어오는 순간(UTownSubsys::AddTownItems) 아직 해금되지 않은 제작식이 있으면 해금하고 아이템은 사라진다.
 	 * 모두 이미 해금되어 있으면 보통 아이템처럼 보관함에 쌓인다(상점에 SellPrice로 판다).

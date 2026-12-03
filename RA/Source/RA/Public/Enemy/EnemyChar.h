@@ -11,6 +11,8 @@
 class UBehaviorTree;
 class UDataTable;
 class ALootDropAct;
+class UCombatHealthBarWdgt;
+class UWidgetComponent;
 struct FEnemyDataRow;
 
 /**
@@ -130,6 +132,21 @@ protected:
 	/** 화면에 보일 이름 (보스 체력 바, 의뢰 처치 조건 문구) */
 	UPROPERTY(EditDefaultsOnly, Category = "Enemy|Boss")
 	FText DisplayName;
+
+	/**
+	 * 머리 위 체력 바 위젯 (WBP_Enemy_HealthBar, 2026-12-03 사용자 요청). 비우거나 bIsBoss면(보스는 화면 위 바) 띄우지 않는다.
+	 * BeginPlay에서 HealthBarWidget에 넣고 SetTarget(자신). 죽으면 숨긴다
+	 */
+	UPROPERTY(EditDefaultsOnly, Category = "Enemy|UI")
+	TSubclassOf<UCombatHealthBarWdgt> HealthBarWidgetClass;
+
+	/** 캡슐 꼭대기에서 체력 바까지의 높이(cm) */
+	UPROPERTY(EditDefaultsOnly, Category = "Enemy|UI")
+	float HealthBarHeight = 40.f;
+
+	/** 화면 공간 위젯 컴포넌트 (HealthBarWidgetClass) */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Enemy|UI")
+	TObjectPtr<UWidgetComponent> HealthBarWidget;
 
 	/**
 	 * 체력 비율 연출 (M3-2, 사용자 요청 12-02: 거대 거미 체력 절반 이하 → 방 가운데로 뛰어 옮긴 뒤 포효 시퀀스).

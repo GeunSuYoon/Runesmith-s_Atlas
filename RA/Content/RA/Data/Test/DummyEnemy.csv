@@ -1,0 +1,3 @@
+---,ActorClass,Weight
+MineWorm,/Game/RA/Enemy/MineWorm/BP_EnemyMineWormChar.BP_EnemyMineWormChar_C,1.0
+WebSpider,/Game/RA/Enemy/WebSpider/BP_EnemyWebSpiderChar.BP_EnemyWebSpiderChar_C,1.0
