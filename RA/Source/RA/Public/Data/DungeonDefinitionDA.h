@@ -351,6 +351,26 @@ public:
 	bool bSealUnopenedCells = true;
 
 	/**
+	 * 칸 모듈을 필요할 때만 짓기 (2026-12-07 사용자 결정, M3-4). true면 층을 지을 때 모든 칸을 스폰하지 않고,
+	 * 열린 칸 + 그 칸과 통로·금 간 벽으로 이어진 바로 옆 칸(= 눈에 보일 수 있는 칸)만 스폰한다. 칸이 열릴 때 새로 이웃이 된 칸을 짓는다.
+	 * 칸에 딸린 액터(계단·귀환 지점·금 간 벽·적 없는 칸의 발견물·표식)도 그 칸을 지을 때 놓는다. 적은 그대로 전투 잠금 때 스폰한다.
+	 * bSealUnopenedCells가 꺼져 있으면(통로 너머가 다 보이면) 이 값과 관계없이 모두 짓는다. 지형·시드·지도 기록은 그대로 한 번에 만든다.
+	 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Combat Lock", meta = (EditCondition = "bSealUnopenedCells"))
+	bool bSpawnModulesOnDemand = true;
+
+	/**
+	 * 필요할 때 짓기: 보이는 칸 바깥으로 이만큼(연결 단계 수) 더 미리 숨긴 채 지어 둔다. 문이 열리는 순간에는 숨김만 풀고,
+	 * 새로 미리 지을 칸은 다음 틱부터 HiddenModuleSpawnsPerTick개씩 나눠 스폰해 한 프레임에 몰리지 않게 한다. 0이면 미리 짓지 않는다.
+	 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Combat Lock", meta = (ClampMin = "0", ClampMax = "4", EditCondition = "bSpawnModulesOnDemand"))
+	int32 ModulePrebuildDepth = 1;
+
+	/** 필요할 때 짓기: 숨긴 채 미리 지을 칸을 한 틱에 최대 몇 개 스폰할지. 0이면 한 번에 모두 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Combat Lock", meta = (ClampMin = "0", EditCondition = "bSpawnModulesOnDemand"))
+	int32 HiddenModuleSpawnsPerTick = 2;
+
+	/**
 	 * 이 던전의 임시 룬 3지선다 후보 풀 (M2-1). 룬 성소(풀을 따로 지정하지 않은 것)와 전투 보상이 쓴다.
 	 * 비우면 이 던전에서는 3지선다가 열리지 않는다.
 	 */

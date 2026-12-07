@@ -253,8 +253,8 @@ private:
 	bool BuildDungeonInternal(UDungeonDefinitionDA* InDefinition, int32 MapSeed, int32 InRunSeed, const FTransform& Origin,
 		const FDungeonMapRecord* CarriedRecord);
 
-	/** 현재 층 액터를 지우고 FloorIndex 층을 짓는다. 기록은 지우지 않는다. */
-	bool BuildFloor(int32 FloorIndex);
+	/** 현재 층 액터를 지우고 FloorIndex 층을 짓는다. 기록은 지우지 않는다. bArriveAtExit = 아래층에서 올라와 그 층의 아래층 계단 칸에 선다 */
+	bool BuildFloor(int32 FloorIndex, bool bArriveAtExit = false);
 	void DestroySpawnedActors();
 	FDungeonFloorRecord* GetCurrentFloorRecordMutable();
 
@@ -375,4 +375,49 @@ private:
 
 	/** 현재 층에 보스방 귀환 지점을 놓았는지 (BuildFloor 때 false) */
 	bool bBossReturnSpawned = false;
+
+	// ---- 칸 모듈 필요할 때 짓기 (던전 정의 bSpawnModulesOnDemand, 2026-12-07 사용자 결정) ----
+
+	/** 이번 층을 필요할 때 짓기로 지었는지 (BuildFloor 때 정한다) */
+	bool bOnDemandModules = false;
+
+	/** 층에 도착하는 칸(입구, 올라온 경우 아래층 계단 칸). 열린 칸처럼 그 칸과 이웃을 바로 짓는다 */
+	FIntPoint ArrivalCell = FIntPoint(INDEX_NONE, INDEX_NONE);
+
+	/** 지은 칸 → 보이는지(false = 미리 숨긴 채 지음) */
+	TMap<FIntPoint, bool> BuiltCells;
+
+	/** 칸에 딸린 액터(모듈·계단·귀환 지점·발견물·표식). 숨김을 풀 때 함께 푼다 */
+	TMap<FIntPoint, TArray<TWeakObjectPtr<AActor>>> CellActors;
+
+	/** 금 간 벽 액터 (경계 키 → 벽). 양쪽 칸 중 하나라도 보이면 보인다 */
+	TMap<FIntVector, TWeakObjectPtr<AActor>> EdgeWalls;
+
+	/** 아직 짓지 않은 칸의 발견물·표식(적 없는 칸). 그 칸을 지을 때 놓는다 */
+	TMap<FIntPoint, TArray<FDungeonPlacement>> DeferredPlacements;
+
+	/** 숨긴 채 미리 지을 칸 (Tick이 HiddenModuleSpawnsPerTick개씩) */
+	TArray<FIntPoint> HiddenBuildQueue;
+
+	/** 필요할 때 짓기: 보일 칸은 바로 짓거나 숨김을 풀고, 미리 지을 칸은 대기열에 넣는다. BuildFloor·OpenCell·SetEdge·칸 진입 때 */
+	void UpdateModuleStreaming();
+	/** 칸 하나를 짓는다(이미 지었으면 bVisible일 때 숨김만 푼다): 모듈 → 계단·귀환 지점 → 금 간 벽 → 대기 중인 발견물·표식 */
+	void BuildCell(const FIntPoint& Coord, bool bVisible);
+	void SetCellVisible(const FIntPoint& Coord);
+	bool IsCellBuilt(const FIntPoint& Coord) const { return !bOnDemandModules || BuiltCells.Contains(Coord); }
+	bool IsCellVisible(const FIntPoint& Coord) const;
+	/** 통로·금 간 벽으로 이어진 활성 이웃 칸 */
+	void GetConnectedNeighbors(const FIntPoint& Coord, TArray<FIntPoint>& OutNeighbors) const;
+	/** 숨김 대기열을 HiddenModuleSpawnsPerTick개 처리 */
+	void ProcessHiddenBuildQueue();
+
+	/** 칸 하나의 모듈을 스폰한다(미리보기·전체 짓기·필요할 때 짓기 공용) */
+	static ADungeonModuleAct* SpawnCellModule(UWorld* World, const UDungeonDefinitionDA& InDefinition, const FDungeonCell& Cell, const FTransform& Origin,
+		const FActorSpawnParameters& SpawnParams, bool bFillCrackedWalls);
+	/** 그 칸이 계단·1층 입구면 계단·귀환 지점을 스폰한다 */
+	static void SpawnCellFixtures(UWorld* World, const UDungeonDefinitionDA& InDefinition, const FDungeonLayout& InLayout, const FIntPoint& Coord,
+		const FTransform& Origin, const FActorSpawnParameters& SpawnParams, TArray<AActor*>& OutActors);
+	/** 경계 중앙에 금 간 벽 액터를 스폰한다 (Dir = 북·동) */
+	static AActor* SpawnCrackedWall(UWorld* World, UClass* CrackedWallClass, const UDungeonDefinitionDA& InDefinition, const FIntPoint& Coord, EDungeonDir Dir,
+		const FTransform& Origin, const FActorSpawnParameters& SpawnParams);
 };
