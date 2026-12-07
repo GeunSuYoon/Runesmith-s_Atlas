@@ -159,6 +159,14 @@ void UEnemyAttackGA::EndAbility(const FGameplayAbilitySpecHandle Handle, const F
 		AnimInstance->Montage_Stop(PlayingMontage->BlendOut.GetBlendTime(), PlayingMontage);
 	}
 	PlayingMontage = nullptr;
+	if (bRootMotionSuppressed)
+	{
+		if (UAnimInstance* AnimInstance = ActorInfo->GetAnimInstance())
+		{
+			AnimInstance->SetRootMotionMode(PreviousRootMotionMode);
+		}
+		bRootMotionSuppressed = false;
+	}
 
 	Super::EndAbility(Handle, ActorInfo, ActivationInfo, bReplicateEndAbility, bWasCancelled);
 }
@@ -379,6 +387,13 @@ void UEnemyAttackGA::PlayAttackAnimation()
 	if (!AnimInstance || !AttackMontage)
 	{
 		return;
+	}
+
+	if (bIgnoreAnimRootMotion && !bRootMotionSuppressed)
+	{
+		PreviousRootMotionMode = AnimInstance->RootMotionMode;
+		AnimInstance->SetRootMotionMode(ERootMotionMode::IgnoreRootMotion);
+		bRootMotionSuppressed = true;
 	}
 
 	if (UAnimMontage* Montage = Cast<UAnimMontage>(AttackMontage))

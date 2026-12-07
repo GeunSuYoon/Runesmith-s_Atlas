@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "Abilities/GameplayAbility.h"
+#include "Animation/AnimEnums.h"
 #include "GameplayTagContainer.h"
 #include "Data/FeedbackData.h"
 #include "EnemyAttackGA.generated.h"
@@ -281,6 +282,14 @@ protected:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Enemy Attack|Animation")
 	bool bStopMontageOnEnd = true;
 
+	/**
+	 * 공격 모션의 루트 모션을 무시한다(M3-4). 엔진은 몽타주 루트 모션이 있으면 돌진·뒷걸음 루트 모션 소스를 무시하고
+	 * 애니메이션 이동량으로 속도를 덮어써서, 돌진이 경로 표시의 일부만 갔다. 모션을 재생하는 동안 애님 인스턴스의
+	 * RootMotionMode를 IgnoreRootMotion으로 두고 어빌리티가 끝나면 되돌린다.
+	 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Enemy Attack|Animation")
+	bool bIgnoreAnimRootMotion = true;
+
 	/** 이번 공격에서 이미 맞은 대상 (ActivateAbility에서 비운다) */
 	TSet<TWeakObjectPtr<AActor>> HitActors;
 
@@ -317,6 +326,8 @@ private:
 	TObjectPtr<UAnimMontage> PlayingMontage;
 
 	FTimerHandle AnimTimer;
+	bool bRootMotionSuppressed = false;
+	TEnumAsByte<ERootMotionMode::Type> PreviousRootMotionMode = ERootMotionMode::RootMotionFromMontagesOnly;
 	FVector AttackDirection = FVector::ForwardVector;
 	double LastEndTime = -1.0e9;
 

@@ -370,6 +370,18 @@ README에 있으나 구현하지 않았던 세 가지(T040)를 채웠다.
 | 봉쇄 문 | `RefreshSealDoors`는 양쪽 다 보이지 않는 경계에는 문을 두지 않는다. 칸이 보이게 되면 같은 호출에서 그 경계 문이 생긴다. |
 | 내비게이션 | 동적 내비메시(`RuntimeGeneration=Dynamic`)가 런타임에 스폰한 모듈을 반영하는 방식은 예전(층을 지을 때 전부 런타임 스폰)과 같다. 칸은 그 이웃이 열릴 때 지어지므로 플레이어가 들어가 적이 스폰될 때까지 내비 재생성 시간이 있다. |
 
+### 플레이 테스트 피드백 반영 2 (2026-12-07, M3-4, 사용자 요청·결정, 테스트 026, 7건)
+
+| 항목 | 결정 |
+| :--- | :--- |
+| 돌진 거리 | 뒷걸음 뒤 돌진하는 적이 표시 길이의 절반도 못 가던 원인: 공격 몽타주의 애니메이션 루트 모션이 켜져 있으면 캐릭터 이동 컴포넌트가 루트 모션 소스(`MoveToForce` 돌진·뒷걸음)를 무시하고 애니메이션 속도로만 움직인다. `UEnemyAttackGA::bIgnoreAnimRootMotion`(기본 true)이면 공격 모션을 틀기 전에 AnimInstance 루트 모션 모드를 `IgnoreRootMotion`으로 두고 어빌리티가 끝날 때 되돌린다. |
+| 전투 중 상호작용 | `ARAPC::bBlockInteractDuringCombat`(기본 true): `UDungeonSubsys::IsCombatLocked`인 동안 상호작용 후보가 없다(계단·성소 안내도 뜨지 않음). |
+| 상호작용 대상 바꾸기 | 후보 = 겹친 `IInteractIntf` 중 `CanInteract`, 가까운 순(`GatherInteractables`). 지도가 닫혀 있고 커서 화면이 없을 때 `MapFloorAction`(마우스 휠·↑↓)으로 고른 대상(`SelectedInteractable`)을 앞뒤로 돌린다(`CycleInteractable`). 고른 대상이 후보에서 빠지면 가장 가까운 것. 후보가 둘 이상이면 안내 문구 = `UInteractPromptWdgt::CycleFormat`("{Label}   ({Index}/{Count} · 휠)"). |
+| 튜토리얼 건너뛰기 | 3인칭 전환 뒤 커서가 숨어 HUD의 건너뛰기 버튼을 누를 수 없었다. 시스템 메뉴(Esc → [훈련 건너뛰기])로 건너뛰고, `WBP_HUD_Tutorial` 버튼 문구를 그 안내로 바꿨다. |
+| 인벤토리(준비 칸) | `FTownState::PreparedLoadout`를 "인벤토리"(출정 때 들고 가는 소모품)로 쓴다. 창고 [아이템] 탭(`WBP_Town_Storage`)에서 소모품을 [인벤토리로], 오른쪽 인벤토리 목록에서 [창고로] 옮긴다. 출정 화면은 들고 갈 인벤토리를 보기만 한다(옮기기 제거). 귀환·구출 정산은 창고에 넣기 전에 `UTownSubsys::KeepUsableItemsInLoadout`으로 쓸 수 있는 소모품을 인벤토리에 넣고(칸·MaxStack·MaxPerExpedition 규칙, 넘친 것만 창고), 결과창 `KeptSection`에 보인다(`FExpeditionReport::KeptItems`). |
+| 분류 탭·일괄 판매 | `UTownItemGridWdgt`(보관함 목록)에 분류 탭(`CategoryTabs`: 전체·소모품·재료·부산물·제작서, 판매 목록은 "전체" 없이 시작)과 상점 판매용 [부산물 모두 팔기 ({Gold}G)](`bShowSellAll`·`SellAllCategories` = 부산물). 탭은 `CategoryTabContainer`(WrapBox)에 런타임으로 만든다. |
+| 무기 공격 범위·창 돌진 | `UComboAttackGA::AttackRangeClass`(`BP_Player_AttackRange`, 하늘색 반투명 `MI_Player_AttackRange`) — 각 타 시작 때 판정 띠(구 스윕 범위)를 발밑에 깔아 캐릭터에 붙이고, 판정 뒤 `AttackRangeLingerTime`(0.15초)에 지운다. 망치·창 공용(`GA_Player_HammerCombo`). 창 3타 `DashDistance` 300 → 150. |
+
 ---
 
 ## 클래스 구조
@@ -563,7 +575,7 @@ ERecipeOutputType                                     Data/RecipeDefinitionDA
 FShopEntry                                            Data/ShopDefinitionDA
 ECraftBlockReason                                     Subsystem/TownSubsys
 FQuestConditionState (EQuestConditionKind)            Data/QuestDefinitionDA
-ETownItemSource · ETownItemAction                     Widget/TownItemGridWdgt
+ETownItemSource · ETownItemAction · FTownItemCategoryTab   Widget/TownItemGridWdgt
 ERuneSocketState                                      Widget/RuneSocketSlotWdgt
 EItemCategory                                         Data/ItemDefinitionDA
 FEnemyAttackEffect                                    GAS/Ability/EnemyAttackGA
@@ -715,6 +727,8 @@ UAttributeSet
 | `/Game/RA/UI/HUD/WBP_HUD_Radar` · `WBP_HUD_RadarView` | `UUserWidget` · `URadarWdgt` | `RootCanvas`(SelfHitTestInvisible) → `RadarBox`(SizeBox 180×180, 앵커 왼쪽 위, 여백 24) → `Radar`(`WBP_HUD_RadarView`, 위젯 트리 없음, C++ NativePaint). `PC_Player`·`PC_Player_Town`의 `HUDWidgetClasses` |
 | `/Game/RA/Test/022_ThirdPersonRadar/*` | 테스트 022 | 3인칭·레이더: `Lvl_Test_ThirdPersonRadar`(`Lvl_Test_MineEnemies` 복제: 평지 + 방 5개에 광산 적 5종, GameMode Override = `GM_Test_ThirdPersonRadar`), `GM_Test_ThirdPersonRadar`(`GM_Test_MineEnemies` 복제: `BP_PlayerChar`·`PC_Player`) |
 | `/Game/RA/Test/023_DetectPotionFlare/*` | 테스트 023 | 탐지 반경·물약 등급·조명탄 빛: `Lvl_Test_DetectPotionFlare`(`Lvl_OldMine` 복제, MapSeed 무작위, GameMode Override = `GM_Test_DetectPotionFlare`), `GM_Test_DetectPotionFlare`(`GM_Test_Extensibility` 복제, Pawn = `BP_Test_DetectPotionFlare_Player`, PC `PC_Player`), `BP_Test_DetectPotionFlare_Player`(`BP_Test_WeaponSocket_Player` 복제: 일반 망치 + 파쇄, 전설 가죽, 시작 아이템 하급 3·중급 2·상급 1·조명탄 1) |
+| `/Game/RA/Player/BP_Player_AttackRange` · `MI_Player_AttackRange` | `BP_EnemyTelegraphAct` 복제 · `M_Enemy_Telegraph` 인스턴스 | 무기 공격 범위 표시(M3-4). `ShapeMesh` 머티리얼 = MI(Color 0.2/0.7/1, Opacity 0.25). `GA_Player_HammerCombo.AttackRangeClass` |
+| `/Game/RA/Test/026_PlaytestFixes/*` | 테스트 026 | 플레이 테스트 피드백 2(위 결정): `Lvl_Test_PlaytestFixes`(`Lvl_Town` 복제, GameMode Override = `GM_Test_PlaytestFixes`), `GM_Test_PlaytestFixes`(`GM_Town` 복제: `BP_PlayerChar`·`PC_Player_Town`). 출정하면 본편 `Lvl_OldMine`, 귀환하면 `Lvl_Town`. 창고 화면 = 탭 5개 중 [아이템](보관함 + 오른쪽 `InventoryGrid`), 출정 화면 = 인벤토리 보기만, 결과창 `KeptSection` |
 | `/Game/RA/Test/024_SealCells/*` | 테스트 024 | 미개방 칸 봉쇄·벽 높이·정산 커서·구분선: `Lvl_Test_SealCells`(`Lvl_Town` 복제, GameMode Override = `GM_Test_SealCells`), `GM_Test_SealCells`(`GM_Town` 복제: `BP_PlayerChar`·`PC_Player_Town`). 출정하면 본편 `Lvl_OldMine`, 귀환하면 `Lvl_Town` |
 | `/Game/RA/Rune/DA_RuneChoicePool_OldMine` | `URuneChoicePoolDA` | `Entries` = 룬 6종(`DA_Rune_Break` 비중 0.5, `DA_Rune_Guard`·`DA_Rune_Fire`·`DA_Rune_Gust`·`DA_Rune_Lightning`·`DA_Rune_Vampire` 각 1.0), `ChoiceCount` 3, `bExcludeMaxStacked` true |
 | `/Game/RA/Rune/Shrine/BP_RuneShrineAct` | `ARuneShrineAct` | 기본 모습(엔진 원뿔 — 표식 원기둥과 구분, 조사 반경 250). `DT_Dungeon_OldMine_Discovery` `RuneShrine` 행의 `ActorClass` |
@@ -897,4 +911,5 @@ UAttributeSet
 - 보스·의뢰(M3-1): 보스는 `BT_Enemy_Chase`라 사거리(780, T039) 안에서 쓸 수 있는 패턴이 모두 쿨다운이면 제자리에서 기다린다(`UEnemyAttackBTT` `bWaitUntilReady`). T039에서 근접 거리 0~300·돌진 260~780·돌진 쿨 4초로 공백을 줄였다. 여전히 어색하면 보스 전용 BT(사용자가 손으로 만든다)가 필요하다. 보스 연출(메시·애니메이션)은 광산 거미 메시 확대·엔진 공격 모션 임시. README 7.3 1번 의뢰 보상의 "가죽/판금 일반 제작서"는 처음부터 해금이라 주지 않는다(T029·T035).
 - 거점 경제(M2-3): 맵의 시설 이름은 3D 글자 대신 화면 공간 이름표(`WBP_World_Label`)로 한국어 표시(위 "상호작용 안내와 월드 이름표"). 희귀 제작서는 보스 드롭으로만 얻는다(M3-1). 개발용 콘솔 명령(Shipping 제외, 거점에서만) `RA.GiveTownItem <아이템 에셋 이름> [개수]`·`RA.GiveGold <골드>`(`UTownSubsys.cpp`). M1-4 거점 화면(`ATownPC`·`UTownScreenWdgt`)은 테스트 006~008에서만 쓴다.
 - 장비(M2-2): 시험 장비 지급(`UEquipmentDS::bGrantTestEquipment`)은 꺼져 있다. 던전만 볼 때는 테스트 015·020의 `bApplyTestLoadout`. 판금 전설 `Plate.BossShieldRatio`는 전설 등급이 MVP 밖이라 연결하지 않았다(위 "보스·의뢰"). 소켓 칸(76px)이 5칸 이상이면 배낭 화면 폭(320)을 넘는다(영웅·전설 무기, 필요하면 `SocketContainer`를 WrapBox로).
+- 거점에서 Tab 배낭 화면은 인벤토리(`PreparedLoadout`)와 이어져 있지 않다. 인벤토리는 창고 [아이템] 탭과 출정 화면에서만 보인다(M3-4).
 - README의 함정은 아직 없다(가죽 탐지·조명탄은 표식만 드러낸다). 가죽 탐지·물약 등급·조명탄 빛은 12-03에 구현했다(위 "탐지 반경·물약 등급·조명탄 빛").

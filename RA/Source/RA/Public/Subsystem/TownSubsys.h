@@ -6,6 +6,7 @@
 #include "TownSubsys.generated.h"
 
 class UExpeditionSubsys;
+class UItemDefinitionDA;
 class URecipeDefinitionDA;
 class UShopDefinitionDA;
 
@@ -211,11 +212,22 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Town|Loadout")
 	int32 UnprepareLoadoutSlot(int32 SlotIndex, int32 Count);
 
+	/**
+	 * 귀환·구출 정산 전용(M3-4, 사용자 결정: 귀환 시 사용 가능 아이템은 창고로 넣지 않는다). Items 중 쓸 수 있는 소모품
+	 * (UItemDefinitionDA::IsUsableConsumable)을 인벤토리(준비 칸, 같은 칸·MaxStack·MaxPerExpedition·칸 수 규칙)에 넣고,
+	 * 넣은 만큼 Items에서 빼서(빈 줄 제거) OutKept에 더한다. 칸이 모자라 못 넣은 것은 Items에 남는다(창고로 간다).
+	 * 정산 대기 중에도 동작하고 알림은 하지 않는다(정산 끝에 한 번 알린다).
+	 */
+	void KeepUsableItemsInLoadout(TArray<FItemStack>& Items, TArray<FItemStack>& OutKept);
+
 public:
 	virtual void Deinitialize() override;
 
 private:
 	UExpeditionSubsys* GetExpedition() const;
+
+	/** 준비 칸에 아이템을 더한다(보관함은 건드리지 않음). MaxPerExpedition·MaxStack·칸 수 안에서 넣은 개수 */
+	int32 AddToLoadoutSlots(const UItemDefinitionDA* Item, const FPrimaryAssetId& ItemId, int32 Count);
 
 	/**
 	 * 거점 상태가 바뀔 때마다(방어구 교체 등) 준비 칸이 GetLoadoutCapacity를 넘으면 뒤 칸부터 보관함으로 되돌린다.

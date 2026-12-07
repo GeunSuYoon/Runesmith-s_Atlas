@@ -593,6 +593,7 @@ void UExpeditionSubsys::SettleReturn(const FInventorySnapshot& Inventory, const 
 
 	if (UTownSubsys* Town = GetGameInstance()->GetSubsystem<UTownSubsys>())
 	{
+		Town->KeepUsableItemsInLoadout(LastReport.RecoveredItems, LastReport.KeptItems);
 		LastReport.UnlockedRecipeCount = Town->AddTownItems(LastReport.RecoveredItems);
 		LastReport.RuneUnlocks = Town->AddRuneUnlockProgress(TempRuneIds);
 	}
@@ -609,6 +610,7 @@ void UExpeditionSubsys::SettleRescue(const FInventorySnapshot& Inventory, const 
 
 	if (UTownSubsys* Town = GetGameInstance()->GetSubsystem<UTownSubsys>())
 	{
+		Town->KeepUsableItemsInLoadout(LastReport.RecoveredItems, LastReport.KeptItems);
 		LastReport.UnlockedRecipeCount = Town->AddTownItems(LastReport.RecoveredItems);
 	}
 

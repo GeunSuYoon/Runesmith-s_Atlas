@@ -252,9 +252,16 @@ struct RA_API FExpeditionReport
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Expedition")
 	TSoftObjectPtr<UDungeonDefinitionDA> Dungeon;
 
-	/** 창고(TownItems)에 넣은 아이템. 귀환 = 배낭 + 안전 주머니 + 퀵슬롯, 사망 = 안전 주머니. 같은 ItemId는 한 줄로 합친다 */
+	/**
+	 * 창고(TownItems)에 넣은 아이템. 귀환 = 배낭 + 안전 주머니 + 퀵슬롯, 사망 = 안전 주머니. 같은 ItemId는 한 줄로 합친다.
+	 * 쓸 수 있는 소모품은 인벤토리에 남기므로(KeptItems) 여기 들어가지 않는다(인벤토리 칸이 모자라 넘친 것만).
+	 */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Expedition")
 	TArray<FItemStack> RecoveredItems;
+
+	/** 인벤토리(FTownState::PreparedLoadout)에 남긴 쓸 수 있는 소모품 (M3-4). 같은 ItemId는 한 줄 */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Expedition")
+	TArray<FItemStack> KeptItems;
 
 	/** 잃은 아이템 (사망: 배낭 + 퀵슬롯). 같은 ItemId는 한 줄로 합친다 */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Expedition")

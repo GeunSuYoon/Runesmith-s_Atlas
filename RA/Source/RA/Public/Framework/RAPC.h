@@ -35,7 +35,9 @@ struct FInputActionValue;
  * - 공격: 모든 공격 공통 규칙. 클릭한 순간의 카메라 Yaw 방향으로 나가고, 그 타가 끝날 때까지 방향이 고정된다.
  *   Ability.Combo가 없으면 폰을 그 방향으로 돌린 뒤 활성화한다(활성화되면 GA가 State.AimLocked로 고정).
  *   진행 중이면 Event.Input.Attack을 보내 다음 타를 예약한다. 이때 EventMagnitude에 클릭 순간의 카메라 Yaw(도)를 담는다.
- * - 조사: E. 폰과 겹친 액터 중 IInteractIntf를 구현하고 CanInteract가 true인 가장 가까운 것에 Interact를 부른다.
+ * - 조사: E. 폰과 겹친 액터 중 IInteractIntf를 구현하고 CanInteract가 true인 것(가까운 순) 중 고른 대상에 Interact를 부른다.
+ *   후보가 여럿이면 지도가 닫혀 있을 때 MapFloorAction(마우스 휠·↑↓)으로 고른 대상을 바꾼다(M3-4, 사용자 요청).
+ *   고른 대상이 후보에서 빠지면 가장 가까운 것으로 돌아간다. 전투 잠금 중에는(bBlockInteractDuringCombat) 대상이 없다.
  * - 지도: Tab. MapWidgetClass 위젯(WBP_Dungeon_Map)을 화면에 띄우거나 내린다. 게임은 멈추지 않는다.
  *   지도가 떠 있으면 MapFloorAction(휠 위/↑ = 위층, 휠 아래/↓ = 아래층)으로 볼 층을 넘긴다.
  *   Esc(CloseUIAction)로도 닫는다. 3지선다가 열리면 지도를 닫는다(bCloseMapOnRuneChoice).
@@ -349,6 +351,10 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "UI")
 	int32 InteractPromptZOrder = 5;
 
+	/** 던전 칸이 전투 잠금 중이면(적이 남아 있으면) 상호작용(E)을 막는다 (M3-4, 사용자 요청: 싸우는 중 계단 안내가 뜨지 않게) */
+	UPROPERTY(EditDefaultsOnly, Category = "Interact")
+	bool bBlockInteractDuringCombat = true;
+
 	/** 시설 화면의 뷰포트 Z 순서 */
 	UPROPERTY(EditDefaultsOnly, Category = "UI")
 	int32 FacilityWidgetZOrder = 15;
@@ -408,8 +414,19 @@ private:
 
 	void HandleFacilityCloseRequested(UTownFacilityWdgt* Screen);
 
-	/** 폰과 겹친 IInteractIntf 액터 중 CanInteract이고 가장 가까운 것. 없으면 nullptr */
-	AActor* FindBestInteractable() const;
+	/** 폰과 겹친 IInteractIntf 액터 중 CanInteract인 것, 가까운 순. 전투 잠금 중이면(bBlockInteractDuringCombat) 비어 있다 */
+	void GatherInteractables(TArray<AActor*>& OutCandidates) const;
+
+	/** E로 상호작용할 대상: 고른 대상(SelectedInteractable)이 후보에 있으면 그것, 아니면 가장 가까운 것. 없으면 nullptr */
+	AActor* FindBestInteractable(int32* OutIndex = nullptr, int32* OutCount = nullptr) const;
+
+	/** 후보 안에서 고른 대상을 Step만큼 옮긴다(끝에서 처음으로 돈다). 후보가 둘 이상일 때만 true */
+	bool CycleInteractable(int32 Step);
+
+	/** 마우스 휠로 고른 상호작용 대상 */
+	TWeakObjectPtr<AActor> SelectedInteractable;
+	int32 InteractPromptIndex = INDEX_NONE;
+	int32 InteractPromptCount = 0;
 
 	/** 상호작용 안내 위젯 표시·위치·문구 (PlayerTick) */
 	void UpdateInteractPrompt();

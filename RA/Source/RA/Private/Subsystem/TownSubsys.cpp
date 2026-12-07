@@ -762,8 +762,26 @@ int32 UTownSubsys::PrepareLoadoutItem(FPrimaryAssetId ItemId, int32 Count)
 	}
 
 	FTownState& State = Expedition->GetMutableTownState();
-	TArray<FItemStack>& Loadout = State.PreparedLoadout;
-	int32 Requested = FMath::Min(Count, Available);
+	const int32 Moved = AddToLoadoutSlots(Item, ItemId, FMath::Min(Count, Available));
+	if (Moved > 0)
+	{
+		RemoveStorageItems(State.TownItems, ItemId, Moved);
+		UE_LOG(LogTown, Log, TEXT("Prepared %d x %s for expedition."), Moved, *ItemId.ToString());
+		Expedition->NotifyTownStateChanged();
+	}
+	return Moved;
+}
+
+int32 UTownSubsys::AddToLoadoutSlots(const UItemDefinitionDA* Item, const FPrimaryAssetId& ItemId, int32 Count)
+{
+	UExpeditionSubsys* ExpeditionSubsys = GetExpedition();
+	if (!ExpeditionSubsys || !Item || Item->MaxStack <= 0 || Count <= 0)
+	{
+		return 0;
+	}
+
+	TArray<FItemStack>& Loadout = ExpeditionSubsys->GetMutableTownState().PreparedLoadout;
+	int32 Requested = Count;
 	if (Item->MaxPerExpedition > 0)
 	{
 		const int32 Prepared = CountItems(Loadout, ItemId);
@@ -793,15 +811,39 @@ int32 UTownSubsys::PrepareLoadoutItem(FPrimaryAssetId ItemId, int32 Count)
 		Loadout.Add({ItemId, Added});
 		Remaining -= Added;
 	}
+	return Requested - Remaining;
+}
 
-	const int32 Moved = Requested - Remaining;
-	if (Moved > 0)
+void UTownSubsys::KeepUsableItemsInLoadout(TArray<FItemStack>& Items, TArray<FItemStack>& OutKept)
+{
+	for (FItemStack& Stack : Items)
 	{
-		RemoveStorageItems(State.TownItems, ItemId, Moved);
-		UE_LOG(LogTown, Log, TEXT("Prepared %d x %s for expedition."), Moved, *ItemId.ToString());
-		Expedition->NotifyTownStateChanged();
+		if (Stack.IsEmpty())
+		{
+			continue;
+		}
+		const UItemDefinitionDA* Item = UItemDefinitionDA::Resolve(Stack.ItemId);
+		if (!Item || !Item->IsUsableConsumable())
+		{
+			continue;
+		}
+		const int32 Kept = AddToLoadoutSlots(Item, Stack.ItemId, Stack.Count);
+		if (Kept <= 0)
+		{
+			continue;
+		}
+		Stack.Count -= Kept;
+		if (FItemStack* Existing = OutKept.FindByPredicate([&Stack](const FItemStack& Other) { return Other.ItemId == Stack.ItemId; }))
+		{
+			Existing->Count += Kept;
+		}
+		else
+		{
+			OutKept.Add({Stack.ItemId, Kept});
+		}
+		UE_LOG(LogTown, Log, TEXT("Kept %d x %s in inventory on return."), Kept, *Stack.ItemId.ToString());
 	}
-	return Moved;
+	Items.RemoveAll([](const FItemStack& Stack) { return Stack.IsEmpty(); });
 }
 
 int32 UTownSubsys::UnprepareLoadoutSlot(int32 SlotIndex, int32 Count)
