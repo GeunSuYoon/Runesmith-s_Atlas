@@ -147,6 +147,16 @@ protected:
 	/** 조준을 고정한 순간 GetTelegraphShape로 정한 길이(cm). 아직 고정 전이거나 범위가 없으면 음수 */
 	float GetLockedAttackLength() const { return LockedAttackLength; }
 
+	/**
+	 * 판정 기준 위치(T041). 조준을 고정했고 bReaimAfterWindup이 꺼져 있으면 고정 순간의 주인 위치(캡슐 중심, 경로 표시 원점 바로 위),
+	 * 아니면 지금 주인 위치. 근접 스윕 시작·투사체 발사·돌진 도착점은 이 값 + GetAttackDirection()으로 정해서
+	 * 남은 준비 동안 주인이 밀리거나(모션 루트 모션 등) 돌아가도 판정이 경로 표시와 같다.
+	 */
+	FVector GetAttackOrigin() const;
+
+	/** 지금 주인 위치가 GetAttackOrigin()에서 수평으로 벗어난 거리(cm, 진단 로그용) */
+	float GetDriftFromAttackOrigin() const;
+
 	/** 공격 경로 표시 액터 클래스(BP_Enemy_Telegraph). 비우면 표시하지 않는다 */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Enemy Attack|Telegraph")
 	TSubclassOf<AEnemyTelegraphAct> TelegraphClass;
@@ -290,6 +300,8 @@ private:
 
 	float PlannedBackstep = 0.f;
 	float LockedAttackLength = -1.f;
+	/** 조준을 고정한 순간의 주인 위치(GetAttackOrigin) */
+	FVector LockedOrigin = FVector::ZeroVector;
 	bool bAimLocked = false;
 	double ActivationTime = 0.0;
 	FTimerHandle AimLockTimer;

@@ -12,12 +12,16 @@
  * 1. 준비: WindupTime 동안 이동 입력 없음. 준비 중 뒷걸음은 기반 클래스(UEnemyAttackGA "Windup")가 한다.
  *    돌진 직전 EndWindup()(뒷걸음 정지 + bReaimAfterWindup이면 재조준).
  *    bShowWindupTelegraph면 OnChargeWindup(BP: 웅크림·경고 표시).
- * 2. 돌진: ChargeDistance / ChargeDuration 속도로 AttackDirection을 따라 이동한다.
- *    캐릭터 이동 컴포넌트의 RootMotionSource_ConstantForce(Duration = ChargeDuration, 수평, 중력 유지)로 움직이고,
- *    매 틱(AbilityTask 또는 0.02초 타이머) 캡슐 반지름 + ContactRadiusBonus 구 오버랩으로 닿은 대상에 ApplyHitToTarget
+ * 2. 돌진: ChargeDistance / ChargeDuration 속도로 AttackDirection을 따라 이동한다(T041).
+ *    거리는 조준을 고정할 때 정한 길이(경로 표시) 그대로다: 도착점 = GetAttackOrigin() + AttackDirection × 이동 거리.
+ *    캐릭터 이동 컴포넌트의 RootMotionSource_MoveToForce(지금 위치 → 도착점, 수평, 중력 유지)로 움직여서
+ *    프레임 시간·마찰과 상관없이 도착점에서 멈춘다. 도착(ChargeArriveTolerance 안)으로 돌진을 끝내며,
+ *    막혀서 도착하지 못하면 예정 시간 + ChargeTimeoutGrace 뒤 끝낸다.
+ *    매 틱(0.02초 타이머) 접촉 반지름(캡슐 반지름 + ContactRadiusBonus) 구 오버랩으로 닿은 대상에 ApplyHitToTarget
  *    (대상마다 한 번). bStopOnFirstHit면 첫 대상을 맞히면 돌진을 끝낸다.
  *    정면 WallCheckDistance 앞이 WorldStatic으로 막히면 멈춘다.
- * 3. 돌진이 끝나면(시간·명중·벽) 루트 모션을 지우고 RecoveryTime 뒤 FinishAttack.
+ *    경로 표시 = 접촉 구가 쓸고 지나가는 범위(−접촉 반지름부터 이동 거리 + 2 × 접촉 반지름, 폭 2 × 접촉 반지름).
+ * 3. 돌진이 끝나면(도착·명중·벽·시간) 루트 모션을 지우고 RecoveryTime 뒤 FinishAttack.
  * 취소되면(경직·기절) 루트 모션을 바로 지운다.
  */
 UCLASS(Abstract, Blueprintable)
@@ -75,10 +79,21 @@ protected:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Enemy Attack|Charge")
 	bool bShowWindupTelegraph = true;
 
+	/** 도착점에서 이 거리(cm) 안에 들어오면 도착으로 보고 돌진을 끝낸다 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Enemy Attack|Charge", meta = (ClampMin = "0"))
+	float ChargeArriveTolerance = 5.f;
+
+	/** 막혀서 도착하지 못할 때 예정 돌진 시간 뒤 더 기다리는 시간(초). 지나면 돌진을 끝낸다 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Enemy Attack|Charge", meta = (ClampMin = "0"))
+	float ChargeTimeoutGrace = 0.1f;
+
+	/** 접촉 판정 반지름 = 캡슐 반지름 + ContactRadiusBonus (cm) */
+	float GetContactRadius() const;
+
 private:
 	FTimerHandle ChargeTickTimer;
 	double ChargeEndTime = 0.0;
-	/** 돌진 시작 위치와 계획 거리(진단 로그용: 실제로 달린 거리·멈춘 이유) */
+	/** 돌진 기준 위치(경로 표시 원점 = GetAttackOrigin)와 계획 이동 거리. 도착 판정과 진단 로그(달린 거리·멈춘 이유)에 쓴다 */
 	FVector ChargeStartLocation = FVector::ZeroVector;
 	float PlannedChargeLength = 0.f;
 	uint16 RootMotionSourceId = 0;

@@ -25,19 +25,26 @@ void UEnemyChargeGA::ApplyEnemyData(const FEnemyDataRow& Data)
 
 bool UEnemyChargeGA::GetTelegraphShape(float& OutStart, float& OutLength, float& OutWidth) const
 {
-	// 조준을 고정하는 순간(뒷걸음을 마치고 멈춘 자리) 목표 너머 ChargeOvershoot까지 달리는 거리. 돌진은 이 길이 그대로 간다.
-	const ACharacter* Character = Cast<ACharacter>(GetAvatarActorFromActorInfo());
+	// 조준을 고정한 자리(GetAttackOrigin)에서 목표 너머 ChargeOvershoot까지 달리는 거리. 돌진은 이 거리 그대로 간다(BeginCharge).
+	// 표시는 접촉 구가 쓸고 지나가는 범위: 시작 위치 뒤쪽 반지름부터 도착 위치 앞쪽 반지름까지.
 	const AActor* Target = GetAttackTarget();
-	OutStart = 0.f;
-	OutLength = ChargeDistance;
-	if (bLimitChargeToTarget && Character && IsValid(Target))
+	float Travel = ChargeDistance;
+	if (bLimitChargeToTarget && IsValid(Target))
 	{
-		const float Distance = FVector::Dist2D(Character->GetActorLocation(), Target->GetActorLocation());
-		OutLength = FMath::Min(ChargeDistance, Distance + ChargeOvershoot);
+		Travel = FMath::Min(ChargeDistance, static_cast<float>(FVector::Dist2D(GetAttackOrigin(), Target->GetActorLocation())) + ChargeOvershoot);
 	}
-	const float Radius = Character && Character->GetCapsuleComponent() ? Character->GetCapsuleComponent()->GetScaledCapsuleRadius() : 40.f;
-	OutWidth = (Radius + ContactRadiusBonus) * 2.f;
+	const float Radius = GetContactRadius();
+	OutStart = -Radius;
+	OutLength = Travel + Radius * 2.f;
+	OutWidth = Radius * 2.f;
 	return true;
+}
+
+float UEnemyChargeGA::GetContactRadius() const
+{
+	const ACharacter* Character = Cast<ACharacter>(GetAvatarActorFromActorInfo());
+	const float CapsuleRadius = Character && Character->GetCapsuleComponent() ? Character->GetCapsuleComponent()->GetScaledCapsuleRadius() : 0.f;
+	return CapsuleRadius + ContactRadiusBonus;
 }
 
 void UEnemyChargeGA::StartAttack()
@@ -78,7 +85,8 @@ void UEnemyChargeGA::EndAbility(const FGameplayAbilitySpecHandle Handle, const F
 	{
 		const AActor* Avatar = GetAvatarActorFromActorInfo();
 		UE_LOG(LogRA, Log, TEXT("[EnemyAI] %s charge interrupted: moved %.0f / planned %.0f"), *GetNameSafe(Avatar),
-			Avatar ? FVector::Dist2D(ChargeStartLocation, Avatar->GetActorLocation()) : 0.f, PlannedChargeLength);
+			Avatar ? static_cast<float>(FVector::DotProduct(Avatar->GetActorLocation() - ChargeStartLocation, GetAttackDirection())) : 0.f,
+			PlannedChargeLength);
 	}
 	EndCharge();
 
@@ -97,28 +105,44 @@ void UEnemyChargeGA::BeginCharge()
 		return;
 	}
 
-	// 속도는 ChargeDistance / ChargeDuration으로 고정하고, 거리는 경로 표시에 보인 길이(조준 고정 때 정한 값) 그대로 간다.
+	// 속도는 ChargeDistance / ChargeDuration으로 고정하고, 거리는 경로 표시에 보인 거리(조준 고정 때 정한 값) 그대로 간다.
+	// 도착점은 경로 표시 원점(GetAttackOrigin) 기준이라 준비 중 밀렸어도 표시 끝에서 멈춘다.
 	const float Speed = ChargeDistance / ChargeDuration;
+	if (Speed <= 0.f)
+	{
+		FinishAttack();
+		return;
+	}
+	const FVector Origin = GetAttackOrigin();
+	const FVector Direction = GetAttackDirection();
+	const FVector CurrentLocation = Character->GetActorLocation();
 	float Length = ChargeDistance;
 	const AActor* Target = GetAttackTarget();
 	const float TargetDistance = IsValid(Target)
-		? FVector::Dist2D(Character->GetActorLocation(), Target->GetActorLocation()) : -1.f;
+		? FVector::Dist2D(Origin, Target->GetActorLocation()) : -1.f;
 	if (GetLockedAttackLength() > 0.f)
 	{
-		Length = GetLockedAttackLength();
+		Length = FMath::Max(GetLockedAttackLength() - GetContactRadius() * 2.f, 0.f);
 	}
 	else if (bLimitChargeToTarget && TargetDistance >= 0.f)
 	{
 		Length = FMath::Min(ChargeDistance, TargetDistance + ChargeOvershoot);
 	}
-	const float Duration = FMath::Max(Length / Speed, 0.05f);
-	UE_LOG(LogRA, Log, TEXT("[EnemyAI] %s charge: target %.0f, length %.0f (max %.0f)%s"), *Character->GetName(),
-		TargetDistance, Length, ChargeDistance, TargetDistance > ChargeDistance ? TEXT(" OUT OF REACH") : TEXT(""));
+	FVector EndLocation = Origin + Direction * Length;
+	EndLocation.Z = CurrentLocation.Z;
+	const float PathLength = FVector::Dist2D(CurrentLocation, EndLocation);
+	const float Duration = FMath::Max(PathLength / Speed, 0.05f);
+	UE_LOG(LogRA, Log, TEXT("[EnemyAI] %s charge: target %.0f, length %.0f (max %.0f), telegraph %.0f, drift %.0f%s"), *Character->GetName(),
+		TargetDistance, Length, ChargeDistance, GetLockedAttackLength(), GetDriftFromAttackOrigin(),
+		TargetDistance > ChargeDistance ? TEXT(" OUT OF REACH") : TEXT(""));
 
-	TSharedPtr<FRootMotionSource_ConstantForce> RootMotion = MakeShared<FRootMotionSource_ConstantForce>();
+	TSharedPtr<FRootMotionSource_MoveToForce> RootMotion = MakeShared<FRootMotionSource_MoveToForce>();
+	RootMotion->InstanceName = TEXT("EnemyCharge");
 	RootMotion->AccumulateMode = ERootMotionAccumulateMode::Override;
 	RootMotion->Settings.SetFlag(ERootMotionSourceSettingsFlags::IgnoreZAccumulate);
-	RootMotion->Force = GetAttackDirection() * Speed;
+	RootMotion->StartLocation = CurrentLocation;
+	RootMotion->TargetLocation = EndLocation;
+	RootMotion->bRestrictSpeedToExpected = false;
 	RootMotion->Duration = Duration;
 	RootMotion->FinishVelocityParams.Mode = ERootMotionFinishVelocityMode::SetVelocity;
 	RootMotion->FinishVelocityParams.SetVelocity = FVector::ZeroVector;
@@ -130,8 +154,8 @@ void UEnemyChargeGA::BeginCharge()
 	}
 
 	bCharging = true;
-	ChargeEndTime = World->GetTimeSeconds() + Duration;
-	ChargeStartLocation = Character->GetActorLocation();
+	ChargeEndTime = World->GetTimeSeconds() + Duration + ChargeTimeoutGrace;
+	ChargeStartLocation = Origin;
 	PlannedChargeLength = Length;
 	OnChargeStarted();
 	if (!bCharging)
@@ -186,15 +210,18 @@ void UEnemyChargeGA::TickCharge()
 		}
 	}
 
+	// 달린 거리 = 경로 표시 원점에서 공격 방향으로 나아간 거리. 시간이 아니라 이 거리로 도착을 판정한다.
+	const float Moved = static_cast<float>(FVector::DotProduct(Location - ChargeStartLocation, GetAttackDirection()));
+	const bool bArrived = !bStopOnHit && Moved >= PlannedChargeLength - ChargeArriveTolerance;
 	FHitResult WallHit;
-	const bool bTimeUp = World->GetTimeSeconds() >= ChargeEndTime;
-	const bool bWall = !bStopOnHit && !bTimeUp && WallCheckDistance > 0.f && World->LineTraceSingleByObjectType(WallHit, Location,
+	const bool bTimeUp = !bStopOnHit && !bArrived && World->GetTimeSeconds() >= ChargeEndTime;
+	const bool bWall = !bStopOnHit && !bArrived && !bTimeUp && WallCheckDistance > 0.f && World->LineTraceSingleByObjectType(WallHit, Location,
 		Location + GetAttackDirection() * WallCheckDistance, FCollisionObjectQueryParams(ECC_WorldStatic), QueryParams);
-	if (bStopOnHit || bTimeUp || bWall)
+	if (bStopOnHit || bArrived || bTimeUp || bWall)
 	{
-		UE_LOG(LogRA, Log, TEXT("[EnemyAI] %s charge end: moved %.0f / planned %.0f, reason %s%s"), *Character->GetName(),
-			FVector::Dist2D(ChargeStartLocation, Location), PlannedChargeLength,
-			bStopOnHit ? TEXT("hit") : bWall ? TEXT("wall ") : TEXT("time"),
+		UE_LOG(LogRA, Log, TEXT("[EnemyAI] %s charge end: moved %.0f / planned %.0f (telegraph %.0f), reason %s%s"), *Character->GetName(),
+			Moved, PlannedChargeLength, GetLockedAttackLength(),
+			bStopOnHit ? TEXT("hit") : bArrived ? TEXT("distance") : bWall ? TEXT("wall ") : TEXT("time"),
 			bWall ? *GetNameSafe(WallHit.GetActor()) : TEXT(""));
 		EndCharge();
 		if (GetTimeAfterAttack() > 0.f)
