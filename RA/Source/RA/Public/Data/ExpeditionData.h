@@ -131,11 +131,19 @@ struct RA_API FTownState
 	TMap<FPrimaryAssetId, int32> ShopSpent;
 
 	/**
-	 * 다음 출정 준비물 (M2-3). 보관함(TownItems)에서 옮겨 둔 것이고, 출정하면 FExpeditionLaunch::Loadout으로 넘어가 비워진다.
-	 * 칸 하나 = FItemStack 하나(아이템 MaxStack까지), 칸 수는 UTownSubsys::GetLoadoutCapacity.
+	 * (옛 저장 호환) M2-3 출정 준비 칸. M3-4부터 CarriedInventory를 쓴다. 불러온 저장에 남아 있으면
+	 * UTownSubsys가 CarriedInventory 배낭으로 옮기고(넘치면 보관함) 비운다.
 	 */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Town")
 	TArray<FItemStack> PreparedLoadout;
+
+	/**
+	 * 거점 인벤토리 = 다음 출정에 들고 가는 탐사 배낭 그대로 (M3-4 사용자 결정). 배낭·안전 주머니·퀵슬롯 칸 순서 유지.
+	 * 거점의 폰 UInventoryComp가 이 값과 동기화된다(UInventoryComp::BindTownInventory). 칸 수는 UTownSubsys::GetCarriedCapacity.
+	 * 출정하면 FExpeditionLaunch::Inventory로 넘어가 비워지고, 귀환 정산이 쓸 수 있는 소모품만 다시 넣는다.
+	 */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Town")
+	FInventorySnapshot CarriedInventory;
 
 	/** 완료한 의뢰 ID ("Quest:DA_Quest_...", M3-1). README 6.3 "완료 의뢰 유지"·8.1 저장 */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Town")
@@ -173,9 +181,9 @@ struct RA_API FExpeditionLaunch
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Expedition")
 	FStoredMap CarriedMap;
 
-	/** 출정 준비물(소비템 등). 던전에서 UInventoryComp::BeginPlay가 배낭에 넣는다. 거점 상점·보관함(M2-3)이 채운다 */
+	/** 들고 간 거점 인벤토리(FTownState::CarriedInventory). 던전에서 UInventoryComp::BeginPlay가 같은 칸에 그대로 넣는다 (M3-4) */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Expedition")
-	TArray<FItemStack> Loadout;
+	FInventorySnapshot Inventory;
 
 	/** 들고 간 무기 (출정 순간 장착 무기의 사본). 던전에서 UEquipmentComp가 적용한다(M2-2) */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Expedition")
@@ -259,7 +267,7 @@ struct RA_API FExpeditionReport
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Expedition")
 	TArray<FItemStack> RecoveredItems;
 
-	/** 인벤토리(FTownState::PreparedLoadout)에 남긴 쓸 수 있는 소모품 (M3-4). 같은 ItemId는 한 줄 */
+	/** 거점 인벤토리(FTownState::CarriedInventory)에 남긴 쓸 수 있는 소모품 (M3-4). 같은 ItemId는 한 줄 */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Expedition")
 	TArray<FItemStack> KeptItems;
 

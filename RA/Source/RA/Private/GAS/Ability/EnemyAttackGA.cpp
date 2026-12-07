@@ -268,6 +268,7 @@ void UEnemyAttackGA::ApplyEnemyData(const FEnemyDataRow& Data)
 	BackstepTime = Data.BackstepTime;
 	AttackAnimDelay = Data.AttackAnimDelay;
 	AttackAnimPlayRate = Data.AttackAnimPlayRate;
+	bIgnoreAnimRootMotion = Data.bIgnoreAnimRootMotion;
 }
 
 void UEnemyAttackGA::LockAimAndShowTelegraph()

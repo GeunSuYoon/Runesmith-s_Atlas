@@ -23,6 +23,8 @@ DECLARE_MULTICAST_DELEGATE_OneParam(FOnInventorySlotClicked, UInventorySlotWdgt*
  * - NativeOnDragDetected: UInventorySlotDDO(Section·Index = 이 칸, DefaultDragVisual = DragVisualClass로 만든 칸 위젯에 같은 SetSlot,
  *   없으면 nullptr, Pivot MouseDown) 생성. 눌림을 지운다.
  * - NativeOnDrop: UInventorySlotDDO이고 다른 칸이면 소유 폰의 UInventoryComp::MoveSlot(끈 칸 → 이 칸) → true. 아니면 false.
+ *   거점 창고 칸(SetStorageSlot, M3-4): 창고 칸에서 끈 것을 배낭 칸에 놓으면 UTownSubsys::MoveStorageToCarried(아이템, 개수, 이 칸),
+ *   배낭 칸에서 끈 것을 창고 칸에 놓으면 UTownSubsys::MoveCarriedToStorage(끈 칸). 창고 칸끼리는 아무 일도 없다.
  * - SetSlot(Section, Index, Stack): 값을 기억한다. 빈 칸이면 Icon 숨김·CountText 숨김·NameText 비움.
  *   아니면 UItemDefinitionDA::Resolve(Stack.ItemId)의 Icon(없으면 숨김)·DisplayName(NameText)·개수(2 이상일 때만 CountText).
  * - SetSelected(b): SelectedFrame(있으면) 보이기/숨기기.
@@ -36,6 +38,10 @@ class RA_API UInventorySlotWdgt : public UUserWidget
 
 public:
 	void SetSlot(EInventorySection InSection, int32 InIndex, const FItemStack& InStack);
+
+	/** 거점 창고 칸으로 쓴다(M3-4). 개수는 MaxStack을 넘을 수 있다. 끌면 DDO의 bFromStorage */
+	void SetStorageSlot(int32 InIndex, const FItemStack& InStack);
+	bool IsStorageSlot() const { return bStorageSlot; }
 	void SetSelected(bool bSelected);
 
 	/** false면 끌 수 없다(교체 팝업의 칸 등) */
@@ -80,4 +86,5 @@ private:
 	FItemStack Stack;
 	bool bDragEnabled = true;
 	bool bPressed = false;
+	bool bStorageSlot = false;
 };

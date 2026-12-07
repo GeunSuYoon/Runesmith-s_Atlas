@@ -2,6 +2,9 @@
 
 #include "Blueprint/WidgetTree.h"
 #include "Components/Button.h"
+#include "Components/ButtonSlot.h"
+#include "Components/HorizontalBoxSlot.h"
+#include "Components/WrapBoxSlot.h"
 #include "Components/PanelWidget.h"
 #include "Components/TextBlock.h"
 #include "Data/ShopDefinitionDA.h"
@@ -21,6 +24,38 @@ UTownItemGridWdgt::UTownItemGridWdgt(const FObjectInitializer& ObjectInitializer
 		{NSLOCTEXT("Town", "TabRecipe", "제작서"), {EItemCategory::Recipe}},
 	};
 	SellAllCategories = {EItemCategory::Byproduct};
+}
+
+UButton* UTownItemGridWdgt::AddTabButton(UWidgetTree* Tree, UPanelWidget* Parent, const FText& Label, int32 FontSize, const FMargin& Padding, UTextBlock** OutText)
+{
+	if (!Tree || !Parent)
+	{
+		return nullptr;
+	}
+	UButton* Button = Tree->ConstructWidget<UButton>(UButton::StaticClass());
+	UTextBlock* Text = Tree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
+	Text->SetText(Label);
+	FSlateFontInfo Font = Text->GetFont();
+	Font.Size = FontSize;
+	Text->SetFont(Font);
+	if (UButtonSlot* ButtonSlot = Cast<UButtonSlot>(Button->AddChild(Text)))
+	{
+		ButtonSlot->SetPadding(Padding);
+	}
+	UPanelSlot* ParentSlot = Parent->AddChild(Button);
+	if (UWrapBoxSlot* WrapSlot = Cast<UWrapBoxSlot>(ParentSlot))
+	{
+		WrapSlot->SetPadding(FMargin(2.f));
+	}
+	else if (UHorizontalBoxSlot* BoxSlot = Cast<UHorizontalBoxSlot>(ParentSlot))
+	{
+		BoxSlot->SetPadding(FMargin(2.f));
+	}
+	if (OutText)
+	{
+		*OutText = Text;
+	}
+	return Button;
 }
 
 void UTownItemGridWdgt::BuildCategoryTabs()
@@ -68,22 +103,17 @@ void UTownItemGridWdgt::BuildCategoryTabs()
 
 	for (const int32 TabIndex : VisibleTabs)
 	{
-		UButton* Button = WidgetTree->ConstructWidget<UButton>(UButton::StaticClass());
-		UTextBlock* Text = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
-		Text->SetText(CategoryTabs[TabIndex].Label);
-		Button->AddChild(Text);
+		UButton* Button = AddTabButton(WidgetTree, CategoryTabContainer, CategoryTabs[TabIndex].Label, CategoryTabFontSize, CategoryTabPadding);
 		Button->OnClicked.AddUniqueDynamic(this, &UTownItemGridWdgt::HandleTabClicked);
-		CategoryTabContainer->AddChild(Button);
 		TabButtons.Add(Button);
 	}
 
 	if (bSelling && bShowSellAll && !SellAllCategories.IsEmpty() && Source == ETownItemSource::TownItems)
 	{
-		SellAllButton = WidgetTree->ConstructWidget<UButton>(UButton::StaticClass());
-		SellAllText = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
-		SellAllButton->AddChild(SellAllText);
+		UTextBlock* Text = nullptr;
+		SellAllButton = AddTabButton(WidgetTree, CategoryTabContainer, FText::GetEmpty(), CategoryTabFontSize, CategoryTabPadding, &Text);
+		SellAllText = Text;
 		SellAllButton->OnClicked.AddUniqueDynamic(this, &UTownItemGridWdgt::HandleSellAllClicked);
-		CategoryTabContainer->AddChild(SellAllButton);
 	}
 	CategoryTabContainer->SetVisibility(TabButtons.IsEmpty() && !SellAllButton ? ESlateVisibility::Collapsed : ESlateVisibility::SelfHitTestInvisible);
 	SelectedTab = 0;

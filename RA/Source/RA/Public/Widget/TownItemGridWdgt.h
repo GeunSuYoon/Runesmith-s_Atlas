@@ -9,6 +9,7 @@ class UButton;
 class UPanelWidget;
 class UShopDefinitionDA;
 class UTextBlock;
+class UWidgetTree;
 class UTownItemEntryWdgt;
 class UWidget;
 
@@ -105,6 +106,13 @@ protected:
 	UPROPERTY(EditAnywhere, Category = "Town|Category")
 	TArray<FTownItemCategoryTab> CategoryTabs;
 
+	/** 분류 탭·일괄 판매 버튼 글자 크기와 안쪽 여백 (M3-4: 기본 글꼴 24가 너무 컸다) */
+	UPROPERTY(EditAnywhere, Category = "Town|Tabs", meta = (ClampMin = "6"))
+	int32 CategoryTabFontSize = 12;
+
+	UPROPERTY(EditAnywhere, Category = "Town|Tabs")
+	FMargin CategoryTabPadding = FMargin(8.f, 1.f);
+
 	UPROPERTY(EditAnywhere, Category = "Town|Category")
 	bool bShowSellAll = true;
 
@@ -146,6 +154,14 @@ private:
 	UFUNCTION()
 	void HandleEntryAction(int32 EntryIndex);
 
+public:
+	/**
+	 * 작은 탭 버튼 하나를 Parent 끝에 만든다(UButton + UTextBlock, 글자 FontSize, 버튼 안쪽 Padding, 부모 칸 사이 여백 2).
+	 * 분류 탭(이 클래스·UTownStorageSlotsWdgt)이 같이 쓴다. OutText로 글자 블록을 돌려준다
+	 */
+	static UButton* AddTabButton(UWidgetTree* Tree, UPanelWidget* Parent, const FText& Label, int32 FontSize, const FMargin& Padding, UTextBlock** OutText = nullptr);
+
+private:
 	/** 탭 버튼을 만든다(한 번). 보일 탭 번호는 VisibleTabs */
 	void BuildCategoryTabs();
 

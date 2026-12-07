@@ -248,6 +248,13 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "Input")
 	TObjectPtr<UInputAction> CloseUIAction;
 
+	/**
+	 * 튜토리얼 건너뛰기 (IA_SkipTutorial, M3-4 사용자 요청: Esc는 메뉴를 열므로 다른 키로). 튜토리얼이 진행 중이고
+	 * 커서 화면·연출·사망이 아닐 때 UTutorialSubsys::SkipTutorial. 키는 IMC_Player에서 바꾼다
+	 */
+	UPROPERTY(EditDefaultsOnly, Category = "Input")
+	TObjectPtr<UInputAction> SkipTutorialAction;
+
 	/** Tab으로 띄우는 지도 화면 위젯 (WBP_Dungeon_Map, 부모 UDungeonMapWdgt) */
 	UPROPERTY(EditDefaultsOnly, Category = "UI")
 	TSubclassOf<UUserWidget> MapWidgetClass;
@@ -308,6 +315,13 @@ protected:
 	 */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Input")
 	bool bQuickSlotAlwaysEnabled = false;
+
+	/**
+	 * 거점 PC(PC_Player_Town)면 true (M3-4 사용자 결정: 거점 인벤토리 = 탐사 배낭). 폰을 잡을 때 폰의
+	 * UInventoryComp::BindTownInventory를 불러 배낭 칸이 FTownState::CarriedInventory와 같이 움직이게 한다
+	 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Inventory")
+	bool bSyncTownInventory = false;
 
 	/**
 	 * true면 귀환한 지도 정산(UExpeditionSubsys::HasPendingResult)이 남아 있는 동안 커서를 보인다(2026-12-03 사용자 요청: 3인칭이 되며 거점 HUD의
@@ -425,8 +439,6 @@ private:
 
 	/** 마우스 휠로 고른 상호작용 대상 */
 	TWeakObjectPtr<AActor> SelectedInteractable;
-	int32 InteractPromptIndex = INDEX_NONE;
-	int32 InteractPromptCount = 0;
 
 	/** 상호작용 안내 위젯 표시·위치·문구 (PlayerTick) */
 	void UpdateInteractPrompt();
@@ -514,6 +526,7 @@ private:
 	void OnInteract();
 	void OnToggleMap();
 	void OnCloseUI();
+	void OnSkipTutorial();
 	/** 지도 화면이 떠 있으면 내린다. 내렸으면 true */
 	bool CloseMap();
 	void OnMapFloor(const FInputActionValue& Value);

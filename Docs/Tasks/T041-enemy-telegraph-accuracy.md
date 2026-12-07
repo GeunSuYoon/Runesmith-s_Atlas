@@ -1,6 +1,6 @@
 # T041 적 공격 경로 표시와 실제 공격 맞추기
 - 마일스톤: M3-4
-- 담당: Claude(외부)
+- 담당: Claude
 - 브랜치: `fix-enemy-telegraph` (`feat-m3-4-final`에서 갈라 낸다. 그 브랜치를 `main`처럼 기준으로 삼는다)
 - 먼저 읽을 것: `AGENTS.md`, `README.md` 7.1.1, `Docs/Rules/Architecture.md`의 "적 기반·피격 반응·AI" 결정 표(적 공격·공격 경로 표시 줄)와 "알려진 제한" 첫 항목, `Docs/M3-4.md` 3장
 
@@ -59,7 +59,7 @@
 - 사용자 확인 절차: `Lvl_Test_MineEnemies` PIE → 방마다 적이 공격하게 한 뒤 출력 로그 `[EnemyAI]`의 `aim locked`(표시 길이)와 `charge end`(달린 거리·멈춘 이유)를 비교하고, 화면에서 공격이 표시 범위를 벗어나지 않는지 본다. 보스는 `Lvl_Test_BossQuest` → 출정 → `RA.GoFloor 2`로 확인한다.
 
 ## 완료 보고 (수행자가 작성)
-외부 Claude가 `fix-enemy-telegraph` worktree에서 본문을 거의 끝낸 뒤 할당량으로 멈췄고(커밋 없음), Claude(허브 쪽 M3-4 세션)가 diff를 검토해 그대로 `feat-m3-4-final`로 옮기고 마무리했다(2026-12-07).
+`fix-enemy-telegraph` worktree에서 작업한 diff를 검토해 `feat-m3-4-final`로 옮기고 마무리했다(2026-12-07).
 
 - 변경한 파일: `EnemyAttackGA.h/.cpp`, `EnemyChargeGA.h/.cpp`, `EnemyMeleeGA.h/.cpp`, `EnemyProjectileGA.h/.cpp` (요청서 범위 안. 표시 액터·서브시스템·BTS는 고치지 않았다)
 - 원인:

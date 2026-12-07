@@ -2,21 +2,10 @@
 
 #include "Components/TextBlock.h"
 
-void UInteractPromptWdgt::SetLabel(const FText& Label, int32 Index, int32 Count)
+void UInteractPromptWdgt::SetLabel(const FText& Label)
 {
-	if (!LabelText)
+	if (LabelText)
 	{
-		return;
+		LabelText->SetText(Label.IsEmpty() ? DefaultLabel : Label);
 	}
-	const FText Name = Label.IsEmpty() ? DefaultLabel : Label;
-	if (Count < 2 || Index == INDEX_NONE)
-	{
-		LabelText->SetText(Name);
-		return;
-	}
-	FFormatNamedArguments Args;
-	Args.Add(TEXT("Label"), Name);
-	Args.Add(TEXT("Index"), FText::AsNumber(Index + 1));
-	Args.Add(TEXT("Count"), FText::AsNumber(Count));
-	LabelText->SetText(FText::Format(CycleFormat, Args));
 }

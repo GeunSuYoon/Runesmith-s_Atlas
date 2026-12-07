@@ -114,6 +114,13 @@ struct RA_API FEnemyDataRow : public FTableRowBase
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Animation", meta = (ClampMin = "0.01"))
 	float AttackAnimPlayRate = 1.f;
 
+	/**
+	 * 공격 중 애니메이션 루트 모션 무시 (UEnemyAttackGA::bIgnoreAnimRootMotion, M3-4). true면 돌진·뒷걸음이 표시 길이대로 간다.
+	 * false면 몽타주의 루트 모션이 루트 모션 소스를 덮어써 돌진이 애니메이션 속도로만 움직인다
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Animation")
+	bool bIgnoreAnimRootMotion = true;
+
 	// ---- 돌진 (UEnemyChargeGA) ----
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Charge", meta = (ClampMin = "0"))
 	float ChargeDistance = 600.f;

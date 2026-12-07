@@ -9,6 +9,7 @@
 #include "Item/LootDropAct.h"
 #include "RA.h"
 #include "Subsystem/ExpeditionSubsys.h"
+#include "Subsystem/TownSubsys.h"
 
 namespace
 {
@@ -89,12 +90,97 @@ void UInventoryComp::BeginPlay()
 	QuickSlots.SetNum(GetQuickSlotCount());
 	const UGameInstance* Game = GetWorld()->GetGameInstance();
 	const UExpeditionSubsys* Expedition = Game ? Game->GetSubsystem<UExpeditionSubsys>() : nullptr;
-	const TArray<FItemStack>& Items = Expedition && Expedition->IsExpeditionActive()
-		? Expedition->GetActiveLaunch().Loadout : TestStartingItems;
-	for (const FItemStack& Stack : Items)
+	if (Expedition && Expedition->IsExpeditionActive())
+	{
+		// 거점 인벤토리를 같은 칸에 그대로 (칸 수는 방어구 보너스까지 같은 공식이라 같다. 더 길면 늘린다)
+		const FInventorySnapshot& Carried = Expedition->GetActiveLaunch().Inventory;
+		auto CopyInto = [](TArray<FItemStack>& Slots, const TArray<FItemStack>& From)
+		{
+			if (From.Num() > Slots.Num())
+			{
+				Slots.SetNum(From.Num());
+			}
+			for (int32 Index = 0; Index < From.Num(); ++Index)
+			{
+				Slots[Index] = From[Index];
+			}
+		};
+		CopyInto(BackpackSlots, Carried.Backpack);
+		CopyInto(SafePouchSlots, Carried.SafePouch);
+		CopyInto(QuickSlots, Carried.QuickSlots);
+		BackpackSlotBonus = FMath::Max(BackpackSlotBonus, BackpackSlots.Num() - BaseBackpackSlots);
+		SafePouchSlotBonus = FMath::Max(SafePouchSlotBonus, SafePouchSlots.Num() - BaseSafePouchSlots);
+		BroadcastChanged();
+		return;
+	}
+	if (bTownSynced)
+	{
+		PullFromTown();
+	}
+	for (const FItemStack& Stack : TestStartingItems)
 	{
 		AddItem(Stack.ItemId, Stack.Count);
 	}
+}
+
+void UInventoryComp::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+	if (bTownSynced)
+	{
+		const UGameInstance* Game = GetWorld() ? GetWorld()->GetGameInstance() : nullptr;
+		if (UExpeditionSubsys* Expedition = Game ? Game->GetSubsystem<UExpeditionSubsys>() : nullptr)
+		{
+			Expedition->OnTownStateChanged.RemoveDynamic(this, &UInventoryComp::HandleTownStateChanged);
+		}
+		bTownSynced = false;
+	}
+	Super::EndPlay(EndPlayReason);
+}
+
+void UInventoryComp::BindTownInventory()
+{
+	const UGameInstance* Game = GetWorld() ? GetWorld()->GetGameInstance() : nullptr;
+	UExpeditionSubsys* Expedition = Game ? Game->GetSubsystem<UExpeditionSubsys>() : nullptr;
+	UTownSubsys* Town = Game ? Game->GetSubsystem<UTownSubsys>() : nullptr;
+	if (!Expedition || !Town || Expedition->IsExpeditionActive())
+	{
+		return;
+	}
+	if (!bTownSynced)
+	{
+		bTownSynced = true;
+		Expedition->OnTownStateChanged.AddUniqueDynamic(this, &UInventoryComp::HandleTownStateChanged);
+		UE_LOG(LogRA, Log, TEXT("[Inventory] Synced with town inventory."));
+	}
+	Town->EnsureCarriedInventory();
+	PullFromTown();
+}
+
+void UInventoryComp::HandleTownStateChanged()
+{
+	PullFromTown();
+}
+
+void UInventoryComp::PullFromTown()
+{
+	const UGameInstance* Game = GetWorld() ? GetWorld()->GetGameInstance() : nullptr;
+	const UTownSubsys* Town = Game ? Game->GetSubsystem<UTownSubsys>() : nullptr;
+	if (!bTownSynced || !Town || bApplyingTown)
+	{
+		return;
+	}
+	const FInventorySnapshot& Carried = Town->GetCarriedInventory();
+	if (Carried.IsSameAs(GetSnapshot()))
+	{
+		return;
+	}
+	TGuardValue<bool> Guard(bApplyingTown, true);
+	BackpackSlots = Carried.Backpack;
+	SafePouchSlots = Carried.SafePouch;
+	QuickSlots = Carried.QuickSlots;
+	BackpackSlotBonus = FMath::Max(0, BackpackSlots.Num() - BaseBackpackSlots);
+	SafePouchSlotBonus = FMath::Max(0, SafePouchSlots.Num() - BaseSafePouchSlots);
+	OnInventoryChanged.Broadcast();
 }
 
 int32 UInventoryComp::AddItem(FPrimaryAssetId ItemId, int32 Count)
@@ -210,6 +296,13 @@ bool UInventoryComp::ReplaceWithDrop(EInventorySection Section, int32 Index, ALo
 
 bool UInventoryComp::DiscardSlot(EInventorySection Section, int32 Index)
 {
+	if (bTownSynced)
+	{
+		// 거점에서는 파기하지 않고 창고로 (M3-4)
+		const UGameInstance* Game = GetWorld() ? GetWorld()->GetGameInstance() : nullptr;
+		UTownSubsys* Town = Game ? Game->GetSubsystem<UTownSubsys>() : nullptr;
+		return Town && Town->MoveCarriedToStorage(Section, Index);
+	}
 	TArray<FItemStack>& Slots = GetMutableSlots(Section);
 	if (!Slots.IsValidIndex(Index) || Slots[Index].IsEmpty())
 	{
@@ -397,4 +490,12 @@ TArray<FItemStack>& UInventoryComp::GetMutableSlots(EInventorySection Section)
 void UInventoryComp::BroadcastChanged()
 {
 	OnInventoryChanged.Broadcast();
+	if (bTownSynced && !bApplyingTown)
+	{
+		const UGameInstance* Game = GetWorld() ? GetWorld()->GetGameInstance() : nullptr;
+		if (UTownSubsys* Town = Game ? Game->GetSubsystem<UTownSubsys>() : nullptr)
+		{
+			Town->SetCarriedInventory(GetSnapshot());
+		}
+	}
 }

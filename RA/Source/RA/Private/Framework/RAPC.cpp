@@ -205,6 +205,23 @@ void ARAPC::SetupInputComponent()
 	{
 		Input->BindAction(MapFloorAction, ETriggerEvent::Started, this, &ARAPC::OnMapFloor);
 	}
+	if (SkipTutorialAction)
+	{
+		Input->BindAction(SkipTutorialAction, ETriggerEvent::Started, this, &ARAPC::OnSkipTutorial);
+	}
+}
+
+void ARAPC::OnSkipTutorial()
+{
+	if (IsInputLocked() || IsCursorScreenOpen())
+	{
+		return;
+	}
+	UTutorialSubsys* Tutorial = GetWorld() ? GetWorld()->GetSubsystem<UTutorialSubsys>() : nullptr;
+	if (Tutorial && Tutorial->IsTutorialActive())
+	{
+		Tutorial->SkipTutorial();
+	}
 }
 
 void ARAPC::OnMove(const FInputActionValue& Value)
@@ -605,6 +622,10 @@ void ARAPC::BindInventory(APawn* InPawn)
 	if (Inventory)
 	{
 		Inventory->OnPickupBlocked.AddUniqueDynamic(this, &ARAPC::HandlePickupBlocked);
+		if (bSyncTownInventory)
+		{
+			Inventory->BindTownInventory();
+		}
 	}
 	if (QuickSlotBar)
 	{
@@ -981,10 +1002,8 @@ void ARAPC::UpdateInteractPrompt()
 		return;
 	}
 
-	int32 CandidateIndex = INDEX_NONE;
-	int32 CandidateCount = 0;
 	AActor* Target = (IsInputLocked() || SystemMenuWidget || IsFacilityOpen() || IsReportOpen() || IsRuneChoiceOpen() || IsReplaceOpen())
-		? nullptr : FindBestInteractable(&CandidateIndex, &CandidateCount);
+		? nullptr : FindBestInteractable();
 	FVector2D ScreenPos = FVector2D::ZeroVector;
 	if (Target && !ProjectWorldLocationToScreen(Target->GetActorLocation() + InteractPromptOffset, ScreenPos, true))
 	{
@@ -1014,12 +1033,10 @@ void ARAPC::UpdateInteractPrompt()
 	{
 		InteractPrompt->AddToViewport(InteractPromptZOrder);
 	}
-	if (InteractPromptTarget.Get() != Target || InteractPromptIndex != CandidateIndex || InteractPromptCount != CandidateCount)
+	if (InteractPromptTarget.Get() != Target)
 	{
 		InteractPromptTarget = Target;
-		InteractPromptIndex = CandidateIndex;
-		InteractPromptCount = CandidateCount;
-		InteractPrompt->SetLabel(IInteractIntf::Execute_GetInteractLabel(Target, GetPawn()), CandidateIndex, CandidateCount);
+		InteractPrompt->SetLabel(IInteractIntf::Execute_GetInteractLabel(Target, GetPawn()));
 	}
 	InteractPrompt->SetPositionInViewport(ScreenPos, false);
 }

@@ -191,34 +191,66 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Town|Shop")
 	int32 SellRune(const UShopDefinitionDA* Shop, FPrimaryAssetId RuneId);
 
-	// ---- 출정 준비물 (FTownState::PreparedLoadout, 2026-11-30 사용자 결정) ----
-
-	/** 준비 칸 수 = UTownDS::LoadoutBaseSlots + 장착 방어구 등급 효과의 BackpackSlotBonus (UArmorDefinitionDA::FindGradeEffect) */
-	UFUNCTION(BlueprintPure, Category = "Town|Loadout")
-	int32 GetLoadoutCapacity() const;
-
-	UFUNCTION(BlueprintPure, Category = "Town|Loadout")
-	const TArray<FItemStack>& GetPreparedLoadout() const;
+	// ---- 거점 인벤토리 (FTownState::CarriedInventory = 다음 출정의 탐사 배낭, M3-4 사용자 결정) ----
 
 	/**
-	 * 보관함에서 준비 칸으로 Count개를 옮긴다(소비 분류 아이템만). 넣을 수 있는 만큼만 옮기고 옮긴 개수를 돌려준다(0 = 실패).
-	 * 한도: 보관함 보유 수, 아이템 MaxPerExpedition(준비 칸 합계, 0 = 제한 없음),
-	 * 칸: 같은 아이템 칸에 MaxStack까지 먼저 채우고 남으면 빈 칸(칸 수 < GetLoadoutCapacity일 때 새 칸)에.
+	 * 거점 인벤토리 칸 수. 배낭 = UTownDS::LoadoutBaseSlots + 장착 방어구 BackpackSlotBonus,
+	 * 안전 주머니 = UTownDS::CarriedSafePouchSlots + SafePouchSlotBonus, 퀵슬롯 = UTownDS::CarriedQuickSlots.
+	 * 던전 UInventoryComp의 기본 칸 + 방어구 보너스와 같게 둔다.
 	 */
-	UFUNCTION(BlueprintCallable, Category = "Town|Loadout")
+	UFUNCTION(BlueprintPure, Category = "Town|Inventory")
+	void GetCarriedCapacity(int32& OutBackpack, int32& OutSafePouch, int32& OutQuickSlots) const;
+
+	/** 배낭 칸 수 (GetCarriedCapacity의 배낭) */
+	UFUNCTION(BlueprintPure, Category = "Town|Inventory")
+	int32 GetLoadoutCapacity() const;
+
+	const FInventorySnapshot& GetCarriedInventory() const;
+
+	/** (옛 위젯 호환) 거점 인벤토리의 배낭 구역 칸들 */
+	UFUNCTION(BlueprintPure, Category = "Town|Inventory")
+	const TArray<FItemStack>& GetPreparedLoadout() const;
+
+	/** 거점 인벤토리 세 구역을 합친 그 아이템 개수 */
+	UFUNCTION(BlueprintPure, Category = "Town|Inventory")
+	int32 GetCarriedItemCount(FPrimaryAssetId ItemId) const;
+
+	/** 칸 수를 GetCarriedCapacity에 맞추고(줄면 넘친 칸은 보관함으로) 옛 PreparedLoadout을 옮긴다. 바뀌었으면 알린다. 출정 중에는 하지 않는다 */
+	void EnsureCarriedInventory();
+
+	/**
+	 * 보관함 → 거점 인벤토리 (창고 화면의 끌어 놓기·[인벤토리로]). 소비 분류만. CanUseTown일 때만.
+	 * SlotIndex = INDEX_NONE이면 자동(퀵슬롯의 같은 아이템 → 배낭의 같은 아이템 → 배낭 빈 칸, UInventoryComp::AddItem과 같은 순서),
+	 * 아니면 그 구역의 그 칸(빈 칸이거나 같은 아이템, 퀵슬롯은 쓸 수 있는 소모품만). MaxStack·MaxPerExpedition 안에서 옮긴 개수(0 = 실패)
+	 */
+	UFUNCTION(BlueprintCallable, Category = "Town|Inventory")
+	int32 MoveStorageToCarried(FPrimaryAssetId ItemId, int32 Count, EInventorySection Section, int32 SlotIndex);
+
+	/** 거점 인벤토리 칸 하나를 통째로 보관함으로 (끌어 놓기·[버리기]). CanUseTown일 때만 */
+	UFUNCTION(BlueprintCallable, Category = "Town|Inventory")
+	bool MoveCarriedToStorage(EInventorySection Section, int32 SlotIndex);
+
+	/**
+	 * 거점의 폰 UInventoryComp가 칸을 바꿨을 때(칸끼리 옮기기·사용·줍기) 그대로 쓴다. 출정 중이면 false.
+	 * 세 구역 칸 수가 지금과 다르면 거절(false). 같으면 아무것도 안 하고 true, 다르면 쓰고 알린다.
+	 */
+	bool SetCarriedInventory(const FInventorySnapshot& Snapshot);
+
+	/** (옛 위젯 호환) = MoveStorageToCarried(ItemId, Count, Backpack, INDEX_NONE) */
+	UFUNCTION(BlueprintCallable, Category = "Town|Inventory")
 	int32 PrepareLoadoutItem(FPrimaryAssetId ItemId, int32 Count);
 
-	/** 준비 칸 SlotIndex에서 Count개를 보관함으로 되돌린다(Count가 칸보다 많으면 칸 전부). 빈 칸은 지운다. 되돌린 개수 */
-	UFUNCTION(BlueprintCallable, Category = "Town|Loadout")
+	/** (옛 위젯 호환) 거점 인벤토리 배낭 SlotIndex 칸에서 Count개를 보관함으로. 되돌린 개수 */
+	UFUNCTION(BlueprintCallable, Category = "Town|Inventory")
 	int32 UnprepareLoadoutSlot(int32 SlotIndex, int32 Count);
 
 	/**
-	 * 귀환·구출 정산 전용(M3-4, 사용자 결정: 귀환 시 사용 가능 아이템은 창고로 넣지 않는다). Items 중 쓸 수 있는 소모품
-	 * (UItemDefinitionDA::IsUsableConsumable)을 인벤토리(준비 칸, 같은 칸·MaxStack·MaxPerExpedition·칸 수 규칙)에 넣고,
-	 * 넣은 만큼 Items에서 빼서(빈 줄 제거) OutKept에 더한다. 칸이 모자라 못 넣은 것은 Items에 남는다(창고로 간다).
+	 * 귀환·구출 정산 전용 (M3-4 사용자 결정: 귀환 시 사용 가능 아이템은 창고로 넣지 않는다). 거점 인벤토리를 비운 뒤
+	 * Source(귀환 = 배낭·주머니·퀵슬롯 전부, 구출 = 안전 주머니만)의 쓸 수 있는 소모품(IsUsableConsumable)을 **같은 구역·같은 칸**에 다시 넣고,
+	 * 그 자리에 못 넣은 것은 자동으로 넣는다(칸이 모자라면 남는다). 넣은 만큼 InOutRecovered에서 빼고(빈 줄 제거) OutKept에 더한다.
 	 * 정산 대기 중에도 동작하고 알림은 하지 않는다(정산 끝에 한 번 알린다).
 	 */
-	void KeepUsableItemsInLoadout(TArray<FItemStack>& Items, TArray<FItemStack>& OutKept);
+	void KeepUsableItemsInCarried(const FInventorySnapshot& Source, TArray<FItemStack>& InOutRecovered, TArray<FItemStack>& OutKept);
 
 public:
 	virtual void Deinitialize() override;
@@ -226,12 +258,12 @@ public:
 private:
 	UExpeditionSubsys* GetExpedition() const;
 
-	/** 준비 칸에 아이템을 더한다(보관함은 건드리지 않음). MaxPerExpedition·MaxStack·칸 수 안에서 넣은 개수 */
-	int32 AddToLoadoutSlots(const UItemDefinitionDA* Item, const FPrimaryAssetId& ItemId, int32 Count);
+	/** EnsureCarriedInventory의 본문(알리지 않는다). 바뀌었으면 true */
+	bool NormalizeCarriedInventory();
 
 	/**
-	 * 거점 상태가 바뀔 때마다(방어구 교체 등) 준비 칸이 GetLoadoutCapacity를 넘으면 뒤 칸부터 보관함으로 되돌린다.
-	 * 출정 중에는 하지 않는다. 되돌렸으면 다시 Notify한다(두 번째에는 넘지 않아 끝난다).
+	 * 거점 상태가 바뀔 때마다(방어구 교체 등) 거점 인벤토리 칸 수를 맞춘다(EnsureCarriedInventory).
+	 * 출정 중에는 하지 않는다. 바꿨으면 다시 Notify한다(두 번째에는 바뀌지 않아 끝난다).
 	 */
 	UFUNCTION()
 	void HandleTownStateChanged();

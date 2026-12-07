@@ -21,7 +21,15 @@ void UTownDepartWdgt::RefreshFacility()
 	const UTownSubsys* Town = GetTownSubsys();
 	if (LoadoutCountValue)
 	{
-		LoadoutCountValue->SetText(FText::AsNumber(Town ? Town->GetPreparedLoadout().Num() : 0));
+		int32 Used = 0;
+		if (Town)
+		{
+			for (const FItemStack& Stack : Town->GetPreparedLoadout())
+			{
+				Used += Stack.IsEmpty() ? 0 : 1;
+			}
+		}
+		LoadoutCountValue->SetText(FText::AsNumber(Used));
 	}
 	if (LoadoutCapacityValue)
 	{

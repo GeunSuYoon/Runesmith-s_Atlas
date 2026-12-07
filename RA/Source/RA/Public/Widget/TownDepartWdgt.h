@@ -17,7 +17,7 @@ class UWidget;
  * 동작 계약
  * - OnFacilitySet: UExpeditionDS::ExpeditionDungeons마다 DepartEntryClass 항목을 DepartList에 만들고 SetDungeon(한 번만).
  * - RefreshFacility: 항목마다 SetCanDepart(UExpeditionSubsys::CanDepart).
- *   LoadoutCountValue = 준비 칸 수, LoadoutCapacityValue = UTownSubsys::GetLoadoutCapacity.
+ *   LoadoutCountValue = 거점 인벤토리 배낭의 찬 칸 수, LoadoutCapacityValue = UTownSubsys::GetLoadoutCapacity.
  *   PendingNotice(있으면)는 정산 대기 중일 때만 보인다("지도를 먼저 정리하세요" 문구는 WBP).
  * - 출정 버튼은 항목 위젯(UTownDepartEntryWdgt)이 직접 StartNewExpedition을 부른다. 레벨이 바뀌면 화면은 함께 사라진다.
  */

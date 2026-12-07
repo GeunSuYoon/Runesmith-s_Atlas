@@ -196,11 +196,11 @@ bool UExpeditionSubsys::StartNewExpedition(UDungeonDefinitionDA* Dungeon)
 	TownState.Gold -= Price;
 	GetEquippedWeapon(ActiveLaunch.Weapon);
 	GetEquippedArmor(ActiveLaunch.Armor);
-	ActiveLaunch.Loadout = MoveTemp(TownState.PreparedLoadout);
-	TownState.PreparedLoadout.Reset();
+	ActiveLaunch.Inventory = MoveTemp(TownState.CarriedInventory);
+	TownState.CarriedInventory = {};
 	if (!OpenLevel(Dungeon->DungeonLevel))
 	{
-		TownState.PreparedLoadout = MoveTemp(ActiveLaunch.Loadout);
+		TownState.CarriedInventory = MoveTemp(ActiveLaunch.Inventory);
 		TownState.Gold += Price;
 		ActiveLaunch = {};
 		return false;
@@ -234,12 +234,12 @@ bool UExpeditionSubsys::StartExpeditionWithStoredMap(FGuid MapId)
 	ActiveLaunch = {true, Map.Dungeon, Map};
 	GetEquippedWeapon(ActiveLaunch.Weapon);
 	GetEquippedArmor(ActiveLaunch.Armor);
-	ActiveLaunch.Loadout = MoveTemp(TownState.PreparedLoadout);
-	TownState.PreparedLoadout.Reset();
+	ActiveLaunch.Inventory = MoveTemp(TownState.CarriedInventory);
+	TownState.CarriedInventory = {};
 	TownState.StoredMaps.RemoveAt(MapIndex);
 	if (!OpenLevel(Dungeon->DungeonLevel))
 	{
-		TownState.PreparedLoadout = MoveTemp(ActiveLaunch.Loadout);
+		TownState.CarriedInventory = MoveTemp(ActiveLaunch.Inventory);
 		TownState.StoredMaps.Insert(MoveTemp(ActiveLaunch.CarriedMap), MapIndex);
 		ActiveLaunch = {};
 		return false;
@@ -593,7 +593,7 @@ void UExpeditionSubsys::SettleReturn(const FInventorySnapshot& Inventory, const 
 
 	if (UTownSubsys* Town = GetGameInstance()->GetSubsystem<UTownSubsys>())
 	{
-		Town->KeepUsableItemsInLoadout(LastReport.RecoveredItems, LastReport.KeptItems);
+		Town->KeepUsableItemsInCarried(Inventory, LastReport.RecoveredItems, LastReport.KeptItems);
 		LastReport.UnlockedRecipeCount = Town->AddTownItems(LastReport.RecoveredItems);
 		LastReport.RuneUnlocks = Town->AddRuneUnlockProgress(TempRuneIds);
 	}
@@ -610,7 +610,9 @@ void UExpeditionSubsys::SettleRescue(const FInventorySnapshot& Inventory, const 
 
 	if (UTownSubsys* Town = GetGameInstance()->GetSubsystem<UTownSubsys>())
 	{
-		Town->KeepUsableItemsInLoadout(LastReport.RecoveredItems, LastReport.KeptItems);
+		FInventorySnapshot PouchOnly;
+		PouchOnly.SafePouch = Inventory.SafePouch;
+		Town->KeepUsableItemsInCarried(PouchOnly, LastReport.RecoveredItems, LastReport.KeptItems);
 		LastReport.UnlockedRecipeCount = Town->AddTownItems(LastReport.RecoveredItems);
 	}
 

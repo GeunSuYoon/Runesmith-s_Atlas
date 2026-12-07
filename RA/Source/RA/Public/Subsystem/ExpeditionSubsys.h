@@ -191,7 +191,7 @@ public:
 	// ---- 거점 경제 연결 (M2-3) ----
 	// 보관함 아이템·해금·상점 지출·출정 준비물은 UTownSubsys가 이 상태를 직접 고친다(거점 자산을 한 구조체에 모아 저장이 그대로 쓰게).
 	// 고친 쪽이 NotifyTownStateChanged를 부른다. 다른 곳에서는 쓰지 않는다.
-	// 출정(StartNewExpedition·StartExpeditionWithStoredMap)은 TownState.PreparedLoadout을 ActiveLaunch.Loadout으로 옮기고 비운다
+	// 출정(StartNewExpedition·StartExpeditionWithStoredMap)은 TownState.CarriedInventory를 ActiveLaunch.Inventory로 옮기고 비운다
 	// (레벨을 열지 못하면 되돌린다).
 
 	FTownState& GetMutableTownState();
