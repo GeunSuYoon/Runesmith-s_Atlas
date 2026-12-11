@@ -84,7 +84,7 @@ bool UComboAttackGA::CanActivateAbility(const FGameplayAbilitySpecHandle Handle,
 
 	const ACombatChar* Char = ActorInfo ? Cast<ACombatChar>(ActorInfo->AvatarActor.Get()) : nullptr;
 	const UWeaponDefinitionDA* Weapon = Char ? Char->GetEquippedWeapon() : nullptr;
-	return Weapon && Weapon->ComboMontage && Weapon->Steps.Num() > 0;
+	return Weapon && Weapon->HasPlayableCombo();
 }
 
 void UComboAttackGA::ActivateAbility(const FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo,
@@ -99,6 +99,23 @@ void UComboAttackGA::ActivateAbility(const FGameplayAbilitySpecHandle Handle, co
 	const UWeaponDefinitionDA* Weapon = GetWeapon();
 	CurrentStepIndex = 0;
 	bNextStepQueued = false;
+	bStepNextWindowOpen = false;
+	bStepAnimMode = Weapon->UsesStepAnimations();
+
+	if (bStepAnimMode)
+	{
+		UAbilityTask_WaitGameplayEvent* StepInputTask = UAbilityTask_WaitGameplayEvent::WaitGameplayEvent(this, RATags::Event_Input_Attack);
+		StepInputTask->EventReceived.AddDynamic(this, &UComboAttackGA::OnAttackInput);
+		StepInputTask->ReadyForActivation();
+
+		LockAim();
+		if (!Weapon->bApplyRootMotion)
+		{
+			SuppressRootMotion();
+		}
+		PlayStepAnimation();
+		return;
+	}
 
 	UAbilityTask_PlayMontageAndWait* MontageTask = UAbilityTask_PlayMontageAndWait::CreatePlayMontageAndWaitProxy(
 		this, NAME_None, Weapon->ComboMontage, 1.f, Weapon->Steps[0].SectionName);
@@ -140,6 +157,10 @@ void UComboAttackGA::EndAbility(const FGameplayAbilitySpecHandle Handle, const F
 	UnlockAim();
 	RestoreRootMotion();
 	HideAttackRange();
+	ClearStepTimers();
+	StepMontage = nullptr;
+	StepMontageTask.Reset();
+	bStepNextWindowOpen = false;
 
 	Super::EndAbility(Handle, ActorInfo, ActivationInfo, bReplicateEndAbility, bWasCancelled);
 }
@@ -199,6 +220,12 @@ void UComboAttackGA::OnAttackInput(FGameplayEventData Payload)
 	const UWeaponDefinitionDA* Weapon = GetWeapon();
 	if (Weapon && Weapon->Steps.IsValidIndex(CurrentStepIndex + 1))
 	{
+		// 타별 애니메이션: 다음 타 시각이 이미 지났으면 기다리지 않고 바로 잇는다.
+		if (bStepAnimMode && bStepNextWindowOpen)
+		{
+			AdvanceToNextStep(Payload.EventMagnitude);
+			return;
+		}
 		bNextStepQueued = true;
 		QueuedAimYaw = Payload.EventMagnitude;
 	}
@@ -419,4 +446,137 @@ void UComboAttackGA::ApplyStepPlayRate(const FWeaponComboStep& Step)
 		? ASC->GetNumericAttribute(UStatAttrSet::GetFinisherAttackSpeedAttribute())
 		: 1.f;
 	AnimInstance->Montage_SetPlayRate(Weapon->ComboMontage, FinisherSpeed > 0.f ? FinisherSpeed : 1.f);
+}
+
+void UComboAttackGA::PlayStepAnimation()
+{
+	const UWeaponDefinitionDA* Weapon = GetWeapon();
+	UAnimInstance* AnimInstance = CurrentActorInfo ? CurrentActorInfo->GetAnimInstance() : nullptr;
+	UWorld* World = GetWorld();
+	if (!Weapon || !Weapon->Steps.IsValidIndex(CurrentStepIndex) || !AnimInstance || !World)
+	{
+		EndAbility(CurrentSpecHandle, CurrentActorInfo, CurrentActivationInfo, true, true);
+		return;
+	}
+
+	const FWeaponComboStep& Step = Weapon->Steps[CurrentStepIndex];
+	ClearStepTimers();
+	bStepNextWindowOpen = false;
+	bNextStepQueued = false;
+
+	const UAbilitySystemComponent* ASC = GetAbilitySystemComponentFromActorInfo();
+	float FinisherSpeed = Step.bIsFinisher && ASC ? ASC->GetNumericAttribute(UStatAttrSet::GetFinisherAttackSpeedAttribute()) : 1.f;
+	if (FinisherSpeed <= 0.f)
+	{
+		FinisherSpeed = 1.f;
+	}
+	const float Rate = FMath::Max(0.05f, Step.AnimPlayRate * FinisherSpeed);
+
+	UAnimMontage* Montage = UAnimMontage::CreateSlotAnimationAsDynamicMontage(Step.Animation, Weapon->StepAnimSlot,
+		Step.AnimBlendInTime, Step.AnimBlendOutTime, 1.f);
+	if (!Montage)
+	{
+		EndAbility(CurrentSpecHandle, CurrentActorInfo, CurrentActivationInfo, true, true);
+		return;
+	}
+
+	// 이전 타 태스크를 먼저 끝내 그 몽타주가 끊기는 이벤트가 어빌리티를 끝내지 않게 한다.
+	if (UAbilityTask_PlayMontageAndWait* PreviousTask = StepMontageTask.Get())
+	{
+		PreviousTask->EndTask();
+	}
+	StepMontage = Montage;
+
+	UAbilityTask_PlayMontageAndWait* Task = UAbilityTask_PlayMontageAndWait::CreatePlayMontageAndWaitProxy(
+		this, TEXT("ComboStepAnim"), Montage, Rate, NAME_None, true, 1.f, Step.AnimStartTime);
+	Task->OnCompleted.AddDynamic(this, &UComboAttackGA::OnStepMontageFinished);
+	Task->OnBlendOut.AddDynamic(this, &UComboAttackGA::OnStepMontageFinished);
+	Task->OnInterrupted.AddDynamic(this, &UComboAttackGA::OnStepMontageFinished);
+	Task->OnCancelled.AddDynamic(this, &UComboAttackGA::OnStepMontageFinished);
+	StepMontageTask = Task;
+	Task->ReadyForActivation();
+	if (!IsActive())
+	{
+		return;
+	}
+
+	FTimerManager& Timers = World->GetTimerManager();
+	const float HitDelay = FMath::Max(0.f, Step.HitTime - Step.AnimStartTime) / Rate;
+	const float NextDelay = FMath::Max(0.f, Step.NextTime - Step.AnimStartTime) / Rate;
+	if (HitDelay > 0.f)
+	{
+		Timers.SetTimer(StepHitTimer, this, &UComboAttackGA::OnStepHitTimer, HitDelay, false);
+	}
+	else
+	{
+		OnStepHitTimer();
+	}
+	if (Weapon->Steps.IsValidIndex(CurrentStepIndex + 1))
+	{
+		Timers.SetTimer(StepNextTimer, this, &UComboAttackGA::OnStepNextTimer, FMath::Max(NextDelay, KINDA_SMALL_NUMBER), false);
+	}
+
+	StartComboStepDash(this, Cast<ACharacter>(GetAvatarActorFromActorInfo()), Step, StepDashTask);
+	ShowAttackRange(Step);
+}
+
+bool UComboAttackGA::AdvanceToNextStep(float AimYaw)
+{
+	const UWeaponDefinitionDA* Weapon = GetWeapon();
+	if (!Weapon || !Weapon->Steps.IsValidIndex(CurrentStepIndex + 1))
+	{
+		return false;
+	}
+
+	++CurrentStepIndex;
+	if (AActor* Avatar = GetAvatarActorFromActorInfo())
+	{
+		Avatar->SetActorRotation(FRotator(0.f, AimYaw, 0.f));
+	}
+	PlayStepAnimation();
+	return true;
+}
+
+void UComboAttackGA::OnStepHitTimer()
+{
+	const UWeaponDefinitionDA* Weapon = GetWeapon();
+	if (IsActive() && Weapon && Weapon->Steps.IsValidIndex(CurrentStepIndex))
+	{
+		PerformHit(Weapon->Steps[CurrentStepIndex]);
+	}
+}
+
+void UComboAttackGA::OnStepNextTimer()
+{
+	if (!IsActive())
+	{
+		return;
+	}
+	if (bNextStepQueued)
+	{
+		bNextStepQueued = false;
+		AdvanceToNextStep(QueuedAimYaw);
+		return;
+	}
+	bStepNextWindowOpen = true;
+}
+
+void UComboAttackGA::OnStepMontageFinished()
+{
+	// 다음 타로 바꾸는 중에 끊긴 이전 몽타주의 이벤트는 무시한다.
+	UAnimInstance* AnimInstance = CurrentActorInfo ? CurrentActorInfo->GetAnimInstance() : nullptr;
+	if (AnimInstance && StepMontage && AnimInstance->Montage_IsActive(StepMontage) && !AnimInstance->Montage_GetIsStopped(StepMontage))
+	{
+		return;
+	}
+	EndAbility(CurrentSpecHandle, CurrentActorInfo, CurrentActivationInfo, true, false);
+}
+
+void UComboAttackGA::ClearStepTimers()
+{
+	if (UWorld* World = GetWorld())
+	{
+		World->GetTimerManager().ClearTimer(StepHitTimer);
+		World->GetTimerManager().ClearTimer(StepNextTimer);
+	}
 }

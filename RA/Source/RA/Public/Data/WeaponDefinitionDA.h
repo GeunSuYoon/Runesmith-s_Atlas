@@ -6,6 +6,7 @@
 #include "WeaponDefinitionDA.generated.h"
 
 class UAnimMontage;
+class UAnimSequenceBase;
 class UGameplayEffect;
 class UStaticMesh;
 class USkeletalMesh;
@@ -17,9 +18,43 @@ struct FWeaponComboStep
 {
 	GENERATED_BODY()
 
-	/** 콤보 몽타주에서 이 타가 시작하는 섹션 이름 */
+	/** 콤보 몽타주에서 이 타가 시작하는 섹션 이름 (무기에 ComboMontage가 있을 때) */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Combo")
 	FName SectionName;
+
+	// ---- 타별 애니메이션 (무기에 ComboMontage가 없을 때, 2026-12-12) ----
+	// 몽타주 섹션·애님 노티파이 없이 시퀀스 하나를 이 타로 재생하고, 판정과 다음 타 전환은 아래 시간(애니메이션 기준 초)으로 한다.
+
+	/** 이 타의 애니메이션. 무기 슬롯(UWeaponDefinitionDA::StepAnimSlot)에 동적 몽타주로 재생한다 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Combo|Animation")
+	TObjectPtr<UAnimSequenceBase> Animation;
+
+	/** 재생 속도. 피니시 타는 여기에 FinisherAttackSpeed를 곱한다 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Combo|Animation", meta = (ClampMin = "0.05"))
+	float AnimPlayRate = 1.f;
+
+	/** 애니메이션을 이 시간(초)부터 재생한다 (앞쪽 준비 동작을 건너뛸 때) */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Combo|Animation", meta = (ClampMin = "0"))
+	float AnimStartTime = 0.f;
+
+	/** 판정 시각(애니메이션 시간, 초). 몽타주의 Event.Combo.Hit 노티파이에 해당 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Combo|Animation", meta = (ClampMin = "0"))
+	float HitTime = 0.3f;
+
+	/**
+	 * 다음 타로 넘어갈 수 있는 시각(애니메이션 시간, 초). 몽타주의 Event.Combo.Next에 해당.
+	 * 이 시각에 예약된 입력이 있으면 바로 다음 타, 이후 애니메이션이 끝나기 전에 들어온 입력도 바로 다음 타로 잇는다.
+	 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Combo|Animation", meta = (ClampMin = "0"))
+	float NextTime = 0.4f;
+
+	/** 이 타 애니메이션이 섞여 들어오는 시간(초) */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Combo|Animation", meta = (ClampMin = "0"))
+	float AnimBlendInTime = 0.1f;
+
+	/** 마지막 타로 끝날 때 섞여 나가는 시간(초) */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Combo|Animation", meta = (ClampMin = "0"))
+	float AnimBlendOutTime = 0.2f;
 
 	/** 피해 배율. 최종 피해 = 공격력 × 배율 × (1 - 대상 피해 감소) */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Combo", meta = (ClampMin = "0"))
@@ -128,9 +163,22 @@ public:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Weapon")
 	FTransform AttachOffset;
 
-	/** 콤보 몽타주. 각 타는 Steps의 SectionName 섹션으로 나뉜다. */
+	/**
+	 * 콤보 몽타주. 각 타는 Steps의 SectionName 섹션으로 나뉜다.
+	 * 비우면 타별 애니메이션(FWeaponComboStep::Animation)으로 재생한다. 그때는 모든 타에 Animation이 있어야 공격할 수 있다.
+	 */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Combo")
 	TObjectPtr<UAnimMontage> ComboMontage;
+
+	/** 타별 애니메이션을 재생할 애님 슬롯 (ComboMontage가 없을 때) */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Combo")
+	FName StepAnimSlot = TEXT("DefaultSlot");
+
+	/** 콤보를 타별 애니메이션으로 재생하는지 (ComboMontage가 없고 모든 타에 Animation이 있다) */
+	bool UsesStepAnimations() const;
+
+	/** 공격할 수 있는 콤보 데이터인지 (몽타주 또는 모든 타의 애니메이션, 타가 하나 이상) */
+	bool HasPlayableCombo() const;
 
 	/** 콤보 순서대로의 타 설정 */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Combo")
