@@ -47,6 +47,13 @@ struct FImpactFeedback
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Feedback|Effect")
 	FVector EffectScale = FVector::OneVector;
 
+	/**
+	 * 반복 재생(루프) 이펙트를 이 시간(초) 뒤에 끈다. 외부 팩의 횃불·방어막·번개처럼 끝나지 않는 시스템이 남지 않게 한다.
+	 * 한 번 터지고 끝나는 이펙트에는 쓰이지 않는다.
+	 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Feedback|Effect", meta = (ClampMin = "0.05"))
+	float LoopingEffectDuration = 1.f;
+
 	/** 재생 위치에서 낼 소리 (SW_·MS_ 등 USoundBase) */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Feedback|Sound")
 	TObjectPtr<USoundBase> Sound;

@@ -6,7 +6,9 @@
 #include "GameFramework/Pawn.h"
 #include "GameFramework/PlayerController.h"
 #include "Kismet/GameplayStatics.h"
+#include "NiagaraComponent.h"
 #include "NiagaraFunctionLibrary.h"
+#include "TimerManager.h"
 #include "NiagaraSystem.h"
 #include "Sound/SoundBase.h"
 #include "Subsystem/GameOptionSubsys.h"
@@ -21,8 +23,21 @@ void UFeedbackSubsys::PlayFeedback(const FImpactFeedback& Feedback, FVector Loca
 
 	if (Feedback.Effect)
 	{
-		UNiagaraFunctionLibrary::SpawnSystemAtLocation(World, Feedback.Effect,
+		UNiagaraComponent* EffectComp = UNiagaraFunctionLibrary::SpawnSystemAtLocation(World, Feedback.Effect,
 			Location + Rotation.RotateVector(Feedback.EffectOffset), Rotation, Feedback.EffectScale, true);
+		if (EffectComp && Feedback.Effect->IsLooping())
+		{
+			// 루프 이펙트는 스스로 끝나지 않으므로 정해진 시간 뒤 끄고(자동 제거가 켜져 있어 그 뒤 사라진다)
+			TWeakObjectPtr<UNiagaraComponent> WeakComp = EffectComp;
+			FTimerHandle Handle;
+			World->GetTimerManager().SetTimer(Handle, [WeakComp]()
+			{
+				if (UNiagaraComponent* Comp = WeakComp.Get())
+				{
+					Comp->Deactivate();
+				}
+			}, Feedback.LoopingEffectDuration, false);
+		}
 	}
 	if (Feedback.Sound)
 	{
