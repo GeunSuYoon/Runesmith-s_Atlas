@@ -420,7 +420,7 @@ Infinity Blade(전사·무기), Paragon Gruntling, Sketchfab 거미 에셋을 �
 | 항목 | 결정 |
 | :--- | :--- |
 | 적 매핑 (대체) | 광산 벌레 = `MonsterForSurvivalGame` Slime(PBR, ×0.9), 광석 딱정벌레 = `Low_poly_Ant` 개미(×0.8, 이동 기준 속도 180), 광산 박쥐 = Swarm08(PBR, ×1.0, 이동 기준 속도 360). 셋 다 메시 Yaw −90, 손에 든 곡괭이(`HeldMesh`) 없음, 대기·이동·사망·피격·공격을 각 팩의 시퀀스로(`AnimSet`·`HitReactComp.HitMontage`·공격 GA `AttackMontage`, 재생 속도 1). 거미 3종은 그대로. |
-| 무기 | 창 = `FreeMeleeWeaps/SM_Spear`(지팡이 대체). 타격음 = `METALLIC` 큐(망치 01·창 05, 3타 피니시 10, `HitFeedback`·`ImpactFeedback` 소리 칸). |
+| 무기 | 창 = `FreeMeleeWeaps/SM_Spear`(지팡이 대체). 타격음은 넣지 않는다(2026-12-12 사용자 요청: `METALLIC` 큐가 4.6~5초 울리는 금속음이라 맞을 때마다 겹쳐 귀가 아팠다. 망치·창의 소리 칸을 비웠고 에셋은 `_ExternalAssets/METALLIC`에 남겨 두었다). |
 | 이펙트 | 임시 `NS_Feedback_*` 자리를 `NiagaraExamples`로 바꿨다: 타격 = `NS_Impact_Metal`, 충격(충격파·방어막 폭발·적 사망) = `NS_Dirt_Explosion_Small`, 폭발(금 간 벽·보스 착지) = `NS_Dirt_Explosion_Medium`, 화염 폭발 = `NS_Explosion_Small`. 벼락 연쇄 대상마다 `GrimzaFX` `NS_Lightning_circle_01a`(`ApplyFeedback`). `DA_Weapon_Dummy`(테스트 020)는 예전 것 그대로. |
 | 반복 이펙트 | 피드백 칸에 반복(루프) 나이아가라를 넣으면 끝나지 않으므로 `FImpactFeedback::LoopingEffectDuration`(기본 1초) 뒤 `UFeedbackSubsys`가 끈다(`Deactivate`, 남은 입자는 사라질 때까지 둔다). 한 번 터지는 이펙트에는 영향이 없다. |
 | 아이콘 | 룬 6종·아이템(부산물 6·재료 2·조명탄·귀환 부적·제작서 5)의 `Icon` = `_ExternalAssets/Icons/{RuneIcons,BeastTrophies}`. 회복 물약 3종·강철 주괴는 아직 없다. |
