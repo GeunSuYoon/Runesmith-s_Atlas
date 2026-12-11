@@ -22,4 +22,14 @@ public:
 
 	UPROPERTY(BlueprintReadOnly, Category = "Inventory")
 	int32 Index = INDEX_NONE;
+
+	/** 거점 창고 칸에서 끈 것(M3-4, UTownStorageSlotsWdgt). 그러면 Section·Index 대신 ItemId·Count를 본다 */
+	UPROPERTY(BlueprintReadOnly, Category = "Inventory")
+	bool bFromStorage = false;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Inventory")
+	FPrimaryAssetId ItemId;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Inventory")
+	int32 Count = 0;
 };

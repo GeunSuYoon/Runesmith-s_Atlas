@@ -5,6 +5,7 @@
 #include "Animation/AnimEnums.h"
 #include "ComboAttackGA.generated.h"
 
+class AEnemyTelegraphAct;
 class UWeaponDefinitionDA;
 struct FWeaponComboStep;
 
@@ -62,6 +63,17 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "Hit")
 	bool bIgnoreSameTeam = true;
 
+	/**
+	 * 공격 범위 표시 (M3-4, 사용자 요청). 각 타가 시작될 때 그 타의 판정 범위(구 스윕이 쓸고 지나가는 띠:
+	 * HitForwardOffset − HitRadius부터 HitRange + 2 × HitRadius, 폭 2 × HitRadius)를 발밑에 깔고 캐릭터에 붙인다(대시해도 따라간다).
+	 * 판정 뒤 AttackRangeLingerTime초에 지운다. 비우면 표시하지 않는다. 적 경로 표시와 같은 액터 클래스(AEnemyTelegraphAct)를 쓴다.
+	 */
+	UPROPERTY(EditDefaultsOnly, Category = "Attack Range")
+	TSubclassOf<AEnemyTelegraphAct> AttackRangeClass;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Attack Range", meta = (ClampMin = "0"))
+	float AttackRangeLingerTime = 0.15f;
+
 	/** 판정 범위를 디버그 선으로 그린다 */
 	UPROPERTY(EditDefaultsOnly, Category = "Debug")
 	bool bDrawDebugHit = false;
@@ -99,6 +111,15 @@ private:
 	void ApplyStepPlayRate(const FWeaponComboStep& Step);
 
 	TWeakObjectPtr<class UAbilityTask_ApplyRootMotionConstantForce> StepDashTask;
+
+	/** 그 타의 공격 범위를 보인다(이전 표시는 지운다) */
+	void ShowAttackRange(const FWeaponComboStep& Step);
+	void HideAttackRange();
+
+	UPROPERTY(Transient)
+	TObjectPtr<AEnemyTelegraphAct> AttackRange;
+
+	FTimerHandle AttackRangeTimer;
 
 	int32 CurrentStepIndex = 0;
 	bool bNextStepQueued = false;

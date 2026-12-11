@@ -30,6 +30,14 @@ public:
 	UPROPERTY(Config, EditAnywhere, BlueprintReadOnly, Category = "Loadout", meta = (ClampMin = "0"))
 	int32 LoadoutBaseSlots = 6;
 
+	/** 거점 인벤토리 안전 주머니 기본 칸 수 (탐사 배낭 기본 칸과 같게). 장착 방어구의 SafePouchSlotBonus를 더한다 (M3-4) */
+	UPROPERTY(Config, EditAnywhere, BlueprintReadOnly, Category = "Loadout", meta = (ClampMin = "0"))
+	int32 CarriedSafePouchSlots = 1;
+
+	/** 거점 인벤토리 퀵슬롯 칸 수 (탐사 배낭 QuickSlotCount와 같게, M3-4) */
+	UPROPERTY(Config, EditAnywhere, BlueprintReadOnly, Category = "Loadout", meta = (ClampMin = "0"))
+	int32 CarriedQuickSlots = 3;
+
 	/** 룬 제작법 해금률 테이블 (행 구조 FRuneUnlockRow, 행 이름 = 룬 에셋 이름). 무사 귀환 때 UTownSubsys::AddRuneUnlockProgress가 읽는다 (M2-6) */
 	UPROPERTY(Config, EditAnywhere, BlueprintReadOnly, Category = "Unlock", meta = (RequiredAssetDataTags = "RowStructure=/Script/RA.RuneUnlockRow"))
 	TSoftObjectPtr<UDataTable> RuneUnlockTable;

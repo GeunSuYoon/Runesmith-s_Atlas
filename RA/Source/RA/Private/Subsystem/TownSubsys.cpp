@@ -287,11 +287,6 @@ const TArray<FItemStack>& UTownSubsys::GetTownItems() const
 	return Expedition ? Expedition->GetTownState().TownItems : EmptyItems;
 }
 
-const TArray<FItemStack>& UTownSubsys::GetPreparedLoadout() const
-{
-	return Expedition ? Expedition->GetTownState().PreparedLoadout : EmptyItems;
-}
-
 int32 UTownSubsys::AddTownItems(const TArray<FItemStack>& Items)
 {
 	if (!Expedition)
@@ -730,78 +725,300 @@ int32 UTownSubsys::SellRune(const UShopDefinitionDA* Shop, FPrimaryAssetId RuneI
 	return Price;
 }
 
-int32 UTownSubsys::GetLoadoutCapacity() const
+namespace
 {
-	int64 Capacity = GetDefault<UTownDS>()->LoadoutBaseSlots;
-	FArmorInstance Armor;
-	if (Expedition && Expedition->GetEquippedArmor(Armor))
+	const FArmorGradeEffect* FindEquippedArmorEffect(const UExpeditionSubsys* Expedition)
 	{
-		if (const UArmorDefinitionDA* Definition = UArmorDefinitionDA::Resolve(Armor.Armor))
+		FArmorInstance Armor;
+		if (!Expedition || !Expedition->GetEquippedArmor(Armor))
 		{
-			if (const FArmorGradeEffect* Effect = Definition->FindGradeEffect(Armor.Grade))
-			{
-				Capacity += Effect->BackpackSlotBonus;
-			}
+			return nullptr;
+		}
+		const UArmorDefinitionDA* Definition = UArmorDefinitionDA::Resolve(Armor.Armor);
+		return Definition ? Definition->FindGradeEffect(Armor.Grade) : nullptr;
+	}
+
+	TArray<FItemStack>* GetCarriedSection(FInventorySnapshot& Carried, EInventorySection Section)
+	{
+		switch (Section)
+		{
+		case EInventorySection::Backpack: return &Carried.Backpack;
+		case EInventorySection::SafePouch: return &Carried.SafePouch;
+		case EInventorySection::QuickSlot: return &Carried.QuickSlots;
+		default: return nullptr;
 		}
 	}
-	return static_cast<int32>(FMath::Clamp<int64>(Capacity, 0, MAX_int32));
+
+	int32 CountCarried(const FInventorySnapshot& Carried, const FPrimaryAssetId& ItemId)
+	{
+		return CountItems(Carried.Backpack, ItemId) + CountItems(Carried.SafePouch, ItemId) + CountItems(Carried.QuickSlots, ItemId);
+	}
+
+	int32 AllowedCarried(const FInventorySnapshot& Carried, const UItemDefinitionDA& Item, const FPrimaryAssetId& ItemId, int32 Count)
+	{
+		if (Item.MaxPerExpedition <= 0)
+		{
+			return Count;
+		}
+		return FMath::Clamp(Item.MaxPerExpedition - CountCarried(Carried, ItemId), 0, Count);
+	}
+
+	/** 빈 칸이거나 같은 아이템 칸에 MaxStack까지 넣는다. 넣은 개수 */
+	int32 PutInSlot(FItemStack& Slot, const UItemDefinitionDA& Item, const FPrimaryAssetId& ItemId, int32 Count)
+	{
+		if (Count <= 0 || Item.MaxStack <= 0 || (!Slot.IsEmpty() && Slot.ItemId != ItemId))
+		{
+			return 0;
+		}
+		const int32 Held = Slot.IsEmpty() ? 0 : Slot.Count;
+		const int32 Added = FMath::Min(Count, Item.MaxStack - Held);
+		if (Added <= 0)
+		{
+			return 0;
+		}
+		Slot.ItemId = ItemId;
+		Slot.Count = Held + Added;
+		return Added;
+	}
+
+	/** 자동 넣기: 퀵슬롯의 같은 아이템 → 배낭의 같은 아이템 → 배낭 빈 칸 (UInventoryComp::AddItem과 같은 순서). 넣은 개수 */
+	int32 AddToCarried(FInventorySnapshot& Carried, const UItemDefinitionDA& Item, const FPrimaryAssetId& ItemId, int32 Count)
+	{
+		const int32 Requested = AllowedCarried(Carried, Item, ItemId, Count);
+		int32 Remaining = Requested;
+		for (FItemStack& Slot : Carried.QuickSlots)
+		{
+			Remaining -= Slot.IsEmpty() ? 0 : PutInSlot(Slot, Item, ItemId, Remaining);
+		}
+		for (const bool bFillEmpty : {false, true})
+		{
+			for (FItemStack& Slot : Carried.Backpack)
+			{
+				if (Slot.IsEmpty() == bFillEmpty)
+				{
+					Remaining -= PutInSlot(Slot, Item, ItemId, Remaining);
+				}
+			}
+		}
+		return Requested - Remaining;
+	}
+
+	void AddMergedStack(TArray<FItemStack>& Items, const FPrimaryAssetId& ItemId, int32 Count)
+	{
+		if (FItemStack* Existing = Items.FindByPredicate([&ItemId](const FItemStack& Other) { return Other.ItemId == ItemId; }))
+		{
+			Existing->Count += Count;
+		}
+		else
+		{
+			Items.Add({ItemId, Count});
+		}
+	}
 }
 
-int32 UTownSubsys::PrepareLoadoutItem(FPrimaryAssetId ItemId, int32 Count)
+void UTownSubsys::GetCarriedCapacity(int32& OutBackpack, int32& OutSafePouch, int32& OutQuickSlots) const
+{
+	const UTownDS* Settings = GetDefault<UTownDS>();
+	const FArmorGradeEffect* Effect = FindEquippedArmorEffect(Expedition);
+	OutBackpack = FMath::Max(0, Settings->LoadoutBaseSlots + (Effect ? Effect->BackpackSlotBonus : 0));
+	OutSafePouch = FMath::Max(0, Settings->CarriedSafePouchSlots + (Effect ? Effect->SafePouchSlotBonus : 0));
+	OutQuickSlots = FMath::Max(0, Settings->CarriedQuickSlots);
+}
+
+int32 UTownSubsys::GetLoadoutCapacity() const
+{
+	int32 Backpack = 0;
+	int32 SafePouch = 0;
+	int32 QuickSlots = 0;
+	GetCarriedCapacity(Backpack, SafePouch, QuickSlots);
+	return Backpack;
+}
+
+const FInventorySnapshot& UTownSubsys::GetCarriedInventory() const
+{
+	static const FInventorySnapshot Empty;
+	return Expedition ? Expedition->GetTownState().CarriedInventory : Empty;
+}
+
+const TArray<FItemStack>& UTownSubsys::GetPreparedLoadout() const
+{
+	return GetCarriedInventory().Backpack;
+}
+
+int32 UTownSubsys::GetCarriedItemCount(FPrimaryAssetId ItemId) const
+{
+	return CountCarried(GetCarriedInventory(), ItemId);
+}
+
+bool UTownSubsys::NormalizeCarriedInventory()
+{
+	if (!Expedition || Expedition->IsExpeditionActive())
+	{
+		return false;
+	}
+
+	FTownState& State = Expedition->GetMutableTownState();
+	FInventorySnapshot& Carried = State.CarriedInventory;
+	int32 Backpack = 0;
+	int32 SafePouch = 0;
+	int32 QuickSlots = 0;
+	GetCarriedCapacity(Backpack, SafePouch, QuickSlots);
+
+	bool bChanged = false;
+	auto Fit = [&State, &bChanged](TArray<FItemStack>& Slots, int32 Size)
+	{
+		if (Slots.Num() == Size)
+		{
+			return;
+		}
+		bChanged = true;
+		while (Slots.Num() > Size)
+		{
+			const FItemStack Slot = Slots.Pop();
+			if (!Slot.IsEmpty())
+			{
+				AddStorageStack(State.TownItems, Slot.ItemId, Slot.Count);
+			}
+		}
+		Slots.SetNum(Size);
+	};
+	Fit(Carried.Backpack, Backpack);
+	Fit(Carried.SafePouch, SafePouch);
+	Fit(Carried.QuickSlots, QuickSlots);
+
+	// 옛 저장(M2-3 출정 준비 칸)을 배낭으로 옮긴다. 못 넣은 것은 보관함으로.
+	if (!State.PreparedLoadout.IsEmpty())
+	{
+		bChanged = true;
+		for (const FItemStack& Stack : State.PreparedLoadout)
+		{
+			if (Stack.IsEmpty())
+			{
+				continue;
+			}
+			const UItemDefinitionDA* Item = UItemDefinitionDA::Resolve(Stack.ItemId);
+			const int32 Added = Item ? AddToCarried(Carried, *Item, Stack.ItemId, Stack.Count) : 0;
+			if (Stack.Count > Added)
+			{
+				AddStorageStack(State.TownItems, Stack.ItemId, Stack.Count - Added);
+			}
+		}
+		State.PreparedLoadout.Reset();
+	}
+
+	if (bChanged)
+	{
+		UE_LOG(LogTown, Log, TEXT("Town inventory resized to %d/%d/%d."), Backpack, SafePouch, QuickSlots);
+	}
+	return bChanged;
+}
+
+void UTownSubsys::EnsureCarriedInventory()
+{
+	if (NormalizeCarriedInventory())
+	{
+		Expedition->NotifyTownStateChanged();
+	}
+}
+
+int32 UTownSubsys::MoveStorageToCarried(FPrimaryAssetId ItemId, int32 Count, EInventorySection Section, int32 SlotIndex)
 {
 	if (!CanUseTown() || Count <= 0)
 	{
 		return 0;
 	}
 
+	const bool bResized = NormalizeCarriedInventory();
 	const UItemDefinitionDA* Item = UItemDefinitionDA::Resolve(ItemId);
 	const int32 Available = GetTownItemCount(ItemId);
-	if (!Item || Item->Category != EItemCategory::Consumable || Item->MaxStack <= 0 || Available <= 0)
-	{
-		return 0;
-	}
-
+	int32 Moved = 0;
 	FTownState& State = Expedition->GetMutableTownState();
-	TArray<FItemStack>& Loadout = State.PreparedLoadout;
-	int32 Requested = FMath::Min(Count, Available);
-	if (Item->MaxPerExpedition > 0)
+	if (Item && Item->Category == EItemCategory::Consumable && Available > 0)
 	{
-		const int32 Prepared = CountItems(Loadout, ItemId);
-		Requested = FMath::Min(Requested, FMath::Max(0, Item->MaxPerExpedition - Prepared));
-	}
-
-	const int32 Capacity = GetLoadoutCapacity();
-	int32 Remaining = Requested;
-	for (FItemStack& Slot : Loadout)
-	{
-		if (Remaining == 0)
+		FInventorySnapshot& Carried = State.CarriedInventory;
+		const int32 Requested = FMath::Min(Count, Available);
+		if (SlotIndex == INDEX_NONE)
 		{
-			break;
+			Moved = AddToCarried(Carried, *Item, ItemId, Requested);
 		}
-
-		if (Slot.ItemId == ItemId && !Slot.IsEmpty() && Slot.Count < Item->MaxStack)
+		else if (TArray<FItemStack>* Slots = GetCarriedSection(Carried, Section))
 		{
-			const int32 Added = FMath::Min(Remaining, Item->MaxStack - Slot.Count);
-			Slot.Count += Added;
-			Remaining -= Added;
+			const bool bPlaceable = Section != EInventorySection::QuickSlot || Item->IsUsableConsumable();
+			if (bPlaceable && Slots->IsValidIndex(SlotIndex))
+			{
+				Moved = PutInSlot((*Slots)[SlotIndex], *Item, ItemId, AllowedCarried(Carried, *Item, ItemId, Requested));
+			}
 		}
 	}
 
-	while (Remaining > 0 && Loadout.Num() < Capacity)
-	{
-		const int32 Added = FMath::Min(Remaining, Item->MaxStack);
-		Loadout.Add({ItemId, Added});
-		Remaining -= Added;
-	}
-
-	const int32 Moved = Requested - Remaining;
 	if (Moved > 0)
 	{
 		RemoveStorageItems(State.TownItems, ItemId, Moved);
-		UE_LOG(LogTown, Log, TEXT("Prepared %d x %s for expedition."), Moved, *ItemId.ToString());
+		UE_LOG(LogTown, Log, TEXT("Moved %d x %s to town inventory."), Moved, *ItemId.ToString());
+	}
+	else
+	{
+		UE_LOG(LogTown, Log, TEXT("Cannot move %s to town inventory (category, slot or limit)."), *ItemId.ToString());
+	}
+	if (Moved > 0 || bResized)
+	{
 		Expedition->NotifyTownStateChanged();
 	}
 	return Moved;
+}
+
+bool UTownSubsys::MoveCarriedToStorage(EInventorySection Section, int32 SlotIndex)
+{
+	if (!CanUseTown())
+	{
+		return false;
+	}
+
+	FTownState& State = Expedition->GetMutableTownState();
+	TArray<FItemStack>* Slots = GetCarriedSection(State.CarriedInventory, Section);
+	if (!Slots || !Slots->IsValidIndex(SlotIndex) || (*Slots)[SlotIndex].IsEmpty())
+	{
+		return false;
+	}
+
+	const FItemStack Stack = (*Slots)[SlotIndex];
+	if (Stack.Count > MAX_int32 - GetTownItemCount(Stack.ItemId))
+	{
+		return false;
+	}
+	(*Slots)[SlotIndex].Clear();
+	AddStorageStack(State.TownItems, Stack.ItemId, Stack.Count);
+	UE_LOG(LogTown, Log, TEXT("Returned %d x %s from town inventory to storage."), Stack.Count, *Stack.ItemId.ToString());
+	Expedition->NotifyTownStateChanged();
+	return true;
+}
+
+bool UTownSubsys::SetCarriedInventory(const FInventorySnapshot& Snapshot)
+{
+	if (!Expedition || Expedition->IsExpeditionActive())
+	{
+		return false;
+	}
+
+	FInventorySnapshot& Carried = Expedition->GetMutableTownState().CarriedInventory;
+	if (Carried.Backpack.Num() != Snapshot.Backpack.Num() || Carried.SafePouch.Num() != Snapshot.SafePouch.Num()
+		|| Carried.QuickSlots.Num() != Snapshot.QuickSlots.Num())
+	{
+		UE_LOG(LogTown, Warning, TEXT("Town inventory slot counts differ; ignored the pawn inventory change."));
+		return false;
+	}
+	if (Carried.IsSameAs(Snapshot))
+	{
+		return true;
+	}
+	Carried = Snapshot;
+	Expedition->NotifyTownStateChanged();
+	return true;
+}
+
+int32 UTownSubsys::PrepareLoadoutItem(FPrimaryAssetId ItemId, int32 Count)
+{
+	return MoveStorageToCarried(ItemId, Count, EInventorySection::Backpack, INDEX_NONE);
 }
 
 int32 UTownSubsys::UnprepareLoadoutSlot(int32 SlotIndex, int32 Count)
@@ -812,12 +1029,12 @@ int32 UTownSubsys::UnprepareLoadoutSlot(int32 SlotIndex, int32 Count)
 	}
 
 	FTownState& State = Expedition->GetMutableTownState();
-	if (!State.PreparedLoadout.IsValidIndex(SlotIndex) || State.PreparedLoadout[SlotIndex].IsEmpty())
+	if (!State.CarriedInventory.Backpack.IsValidIndex(SlotIndex) || State.CarriedInventory.Backpack[SlotIndex].IsEmpty())
 	{
 		return 0;
 	}
 
-	FItemStack& Slot = State.PreparedLoadout[SlotIndex];
+	FItemStack& Slot = State.CarriedInventory.Backpack[SlotIndex];
 	const FPrimaryAssetId ItemId = Slot.ItemId;
 	const int32 Moved = FMath::Min(Count, Slot.Count);
 	if (Moved > MAX_int32 - GetTownItemCount(ItemId))
@@ -829,38 +1046,88 @@ int32 UTownSubsys::UnprepareLoadoutSlot(int32 SlotIndex, int32 Count)
 	Slot.Count -= Moved;
 	if (Slot.Count == 0)
 	{
-		State.PreparedLoadout.RemoveAt(SlotIndex);
+		Slot.Clear();
 	}
-
 	UE_LOG(LogTown, Log, TEXT("Returned %d x %s to storage."), Moved, *ItemId.ToString());
 	Expedition->NotifyTownStateChanged();
 	return Moved;
 }
 
-void UTownSubsys::HandleTownStateChanged()
+void UTownSubsys::KeepUsableItemsInCarried(const FInventorySnapshot& Source, TArray<FItemStack>& InOutRecovered, TArray<FItemStack>& OutKept)
 {
-	if (!Expedition || Expedition->IsExpeditionActive())
+	if (!Expedition)
 	{
 		return;
 	}
 
-	FTownState& State = Expedition->GetMutableTownState();
-	const int32 Capacity = GetLoadoutCapacity();
-	if (State.PreparedLoadout.Num() <= Capacity)
-	{
-		return;
-	}
+	FInventorySnapshot& Carried = Expedition->GetMutableTownState().CarriedInventory;
+	int32 Backpack = 0;
+	int32 SafePouch = 0;
+	int32 QuickSlots = 0;
+	GetCarriedCapacity(Backpack, SafePouch, QuickSlots);
+	Carried = {};
+	Carried.Backpack.SetNum(Backpack);
+	Carried.SafePouch.SetNum(SafePouch);
+	Carried.QuickSlots.SetNum(QuickSlots);
 
-	while (State.PreparedLoadout.Num() > Capacity)
+	auto Keep = [&InOutRecovered, &OutKept](const FPrimaryAssetId& ItemId, int32 Count)
 	{
-		const FItemStack Slot = State.PreparedLoadout.Pop();
-		if (!Slot.IsEmpty())
+		if (Count <= 0)
 		{
-			AddStorageStack(State.TownItems, Slot.ItemId, Slot.Count);
+			return;
+		}
+		AddMergedStack(OutKept, ItemId, Count);
+		int32 Remaining = Count;
+		for (FItemStack& Stack : InOutRecovered)
+		{
+			if (Remaining > 0 && !Stack.IsEmpty() && Stack.ItemId == ItemId)
+			{
+				const int32 Taken = FMath::Min(Remaining, Stack.Count);
+				Stack.Count -= Taken;
+				Remaining -= Taken;
+			}
+		}
+		UE_LOG(LogTown, Log, TEXT("Kept %d x %s in town inventory on return."), Count, *ItemId.ToString());
+	};
+
+	// 1차: 같은 구역·같은 칸에. 2차: 그 자리에 못 넣은 것은 자동으로.
+	TArray<FItemStack> Leftover;
+	const TPair<const TArray<FItemStack>*, TArray<FItemStack>*> Sections[] = {
+		{&Source.QuickSlots, &Carried.QuickSlots},
+		{&Source.SafePouch, &Carried.SafePouch},
+		{&Source.Backpack, &Carried.Backpack},
+	};
+	for (const TPair<const TArray<FItemStack>*, TArray<FItemStack>*>& Pair : Sections)
+	{
+		for (int32 Index = 0; Index < Pair.Key->Num(); ++Index)
+		{
+			const FItemStack& Stack = (*Pair.Key)[Index];
+			const UItemDefinitionDA* Item = Stack.IsEmpty() ? nullptr : UItemDefinitionDA::Resolve(Stack.ItemId);
+			if (!Item || !Item->IsUsableConsumable())
+			{
+				continue;
+			}
+			const int32 Put = Pair.Value->IsValidIndex(Index) ? PutInSlot((*Pair.Value)[Index], *Item, Stack.ItemId, Stack.Count) : 0;
+			Keep(Stack.ItemId, Put);
+			if (Stack.Count > Put)
+			{
+				Leftover.Add({Stack.ItemId, Stack.Count - Put});
+			}
 		}
 	}
-	UE_LOG(LogTown, Log, TEXT("Loadout capacity dropped to %d; returned extra slots to storage."), Capacity);
-	Expedition->NotifyTownStateChanged();
+	for (const FItemStack& Stack : Leftover)
+	{
+		if (const UItemDefinitionDA* Item = UItemDefinitionDA::Resolve(Stack.ItemId))
+		{
+			Keep(Stack.ItemId, AddToCarried(Carried, *Item, Stack.ItemId, Stack.Count));
+		}
+	}
+	InOutRecovered.RemoveAll([](const FItemStack& Stack) { return Stack.IsEmpty(); });
+}
+
+void UTownSubsys::HandleTownStateChanged()
+{
+	EnsureCarriedInventory();
 }
 
 // ============================================================================

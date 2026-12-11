@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "Abilities/GameplayAbility.h"
+#include "Animation/AnimEnums.h"
 #include "GameplayTagContainer.h"
 #include "Data/FeedbackData.h"
 #include "EnemyAttackGA.generated.h"
@@ -147,6 +148,16 @@ protected:
 	/** 조준을 고정한 순간 GetTelegraphShape로 정한 길이(cm). 아직 고정 전이거나 범위가 없으면 음수 */
 	float GetLockedAttackLength() const { return LockedAttackLength; }
 
+	/**
+	 * 판정 기준 위치(T041). 조준을 고정했고 bReaimAfterWindup이 꺼져 있으면 고정 순간의 주인 위치(캡슐 중심, 경로 표시 원점 바로 위),
+	 * 아니면 지금 주인 위치. 근접 스윕 시작·투사체 발사·돌진 도착점은 이 값 + GetAttackDirection()으로 정해서
+	 * 남은 준비 동안 주인이 밀리거나(모션 루트 모션 등) 돌아가도 판정이 경로 표시와 같다.
+	 */
+	FVector GetAttackOrigin() const;
+
+	/** 지금 주인 위치가 GetAttackOrigin()에서 수평으로 벗어난 거리(cm, 진단 로그용) */
+	float GetDriftFromAttackOrigin() const;
+
 	/** 공격 경로 표시 액터 클래스(BP_Enemy_Telegraph). 비우면 표시하지 않는다 */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Enemy Attack|Telegraph")
 	TSubclassOf<AEnemyTelegraphAct> TelegraphClass;
@@ -271,6 +282,14 @@ protected:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Enemy Attack|Animation")
 	bool bStopMontageOnEnd = true;
 
+	/**
+	 * 공격 모션의 루트 모션을 무시한다(M3-4). 엔진은 몽타주 루트 모션이 있으면 돌진·뒷걸음 루트 모션 소스를 무시하고
+	 * 애니메이션 이동량으로 속도를 덮어써서, 돌진이 경로 표시의 일부만 갔다. 모션을 재생하는 동안 애님 인스턴스의
+	 * RootMotionMode를 IgnoreRootMotion으로 두고 어빌리티가 끝나면 되돌린다.
+	 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Enemy Attack|Animation")
+	bool bIgnoreAnimRootMotion = true;
+
 	/** 이번 공격에서 이미 맞은 대상 (ActivateAbility에서 비운다) */
 	TSet<TWeakObjectPtr<AActor>> HitActors;
 
@@ -290,6 +309,8 @@ private:
 
 	float PlannedBackstep = 0.f;
 	float LockedAttackLength = -1.f;
+	/** 조준을 고정한 순간의 주인 위치(GetAttackOrigin) */
+	FVector LockedOrigin = FVector::ZeroVector;
 	bool bAimLocked = false;
 	double ActivationTime = 0.0;
 	FTimerHandle AimLockTimer;
@@ -305,6 +326,8 @@ private:
 	TObjectPtr<UAnimMontage> PlayingMontage;
 
 	FTimerHandle AnimTimer;
+	bool bRootMotionSuppressed = false;
+	TEnumAsByte<ERootMotionMode::Type> PreviousRootMotionMode = ERootMotionMode::RootMotionFromMontagesOnly;
 	FVector AttackDirection = FVector::ForwardVector;
 	double LastEndTime = -1.0e9;
 

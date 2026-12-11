@@ -159,6 +159,14 @@ void UEnemyAttackGA::EndAbility(const FGameplayAbilitySpecHandle Handle, const F
 		AnimInstance->Montage_Stop(PlayingMontage->BlendOut.GetBlendTime(), PlayingMontage);
 	}
 	PlayingMontage = nullptr;
+	if (bRootMotionSuppressed)
+	{
+		if (UAnimInstance* AnimInstance = ActorInfo->GetAnimInstance())
+		{
+			AnimInstance->SetRootMotionMode(PreviousRootMotionMode);
+		}
+		bRootMotionSuppressed = false;
+	}
 
 	Super::EndAbility(Handle, ActorInfo, ActivationInfo, bReplicateEndAbility, bWasCancelled);
 }
@@ -260,6 +268,7 @@ void UEnemyAttackGA::ApplyEnemyData(const FEnemyDataRow& Data)
 	BackstepTime = Data.BackstepTime;
 	AttackAnimDelay = Data.AttackAnimDelay;
 	AttackAnimPlayRate = Data.AttackAnimPlayRate;
+	bIgnoreAnimRootMotion = Data.bIgnoreAnimRootMotion;
 }
 
 void UEnemyAttackGA::LockAimAndShowTelegraph()
@@ -282,12 +291,20 @@ void UEnemyAttackGA::LockAimAndShowTelegraph()
 		return;
 	}
 	Avatar->GetCharacterMovement()->StopMovementImmediately();
+	Avatar->ConsumeMovementInputVector();
+	if (AAIController* Controller = Cast<AAIController>(Avatar->GetController()))
+	{
+		// 남은 준비 동안 경로 따라가기가 주인을 움직이지 않게 한다.
+		Controller->StopMovement();
+		Controller->ClearFocus(EAIFocusPriority::Gameplay);
+	}
 
-	// 멈춘 자리에서 목표의 지금 위치로 방향을 고정한다. 이후 공격은 이 방향·범위 그대로 나간다.
+	// 멈춘 자리에서 목표의 지금 위치로 방향을 고정한다. 이후 공격은 이 위치·방향·범위 그대로 나간다(GetAttackOrigin).
 	if (const AActor* Target = GetAttackTarget(); IsValid(Target))
 	{
 		SetAttackDirection(Target->GetActorLocation() - Avatar->GetActorLocation());
 	}
+	LockedOrigin = Avatar->GetActorLocation();
 
 	float Start = 0.f;
 	float Length = 0.f;
@@ -300,16 +317,32 @@ void UEnemyAttackGA::LockAimAndShowTelegraph()
 
 	// 판정까지 남은 시간(연출용) = 준비 전체 − 활성화 뒤 지난 시간.
 	const float Remaining = FMath::Max(GetTimeBeforeAttack() - static_cast<float>(World->GetTimeSeconds() - ActivationTime), 0.f);
-	UE_LOG(LogRA, Log, TEXT("[EnemyAI] %s %s aim locked: length %.0f, %.2fs before attack"), *Avatar->GetName(), *GetName(),
-		Length, Remaining);
+	UE_LOG(LogRA, Log, TEXT("[EnemyAI] %s %s aim locked: length %.0f (start %.0f, width %.0f), %.2fs before attack"),
+		*Avatar->GetName(), *GetName(), Length, Start, Width, Remaining);
 
 	HideTelegraph();
 	if (UEnemyTelegraphSubsys* Subsys = World->GetSubsystem<UEnemyTelegraphSubsys>())
 	{
 		const float HalfHeight = Avatar->GetCapsuleComponent() ? Avatar->GetCapsuleComponent()->GetScaledCapsuleHalfHeight() : 0.f;
-		Telegraph = Subsys->ShowTelegraph(TelegraphClass, Avatar, Avatar->GetActorLocation() - FVector(0.f, 0.f, HalfHeight),
+		Telegraph = Subsys->ShowTelegraph(TelegraphClass, Avatar, LockedOrigin - FVector(0.f, 0.f, HalfHeight),
 			GetAttackDirection(), Start, Length, Width, Remaining);
 	}
+}
+
+FVector UEnemyAttackGA::GetAttackOrigin() const
+{
+	if (bAimLocked && !bReaimAfterWindup)
+	{
+		return LockedOrigin;
+	}
+	const AActor* Avatar = GetAvatarActorFromActorInfo();
+	return Avatar ? Avatar->GetActorLocation() : LockedOrigin;
+}
+
+float UEnemyAttackGA::GetDriftFromAttackOrigin() const
+{
+	const AActor* Avatar = GetAvatarActorFromActorInfo();
+	return Avatar ? FVector::Dist2D(Avatar->GetActorLocation(), GetAttackOrigin()) : 0.f;
 }
 
 void UEnemyAttackGA::HideTelegraph()
@@ -337,6 +370,11 @@ void UEnemyAttackGA::EndWindup()
 	{
 		SetAttackDirection(Target->GetActorLocation() - Avatar->GetActorLocation());
 	}
+	else if (bAimLocked)
+	{
+		// 남은 준비 동안 돌아갔어도 공격은 고정한 방향(경로 표시 방향)으로 나간다.
+		SetAttackDirection(GetAttackDirection());
+	}
 	if (IsActive() && IsValid(Avatar) && !AttackFeedback.IsEmpty() && !bAttackFeedbackPlayed)
 	{
 		bAttackFeedbackPlayed = true;
@@ -350,6 +388,13 @@ void UEnemyAttackGA::PlayAttackAnimation()
 	if (!AnimInstance || !AttackMontage)
 	{
 		return;
+	}
+
+	if (bIgnoreAnimRootMotion && !bRootMotionSuppressed)
+	{
+		PreviousRootMotionMode = AnimInstance->RootMotionMode;
+		AnimInstance->SetRootMotionMode(ERootMotionMode::IgnoreRootMotion);
+		bRootMotionSuppressed = true;
 	}
 
 	if (UAnimMontage* Montage = Cast<UAnimMontage>(AttackMontage))

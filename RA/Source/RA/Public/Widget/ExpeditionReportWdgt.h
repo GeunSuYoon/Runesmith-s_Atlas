@@ -72,6 +72,13 @@ protected:
 	UPROPERTY(meta = (BindWidgetOptional))
 	TObjectPtr<UWidget> RecoveredEmptyNotice;
 
+	/** 인벤토리에 남긴 소모품 구역·목록 (M3-4, KeptItems가 비면 구역을 숨긴다) */
+	UPROPERTY(meta = (BindWidgetOptional))
+	TObjectPtr<UWidget> KeptSection;
+
+	UPROPERTY(meta = (BindWidgetOptional))
+	TObjectPtr<UPanelWidget> KeptList;
+
 	UPROPERTY(meta = (BindWidgetOptional))
 	TObjectPtr<UWidget> LostSection;
 

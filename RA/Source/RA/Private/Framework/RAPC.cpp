@@ -28,6 +28,7 @@
 #include "InputActionValue.h"
 #include "Interface/InteractIntf.h"
 #include "Data/QuestDefinitionDA.h"
+#include "Subsystem/DungeonSubsys.h"
 #include "Subsystem/ExpeditionSubsys.h"
 #include "Subsystem/GameOptionSubsys.h"
 #include "Subsystem/QuestSubsys.h"
@@ -203,6 +204,23 @@ void ARAPC::SetupInputComponent()
 	if (MapFloorAction)
 	{
 		Input->BindAction(MapFloorAction, ETriggerEvent::Started, this, &ARAPC::OnMapFloor);
+	}
+	if (SkipTutorialAction)
+	{
+		Input->BindAction(SkipTutorialAction, ETriggerEvent::Started, this, &ARAPC::OnSkipTutorial);
+	}
+}
+
+void ARAPC::OnSkipTutorial()
+{
+	if (IsInputLocked() || IsCursorScreenOpen())
+	{
+		return;
+	}
+	UTutorialSubsys* Tutorial = GetWorld() ? GetWorld()->GetSubsystem<UTutorialSubsys>() : nullptr;
+	if (Tutorial && Tutorial->IsTutorialActive())
+	{
+		Tutorial->SkipTutorial();
 	}
 }
 
@@ -391,8 +409,17 @@ void ARAPC::OnMapFloor(const FInputActionValue& Value)
 
 	UDungeonMapWdgt* DungeonMap = Cast<UDungeonMapWdgt>(MapWidget);
 	const float Axis = Value.Get<float>();
-	if (!DungeonMap || !DungeonMap->IsInViewport() || FMath::IsNearlyZero(Axis))
+	if (FMath::IsNearlyZero(Axis))
 	{
+		return;
+	}
+	if (!DungeonMap || !DungeonMap->IsInViewport())
+	{
+		// 지도가 닫혀 있으면 겹친 상호작용 대상을 바꾼다 (휠 위 = 이전, 휠 아래 = 다음)
+		if (!IsCursorScreenOpen() && CycleInteractable(Axis > 0.f ? -1 : 1))
+		{
+			UpdateInteractPrompt();
+		}
 		return;
 	}
 
@@ -595,6 +622,10 @@ void ARAPC::BindInventory(APawn* InPawn)
 	if (Inventory)
 	{
 		Inventory->OnPickupBlocked.AddUniqueDynamic(this, &ARAPC::HandlePickupBlocked);
+		if (bSyncTownInventory)
+		{
+			Inventory->BindTownInventory();
+		}
 	}
 	if (QuickSlotBar)
 	{
@@ -891,34 +922,77 @@ void ARAPC::HandleFacilityCloseRequested(UTownFacilityWdgt* Screen)
 
 // ---- 상호작용 안내 ----
 
-AActor* ARAPC::FindBestInteractable() const
+void ARAPC::GatherInteractables(TArray<AActor*>& OutCandidates) const
 {
+	OutCandidates.Reset();
 	APawn* ControlledPawn = GetPawn();
 	if (!ControlledPawn)
 	{
-		return nullptr;
+		return;
+	}
+	if (bBlockInteractDuringCombat)
+	{
+		const UDungeonSubsys* Dungeon = GetWorld() ? GetWorld()->GetSubsystem<UDungeonSubsys>() : nullptr;
+		if (Dungeon && Dungeon->IsCombatLocked())
+		{
+			return;
+		}
 	}
 
-	// 폰과 겹친 상호작용 액터 중 가장 가까운 것 하나
 	TArray<AActor*> Overlapping;
 	ControlledPawn->GetOverlappingActors(Overlapping);
-
-	AActor* Best = nullptr;
-	double BestDistSq = TNumericLimits<double>::Max();
 	for (AActor* Actor : Overlapping)
 	{
-		if (!Actor || !Actor->Implements<UInteractIntf>() || !IInteractIntf::Execute_CanInteract(Actor, ControlledPawn))
+		if (Actor && Actor->Implements<UInteractIntf>() && IInteractIntf::Execute_CanInteract(Actor, ControlledPawn))
 		{
-			continue;
-		}
-		const double DistSq = FVector::DistSquared2D(Actor->GetActorLocation(), ControlledPawn->GetActorLocation());
-		if (DistSq < BestDistSq)
-		{
-			BestDistSq = DistSq;
-			Best = Actor;
+			OutCandidates.AddUnique(Actor);
 		}
 	}
-	return Best;
+	const FVector PawnLocation = ControlledPawn->GetActorLocation();
+	OutCandidates.Sort([&PawnLocation](const AActor& A, const AActor& B)
+	{
+		return FVector::DistSquared2D(A.GetActorLocation(), PawnLocation) < FVector::DistSquared2D(B.GetActorLocation(), PawnLocation);
+	});
+}
+
+AActor* ARAPC::FindBestInteractable(int32* OutIndex, int32* OutCount) const
+{
+	TArray<AActor*> Candidates;
+	GatherInteractables(Candidates);
+	int32 Index = Candidates.IsEmpty() ? INDEX_NONE : 0;
+	if (AActor* Selected = SelectedInteractable.Get())
+	{
+		const int32 SelectedIndex = Candidates.IndexOfByKey(Selected);
+		if (SelectedIndex != INDEX_NONE)
+		{
+			Index = SelectedIndex;
+		}
+	}
+	if (OutIndex)
+	{
+		*OutIndex = Index;
+	}
+	if (OutCount)
+	{
+		*OutCount = Candidates.Num();
+	}
+	return Candidates.IsValidIndex(Index) ? Candidates[Index] : nullptr;
+}
+
+bool ARAPC::CycleInteractable(int32 Step)
+{
+	TArray<AActor*> Candidates;
+	GatherInteractables(Candidates);
+	if (Candidates.Num() < 2)
+	{
+		return false;
+	}
+	int32 Index = 0;
+	FindBestInteractable(&Index);
+	const int32 Num = Candidates.Num();
+	Index = ((FMath::Max(Index, 0) + Step) % Num + Num) % Num;
+	SelectedInteractable = Candidates[Index];
+	return true;
 }
 
 void ARAPC::UpdateInteractPrompt()

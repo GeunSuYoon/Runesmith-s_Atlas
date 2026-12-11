@@ -39,6 +39,8 @@ void UExpeditionReportWdgt::ShowReport(const FExpeditionReport& Report)
 	SetReportVisibility(RescuedPanel, !Report.bSurvived);
 	FillItemList(RecoveredList, Report.RecoveredItems);
 	SetReportVisibility(RecoveredEmptyNotice, Report.RecoveredItems.IsEmpty());
+	FillItemList(KeptList, Report.KeptItems);
+	SetReportVisibility(KeptSection, !Report.KeptItems.IsEmpty());
 	FillItemList(LostList, Report.LostItems);
 	SetReportVisibility(LostSection, !Report.LostItems.IsEmpty());
 

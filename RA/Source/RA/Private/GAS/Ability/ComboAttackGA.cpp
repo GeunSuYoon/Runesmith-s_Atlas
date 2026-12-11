@@ -9,8 +9,12 @@
 #include "Animation/AnimMontage.h"
 #include "Character/CombatChar.h"
 #include "Data/WeaponDefinitionDA.h"
+#include "Components/CapsuleComponent.h"
 #include "DrawDebugHelpers.h"
+#include "Enemy/EnemyTelegraphAct.h"
 #include "Engine/World.h"
+#include "Subsystem/EnemyTelegraphSubsys.h"
+#include "TimerManager.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GAS/RACombatUtils.h"
 #include "GAS/RAGameplayTags.h"
@@ -126,6 +130,7 @@ void UComboAttackGA::ActivateAbility(const FGameplayAbilitySpecHandle Handle, co
 			SuppressRootMotion();
 		}
 		StartComboStepDash(this, Cast<ACharacter>(GetAvatarActorFromActorInfo()), Step, StepDashTask);
+		ShowAttackRange(Step);
 	}
 }
 
@@ -134,6 +139,7 @@ void UComboAttackGA::EndAbility(const FGameplayAbilitySpecHandle Handle, const F
 {
 	UnlockAim();
 	RestoreRootMotion();
+	HideAttackRange();
 
 	Super::EndAbility(Handle, ActorInfo, ActivationInfo, bReplicateEndAbility, bWasCancelled);
 }
@@ -227,6 +233,7 @@ void UComboAttackGA::OnComboNext(FGameplayEventData Payload)
 		MontageJumpToSection(Step.SectionName);
 		ApplyStepPlayRate(Step);
 		StartComboStepDash(this, Cast<ACharacter>(GetAvatarActorFromActorInfo()), Step, StepDashTask);
+		ShowAttackRange(Step);
 		return;
 	}
 
@@ -262,6 +269,19 @@ void UComboAttackGA::PerformHit(const FWeaponComboStep& Step)
 	TArray<FHitResult> Hits;
 	Avatar->GetWorld()->SweepMultiByObjectType(Hits, Start, End, FQuat::Identity, ObjectParams,
 		FCollisionShape::MakeSphere(Step.HitRadius), QueryParams);
+
+	// 판정이 끝났으니 공격 범위 표시는 잠깐 남겼다가 지운다.
+	if (AttackRange)
+	{
+		if (AttackRangeLingerTime > 0.f)
+		{
+			Avatar->GetWorld()->GetTimerManager().SetTimer(AttackRangeTimer, this, &UComboAttackGA::HideAttackRange, AttackRangeLingerTime);
+		}
+		else
+		{
+			HideAttackRange();
+		}
+	}
 
 	if (bDrawDebugHit)
 	{
@@ -346,6 +366,43 @@ void UComboAttackGA::PerformHit(const FWeaponComboStep& Step)
 			}
 		}
 	}
+}
+
+void UComboAttackGA::ShowAttackRange(const FWeaponComboStep& Step)
+{
+	HideAttackRange();
+	ACharacter* Avatar = Cast<ACharacter>(GetAvatarActorFromActorInfo());
+	UWorld* World = GetWorld();
+	UEnemyTelegraphSubsys* Subsys = World ? World->GetSubsystem<UEnemyTelegraphSubsys>() : nullptr;
+	if (!AttackRangeClass || !Avatar || !Subsys || Step.HitRange + Step.HitRadius * 2.f <= 0.f)
+	{
+		return;
+	}
+
+	const float HalfHeight = Avatar->GetCapsuleComponent() ? Avatar->GetCapsuleComponent()->GetScaledCapsuleHalfHeight() : 0.f;
+	AttackRange = Subsys->ShowTelegraph(AttackRangeClass, Avatar, Avatar->GetActorLocation() - FVector(0.f, 0.f, HalfHeight),
+		Avatar->GetActorForwardVector(), Step.HitForwardOffset - Step.HitRadius, Step.HitRange + Step.HitRadius * 2.f,
+		Step.HitRadius * 2.f, 0.f);
+	if (AttackRange)
+	{
+		AttackRange->AttachToActor(Avatar, FAttachmentTransformRules::KeepWorldTransform);
+	}
+}
+
+void UComboAttackGA::HideAttackRange()
+{
+	if (UWorld* World = GetWorld())
+	{
+		World->GetTimerManager().ClearTimer(AttackRangeTimer);
+		if (AttackRange)
+		{
+			if (UEnemyTelegraphSubsys* Subsys = World->GetSubsystem<UEnemyTelegraphSubsys>())
+			{
+				Subsys->HideTelegraph(AttackRange);
+			}
+		}
+	}
+	AttackRange = nullptr;
 }
 
 void UComboAttackGA::ApplyStepPlayRate(const FWeaponComboStep& Step)

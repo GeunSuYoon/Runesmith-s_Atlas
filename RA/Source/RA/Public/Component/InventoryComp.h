@@ -21,7 +21,9 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnPickupBlocked, ALootDropAct*, Dro
  *
  * 동작 계약
  * - BeginPlay: 칸 배열을 GetBackpackSlotCount()·GetSafePouchSlotCount() 크기의 빈 칸으로 만든다.
- *   UExpeditionSubsys::IsExpeditionActive()면 GetActiveLaunch().Loadout을, 아니면(테스트 레벨) TestStartingItems를 AddItem으로 넣는다.
+ *   UExpeditionSubsys::IsExpeditionActive()면 GetActiveLaunch().Inventory(거점 인벤토리)를 같은 구역·같은 칸에 그대로 넣고(M3-4),
+ *   아니면(테스트 레벨) TestStartingItems를 AddItem으로 넣는다.
+ * - 거점 동기화(BindTownInventory, M3-4): 칸 = FTownState::CarriedInventory. 아래 BindTownInventory 주석.
  * - AddItem(ItemId, Count): 정의가 없으면 0. MaxPerExpedition이 있으면 지금 든 개수(두 구역 합)로 남은 한도까지만.
  *   배낭의 같은 아이템 칸에 MaxStack까지 채운 뒤 배낭 빈 칸 앞에서부터 채운다(안전 주머니에는 자동으로 넣지 않는다).
  *   넣은 개수를 반환하고, 1개 이상이면 OnInventoryChanged.
@@ -93,6 +95,16 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Inventory")
 	int32 CountItem(FPrimaryAssetId ItemId) const;
 
+	/**
+	 * 거점 인벤토리 동기화 (M3-4 사용자 결정: 거점 인벤토리 = 탐사 배낭). 거점 PC(ARAPC::bSyncTownInventory)가 폰을 잡을 때 부른다.
+	 * 출정 중이면 아무것도 안 한다. 칸을 UTownSubsys::GetCarriedInventory로 채우고(칸 수도 그 크기), 거점 상태가 바뀔 때마다 다시 읽는다.
+	 * 이 컴포넌트에서 칸이 바뀌면(칸끼리 옮기기·사용·줍기) UTownSubsys::SetCarriedInventory로 거점 상태에 쓴다.
+	 * 동기화 중 DiscardSlot은 파기하지 않고 창고로 되돌린다(UTownSubsys::MoveCarriedToStorage).
+	 */
+	void BindTownInventory();
+
+	bool IsTownSynced() const { return bTownSynced; }
+
 	const TArray<FItemStack>& GetSlots(EInventorySection Section) const;
 
 	/** 범위 밖이면 빈 칸 */
@@ -119,6 +131,7 @@ public:
 
 protected:
 	virtual void BeginPlay() override;
+	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
 	/** 기본 배낭 칸 수 (README 6.1) */
 	UPROPERTY(EditDefaultsOnly, Category = "Inventory", meta = (ClampMin = "0"))
@@ -139,6 +152,15 @@ protected:
 private:
 	TArray<FItemStack>& GetMutableSlots(EInventorySection Section);
 	void BroadcastChanged();
+
+	UFUNCTION()
+	void HandleTownStateChanged();
+
+	/** 거점 인벤토리를 칸에 다시 읽는다(다르면 OnInventoryChanged, 거점에 다시 쓰지 않는다) */
+	void PullFromTown();
+
+	bool bTownSynced = false;
+	bool bApplyingTown = false;
 
 	UPROPERTY(Transient)
 	TArray<FItemStack> BackpackSlots;

@@ -6,7 +6,9 @@
 #include "Components/TextBlock.h"
 #include "Data/ItemDefinitionDA.h"
 #include "Engine/Texture2D.h"
+#include "Engine/GameInstance.h"
 #include "GameFramework/Pawn.h"
+#include "Subsystem/TownSubsys.h"
 #include "Widget/InventorySlotDDO.h"
 
 FReply UInventorySlotWdgt::NativeOnMouseButtonDown(const FGeometry& InGeometry, const FPointerEvent& InMouseEvent)
@@ -47,6 +49,9 @@ void UInventorySlotWdgt::NativeOnDragDetected(const FGeometry& InGeometry, const
 	UInventorySlotDDO* Drag = NewObject<UInventorySlotDDO>(this);
 	Drag->Section = Section;
 	Drag->Index = Index;
+	Drag->bFromStorage = bStorageSlot;
+	Drag->ItemId = Stack.ItemId;
+	Drag->Count = Stack.Count;
 	Drag->Pivot = EDragPivot::MouseDown;
 	if (DragVisualClass)
 	{
@@ -64,7 +69,30 @@ void UInventorySlotWdgt::NativeOnDragDetected(const FGeometry& InGeometry, const
 bool UInventorySlotWdgt::NativeOnDrop(const FGeometry& InGeometry, const FDragDropEvent& InDragDropEvent, UDragDropOperation* InOperation)
 {
 	const UInventorySlotDDO* Drag = Cast<UInventorySlotDDO>(InOperation);
-	if (!Drag || !bDragEnabled || (Drag->Section == Section && Drag->Index == Index))
+	if (!Drag || !bDragEnabled)
+	{
+		return false;
+	}
+	if (bStorageSlot || Drag->bFromStorage)
+	{
+		// 거점 창고 ↔ 거점 인벤토리 (M3-4)
+		const UGameInstance* Game = GetGameInstance();
+		UTownSubsys* Town = Game ? Game->GetSubsystem<UTownSubsys>() : nullptr;
+		if (!Town || (bStorageSlot && Drag->bFromStorage))
+		{
+			return bStorageSlot && Drag->bFromStorage;
+		}
+		if (bStorageSlot)
+		{
+			Town->MoveCarriedToStorage(Drag->Section, Drag->Index);
+		}
+		else
+		{
+			Town->MoveStorageToCarried(Drag->ItemId, Drag->Count, Section, Index);
+		}
+		return true;
+	}
+	if (Drag->Section == Section && Drag->Index == Index)
 	{
 		return false;
 	}
@@ -77,8 +105,15 @@ bool UInventorySlotWdgt::NativeOnDrop(const FGeometry& InGeometry, const FDragDr
 	return false;
 }
 
+void UInventorySlotWdgt::SetStorageSlot(int32 InIndex, const FItemStack& InStack)
+{
+	SetSlot(EInventorySection::Backpack, InIndex, InStack);
+	bStorageSlot = true;
+}
+
 void UInventorySlotWdgt::SetSlot(EInventorySection InSection, int32 InIndex, const FItemStack& InStack)
 {
+	bStorageSlot = false;
 	Section = InSection;
 	Index = InIndex;
 	Stack = InStack;
