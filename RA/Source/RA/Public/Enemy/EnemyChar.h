@@ -6,6 +6,7 @@
 #include "GameplayTagContainer.h"
 #include "Data/CinematicData.h"
 #include "Data/FeedbackData.h"
+#include "Data/EnemyAnimSet.h"
 #include "EnemyChar.generated.h"
 
 class UBehaviorTree;
@@ -13,6 +14,7 @@ class UDataTable;
 class ALootDropAct;
 class UCombatHealthBarWdgt;
 class UWidgetComponent;
+class UStaticMeshComponent;
 struct FEnemyDataRow;
 
 /**
@@ -85,6 +87,9 @@ public:
 	/** EnemyData가 가리키는 행. 비었거나 행이 없으면 nullptr(BP 기본값을 그대로 쓴다) */
 	const FEnemyDataRow* GetEnemyData() const;
 
+	/** 기본 애니메이션 묶음 (UEnemyAnimInst가 읽는다) */
+	const FEnemyAnimSet& GetAnimSet() const { return AnimSet; }
+
 	/** 보스인지 (M3-1). 보스 체력 바(UBossHealthBarWdgt)와 UEnemyEncounterSubsys::OnBossChanged가 쓴다 */
 	UFUNCTION(BlueprintPure, Category = "Enemy|Boss")
 	bool IsBoss() const { return bIsBoss; }
@@ -139,6 +144,21 @@ protected:
 	 */
 	UPROPERTY(EditDefaultsOnly, Category = "Enemy|UI")
 	TSubclassOf<UCombatHealthBarWdgt> HealthBarWidgetClass;
+
+	/**
+	 * 기본 애니메이션(대기·이동·사망, 2026-12-11). IdleAnimation이 있으면 BeginPlay에서 메시의 애님 클래스를
+	 * UEnemyAnimInst로 바꾼다. 비우면 메시에 지정한 애님 BP를 그대로 쓴다(예전 적 BP 호환).
+	 */
+	UPROPERTY(EditDefaultsOnly, Category = "Enemy|Animation")
+	FEnemyAnimSet AnimSet;
+
+	/** 손에 든 무기 같은 장식 메시(충돌 없음). 비우면 보이지 않는다. 위치는 HeldMeshSocket 기준 이 컴포넌트의 상대 변환 */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Enemy|Animation")
+	TObjectPtr<UStaticMeshComponent> HeldMesh;
+
+	/** HeldMesh를 붙일 메시 소켓·뼈 이름. 없으면 메시 원점 */
+	UPROPERTY(EditDefaultsOnly, Category = "Enemy|Animation")
+	FName HeldMeshSocket;
 
 	/** 캡슐 꼭대기에서 체력 바까지의 높이(cm) */
 	UPROPERTY(EditDefaultsOnly, Category = "Enemy|UI")

@@ -8,6 +8,7 @@
 class UAnimMontage;
 class UGameplayEffect;
 class UStaticMesh;
+class USkeletalMesh;
 class UTexture2D;
 
 /** 콤보 한 타의 설정 */
@@ -111,13 +112,21 @@ public:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Weapon")
 	TObjectPtr<UTexture2D> Icon;
 
-	/** 손에 드는 메시 (손 소켓에 부착) */
+	/** 손에 드는 스태틱 메시. SkeletalMesh가 있으면 그쪽을 쓴다 */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Weapon")
 	TSoftObjectPtr<UStaticMesh> Mesh;
 
-	/** 메시를 붙일 캐릭터 소켓 이름 */
+	/** 손에 드는 스켈레탈 메시 (외부 무기 에셋이 스켈레탈 메시일 때). 있으면 Mesh보다 먼저 쓴다 (2026-12-11) */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Weapon")
+	TSoftObjectPtr<USkeletalMesh> SkeletalMesh;
+
+	/** 메시를 붙일 캐릭터 소켓 이름. 비우면 캐릭터 BP의 기본 무기 소켓(APlayerChar::DefaultWeaponSocket) */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Weapon")
 	FName AttachSocketName;
+
+	/** 소켓 기준 무기 메시의 상대 위치·회전·크기 (손잡이 맞추기) */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Weapon")
+	FTransform AttachOffset;
 
 	/** 콤보 몽타주. 각 타는 Steps의 SectionName 섹션으로 나뉜다. */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Combo")

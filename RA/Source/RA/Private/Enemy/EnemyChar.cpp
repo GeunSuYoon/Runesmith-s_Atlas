@@ -3,6 +3,9 @@
 #include "AbilitySystemBlueprintLibrary.h"
 #include "AbilitySystemComponent.h"
 #include "AI/EnemyAIC.h"
+#include "Animation/EnemyAnimInst.h"
+#include "Components/SkeletalMeshComponent.h"
+#include "Components/StaticMeshComponent.h"
 #include "BrainComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/WidgetComponent.h"
@@ -40,6 +43,12 @@ AEnemyChar::AEnemyChar()
 	HealthBarWidget->SetDrawAtDesiredSize(true);
 	HealthBarWidget->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	HealthBarWidget->SetGenerateOverlapEvents(false);
+
+	HeldMesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("HeldMesh"));
+	HeldMesh->SetupAttachment(GetMesh());
+	HeldMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	HeldMesh->SetGenerateOverlapEvents(false);
+	HeldMesh->SetCanEverAffectNavigation(false);
 }
 
 const FEnemyDataRow* AEnemyChar::GetEnemyData() const
@@ -120,6 +129,17 @@ bool AEnemyChar::CanAct() const
 
 void AEnemyChar::BeginPlay()
 {
+	USkeletalMeshComponent* BodyMesh = GetMesh();
+	if (BodyMesh && AnimSet.IdleAnimation && BodyMesh->GetAnimClass() != UEnemyAnimInst::StaticClass())
+	{
+		BodyMesh->SetAnimationMode(EAnimationMode::AnimationBlueprint);
+		BodyMesh->SetAnimInstanceClass(UEnemyAnimInst::StaticClass());
+	}
+	if (BodyMesh && HeldMesh && !HeldMeshSocket.IsNone())
+	{
+		HeldMesh->AttachToComponent(BodyMesh, FAttachmentTransformRules::KeepRelativeTransform, HeldMeshSocket);
+	}
+
 	if (UEnemyEncounterSubsys* Encounter = GetWorld()->GetSubsystem<UEnemyEncounterSubsys>())
 	{
 		Encounter->RegisterEnemy(this);

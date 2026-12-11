@@ -302,7 +302,7 @@ M1-4의 거점(폰 없는 UI 전용 화면 `UTownScreenWdgt`)을 **걸어 다니
 | :--- | :--- |
 | 더미 던전 | 코드 수정 없이 데이터만으로 붙었다(테스트 020): `DA_Dungeon_Dummy`(`DA_Dungeon_OldMine` 복제 → 층 2개 = 5×3 격자층 + 보스층, 보스 = 광석 딱정벌레, 판매가 칸 9·표식 40, 리롤 4) + 격자 프리셋 `DT_Dungeon_Dummy_GridPreset`(← `Data/Test/DummyGridPreset.csv`, 5×3·입구 (0,1)) + 적 표 `DT_Dungeon_Dummy_Enemy`(← `Data/Test/DummyEnemy.csv`, 벌레·거미줄 거미) + 던전 레벨(`DungeonLevel`). 표식·발견물·3지선다 풀은 옛 광산 것을 그대로 썼다. 출정 게시판에 올리려면 `UExpeditionDS::ExpeditionDungeons`에 한 줄(설정)만 더한다 — 이번에는 테스트 레벨에서만 확인한다(사용자 결정). |
 | 더미 무기 | `DA_Weapon_Dummy`(`DA_Weapon_Hammer` 복제 → "더미 대검", 타별 피해 0.7/0.7/2.2·판정 길이·반지름·2타 대시 200·3타 밀림 3) 하나로 붙었다. 타 수는 `Steps` 길이이고 몽타주 섹션과 맞으면 된다. 거점에서 얻게 하려면 제작식 DA(+ 필요하면 제작서 아이템 DA)만 더한다. |
-| 데이터만으로 안 되는 곳 | 무기 메시 부착 코드가 없어(알려진 제한) 새 무기도 메시가 보이지 않는다. 적 수치는 적 BP의 `EnemyData` 행 핸들에 묶여 있어 같은 적을 던전마다 다른 수치로 쓰려면 적 BP 자식을 하나 더 만든다(데이터 작업, 코드 수정 아님). 보스 체력 바는 적 BP의 `bIsBoss`일 때만 뜬다. |
+| 데이터만으로 안 되는 곳 | 무기 메시는 데이터(`Mesh`·`SkeletalMesh`)만 넣으면 붙는다(2026-12-11). 적 수치는 적 BP의 `EnemyData` 행 핸들에 묶여 있어 같은 적을 던전마다 다른 수치로 쓰려면 적 BP 자식을 하나 더 만든다(데이터 작업, 코드 수정 아님). 보스 체력 바는 적 BP의 `bIsBoss`일 때만 뜬다. |
 | 패키지 | Shipping으로 확인한다(사용자 결정). `Content/RA/Test/`는 `DirectoriesToNeverCook`으로 패키지에서 뺀다(사용자 결정 — AssetManager가 `/Game/RA` 전체를 AlwaysCook으로 스캔해 테스트 데이터 에셋까지 들어가던 문제). 본편 에셋은 테스트 폴더를 참조하지 않는다(통합 때 확인). 개발용 명령(`RA.GoFloor`·`RA.GiveTownItem`·`RA.GiveGold`·`RA.SaveDelete`·`RA.SaveNow`·`RuneSet` 등)과 시험 지급(`bGrantTestEquipment`·`bGrantTestItems`)은 `!UE_BUILD_SHIPPING`으로 빠지고, 설정 값도 false다. `BP_PlayerChar`의 `bApplyTestLoadout` = false·`TestStartingItems` 비움. |
 
 ### 플레이 테스트 피드백 반영 (2026-12-03, M3-3, 사용자 요청·결정, 테스트 021, 7건)
@@ -399,6 +399,19 @@ README에 있으나 구현하지 않았던 세 가지(T040)를 채웠다.
 | 돌진 끝까지 | 애니메이션 루트 모션 무시는 적 데이터 열 `FEnemyDataRow::bIgnoreAnimRootMotion`(기본 true, `EnemyData.csv`)로도 바꾼다. 표시 끝을 지나가는 거리는 같은 행의 `ChargeOvershoot`. |
 
 ---
+
+### 외부 에셋 적용: 적 메시·애니메이션과 무기 메시 (2026-12-11, 사용자 결정, 테스트 028)
+
+Infinity Blade(전사·무기), Paragon Gruntling, Sketchfab 거미 에셋을 게임에 붙였다. 원본은 `Content/_ExternalAssets/{InfinityBlade,Enemy,Spider}`에 두고 **쓰는 것과 그 의존 에셋만 남겼다**(1024개 → 66개, 약 54MB, 일반 git). 코드에 에셋 이름이 없다.
+
+| 항목 | 결정 |
+| :--- | :--- |
+| 적 애니메이션 | 적 메시마다 애님 블루프린트를 만들지 않고 네이티브 `UEnemyAnimInst`(`FAnimInstanceProxy` 직접 평가) 하나를 쓴다. 적 BP의 `AnimSet`(`FEnemyAnimSet`: 대기·이동·사망 시퀀스, 이동 기준 속도와 배속 범위, 블렌드 속도, 몽타주 슬롯)에 대기 애니메이션이 있으면 `AEnemyChar::BeginPlay`가 메시 애님 클래스를 `UEnemyAnimInst`로 바꾼다. 속도로 대기↔이동을 섞고, 죽으면 사망 시퀀스를 끝 프레임에서 멈추며, 공격 GA의 `Attack Animation`·피격 `HitMontage`는 슬롯(`MontageSlotName`)으로 위에 덮는다. 대기 애니메이션이 비면 예전처럼 BP의 애님 클래스(마네킹 `ABP_Unarmed`)를 쓴다. |
+| 적 매핑 | 광산 벌레 = Gruntling Exodus ×0.85, 광석 딱정벌레 = Gruntling Guardian ×1.05, 광산 박쥐 = Gruntling Avalanche ×0.7(셋 다 오른손 `Weapon_H`에 곡괭이 `HeldMesh`, 공격 = 검 휘두르기), 광산 거미 = 거미 ×1.4 암녹색, 거미줄 거미 = 거미 ×1.2 흰색(공격 = 거미 Attack_1 / Attack_2), 거대 거미 = 거미 ×3.0 원래 색(근접·돌진 Attack_1, 거미집·소환 Attack_2). 색은 거미 머티리얼 인스턴스 `MI_Enemy_<적>_Body`(`DiffuseColor`·`DiffuseColorMapWeight`). 피격 = Gruntling `React_Heavy_Front2` / 거미 `Damage`(보스는 피격 모션 없음). |
+| 손에 든 물건 | `AEnemyChar::HeldMesh`(스태틱 메시 컴포넌트, 충돌 없음) + `HeldMeshSocket`(비면 붙이지 않음). |
+| 피격 모션 | `UHitReactComp::HitMontage`가 `UAnimSequenceBase`가 되어 시퀀스도 넣을 수 있다(`HitAnimSlot` 동적 몽타주). |
+| 무기 메시 | `APlayerChar`가 스태틱·스켈레탈 무기 컴포넌트를 가지고, 장착 무기가 바뀔 때(`ACombatChar::OnEquippedWeaponChanged`)·BeginPlay에 `UWeaponDefinitionDA::SkeletalMesh`(없으면 `Mesh`)를 `AttachSocketName`(비면 `APlayerChar::DefaultWeaponSocket`) 소켓에 `AttachOffset`으로 붙인다. 소켓이 없으면 경고 로그 `[Weapon]`. 망치 = `SK_Forging_ForgeHammer01`, 창 = 지팡이 `SM_Stf_StaffofAncients`(창 메시가 없어 임시). |
+| 플레이어 | `SK_CharM_Forge`(UE4 스켈레톤)로 바꾸는 리타깃은 사용자가 에디터에서 한다(MCP로 리타깃·애님 그래프를 만들 수 없다). 그 전까지 `BP_PlayerChar`는 마네킹이고 `DefaultWeaponSocket` = `HandGrip_R`. 리타깃 뒤 소켓은 `hand_rSocket`. |
 
 ## 클래스 구조
 
@@ -599,10 +612,14 @@ FEnemyAttackEffect                                    GAS/Ability/EnemyAttackGA
 FEnemySummonEntry                                     GAS/Ability/EnemySummonGA
 FImpactFeedback                                       Data/FeedbackData
 FEnemyHealthCinematic                                 Data/CinematicData
+FEnemyAnimSet                                         Data/EnemyAnimSet
 FTutorialStep                                         Data/TutorialDefinitionDA
 FEnemyEncounterKey                                    Subsystem/EnemyEncounterSubsys
 EEnemyRepositionMode                                  AI/EnemyRepositionBTT
 namespace RACombat (IsSameTeam · IsValidAttackTarget) GAS/RACombatUtils
+
+UAnimInstance
+└ UEnemyAnimInst (적 공용 네이티브 애님: 대기·이동·사망 + 슬롯)  Animation/EnemyAnimInst
 
 UAnimNotify
 └ UComboEventAN (몽타주 → GameplayEvent)            Animation/ComboEventAN
@@ -746,6 +763,7 @@ UAttributeSet
 | `/Game/RA/Test/023_DetectPotionFlare/*` | 테스트 023 | 탐지 반경·물약 등급·조명탄 빛: `Lvl_Test_DetectPotionFlare`(`Lvl_OldMine` 복제, MapSeed 무작위, GameMode Override = `GM_Test_DetectPotionFlare`), `GM_Test_DetectPotionFlare`(`GM_Test_Extensibility` 복제, Pawn = `BP_Test_DetectPotionFlare_Player`, PC `PC_Player`), `BP_Test_DetectPotionFlare_Player`(`BP_Test_WeaponSocket_Player` 복제: 일반 망치 + 파쇄, 전설 가죽, 시작 아이템 하급 3·중급 2·상급 1·조명탄 1) |
 | `/Game/RA/Player/BP_Player_AttackRange` · `MI_Player_AttackRange` | `BP_EnemyTelegraphAct` 복제 · `M_Enemy_Telegraph` 인스턴스 | 무기 공격 범위 표시(M3-4). `ShapeMesh` 머티리얼 = MI(Color 0.2/0.7/1, Opacity 0.25). `GA_Player_HammerCombo.AttackRangeClass` |
 | `/Game/RA/Test/026_PlaytestFixes/*` | 테스트 026 | 플레이 테스트 피드백 2(위 결정): `Lvl_Test_PlaytestFixes`(`Lvl_Town` 복제, GameMode Override = `GM_Test_PlaytestFixes`), `GM_Test_PlaytestFixes`(`GM_Town` 복제: `BP_PlayerChar`·`PC_Player_Town`). 출정하면 본편 `Lvl_OldMine`, 귀환하면 `Lvl_Town`. 창고 화면 = 탭 5개 중 [아이템](보관함 + 오른쪽 `InventoryGrid`), 출정 화면 = 인벤토리 보기만, 결과창 `KeptSection` |
+| `/Game/RA/Test/028_ExternalAssets/*` | 테스트 028 | 외부 에셋 적용(위 결정): `Lvl_Test_ExternalAssets`(`Lvl_Test_MineEnemies` 복제, 적 5종을 새 BP로 다시 배치 + 거대 거미 (−2500, 0), GameMode Override = `GM_Test_ExternalAssets`), `GM_Test_ExternalAssets`(`GM_Test_MineEnemies` 복제: `BP_PlayerChar`·`PC_Player`) |
 | `/Game/RA/Test/027_TownInventorySync/*` | 테스트 027 | 거점 인벤토리 = 탐사 배낭(위 결정): `Lvl_Test_TownInventorySync`(`Lvl_Town` 복제, GameMode Override = `GM_Test_TownInventorySync`), `GM_Test_TownInventorySync`(`GM_Town` 복제: `BP_PlayerChar`·`PC_Player_Town`). 출정하면 `Lvl_OldMine`, 귀환하면 `Lvl_Town` |
 | `/Game/RA/UI/Town/WBP_Town_StorageSlots` | `UTownStorageSlotsWdgt` | `Root`(VerticalBox): `CategoryTabContainer`(WrapBox) · `SlotScroll` → `SlotContainer`(WrapBox) · `EmptyNotice` · `SelectedPanel`(Border, 기본 Collapsed) → `SelectedNameText`(16)·`SelectedDescriptionText`(12 줄바꿈)·`SelectedInfoText`(11)·`MoveToInventoryButton`["인벤토리로"]. `SlotWidgetClass` = `WBP_Inventory_Slot`. `WBP_Town_Storage` 아이템 탭 `ItemRow` = `StorageSlots` + 오른쪽 `InventoryBoxSize`(330) → `InventoryBackpack`(`WBP_Backpack`), `WBP_Town_Depart` `LoadoutBackpack`(`WBP_Backpack`, 320). 인스턴스에도 `SlotWidgetClass` |
 | `/Game/RA/Player/Input/IA_SkipTutorial` | `UInputAction` | `IA_Interact` 복제. `IMC_Player` T, `PC_Player`·`PC_Player_Town.SkipTutorialAction`. `PC_Player_Town.bSyncTownInventory` = true |
@@ -789,7 +807,7 @@ UAttributeSet
 | `UEnemyAttackBTT` | `Public/AI/EnemyAttackBTT.h` | BT 태스크(본문 T015). `AbilityTag`(기본 `Ability.EnemyAttack`) 어빌리티를 활성화하고 `OnAbilityEnded`까지 기다린다(취소 = 실패). 중단되면 그 어빌리티를 취소한다. 바로 못 쓰면(쿨다운) `bWaitUntilReady`(기본 true)일 때 제자리에서 기다렸다가 다시 시도하고, 기다리는 중 `WaitWhileKey`(기본 `InAttackRange`)가 false거나 행동 불가면 실패한다. 쿨다운 동안 다가가기 가지로 넘어가 플레이어에게 붙는 문제(거미줄 거미)를 막는다(2026-11-26). |
 | `UEnemyRepositionBTT` | `Public/AI/EnemyRepositionBTT.h` | BT 태스크(본문 T015). 목표 기준 `Orbit`(방위각 + `AngleStep`) 또는 `KeepDistance`(목표 → 자신 방향) 지점을 `Distance`에 잡고 내비에 투영해 `MoveLocation` 키에 쓴다. 이동은 표준 MoveTo. 거리·각도는 `bUseEnemyValues`(기본 true)면 적 데이터(`GetOrbitDistance`·`GetOrbitAngleStep`·`GetKeepDistance`), 아니면 노드 값. |
 | `UEnemyEncounterSubsys` | `Public/Subsystem/EnemyEncounterSubsys.h` | 칸별 적 무리(본문 T015). 키 = (현재 층, 칸), 던전이 없으면 기본 키 하나. 마지막 적이 죽으면 `OnEncounterCleared` → 던전 정의 `CombatRewardChance`·`bCombatRewardRoomsOnly`로 전투 보상 판정(키당 출정 1회, `RunSeed` 난수열) → `URuneChoiceSubsys::RequestCombatRewardChoice`(다른 3지선다가 열려 있으면 `OnRuneChoiceResolved`까지 대기). |
-| `UHitReactComp` | `Public/Component/HitReactComp.h` | 피격 반응(ACombatChar 공용, 본문 T014). `Event.Stat.Damaged`(지속 피해 `Effect.Hit.NoReact` 제외) → 몽타주 `HitMontage` → 경직 `State.Staggered`(`StaggerDuration`, `CancelAbilityTags`) → 밀림(`PushDistance` × 피해 GE의 `SetByCaller.PushScale`(`UStatAttrSet::GetDamagePushScale`, 없으면 1) / `PushDuration`, `SkipPushTags` 기본 `Status.Knockback`) → 히트 스톱(`HitStopDuration`·`HitStopTimeDilation`) → 무적 `State.Invincible`(`InvincibleDuration`) + 메시 깜빡임(`BlinkInterval`) → `OnHitReacted`/`ReceiveHitReacted`. `SuperArmorTags`(기본 `State.StaggerResist`)면 몽타주·경직·밀림 생략. 기본값은 모두 0(반응 없음), BP에서 켠다. 피격 후 역경직 `AttackBlockDuration`(표시 이름 Hit Recovery Duration, 맞을 때마다 `State.HitRecovery`를 그 시간 동안 붙임, 슈퍼 아머면 생략) — `AEnemyChar::ActionBlockedTags`에 있어 이동·공격을 모두 멈추고 끝나면 BT가 다시 행동한다(광산 5종 1.2초, 2026-11-26 사용자 결정). |
+| `UHitReactComp` | `Public/Component/HitReactComp.h` | 피격 반응(ACombatChar 공용, 본문 T014). `Event.Stat.Damaged`(지속 피해 `Effect.Hit.NoReact` 제외) → 몽타주 `HitMontage`(시퀀스면 `HitAnimSlot` 동적 몽타주) → 경직 `State.Staggered`(`StaggerDuration`, `CancelAbilityTags`) → 밀림(`PushDistance` × 피해 GE의 `SetByCaller.PushScale`(`UStatAttrSet::GetDamagePushScale`, 없으면 1) / `PushDuration`, `SkipPushTags` 기본 `Status.Knockback`) → 히트 스톱(`HitStopDuration`·`HitStopTimeDilation`) → 무적 `State.Invincible`(`InvincibleDuration`) + 메시 깜빡임(`BlinkInterval`) → `OnHitReacted`/`ReceiveHitReacted`. `SuperArmorTags`(기본 `State.StaggerResist`)면 몽타주·경직·밀림 생략. 기본값은 모두 0(반응 없음), BP에서 켠다. 피격 후 역경직 `AttackBlockDuration`(표시 이름 Hit Recovery Duration, 맞을 때마다 `State.HitRecovery`를 그 시간 동안 붙임, 슈퍼 아머면 생략) — `AEnemyChar::ActionBlockedTags`에 있어 이동·공격을 모두 멈추고 끝나면 BT가 다시 행동한다(광산 5종 1.2초, 2026-11-26 사용자 결정). |
 | `UHitStopSubsys` | `Public/Subsystem/HitStopSubsys.h` | 전역 시간 배율 히트 스톱(본문 T014). `RequestHitStop(시간, 배율)`, 실제 시간 `FTSTicker`로 복구, 겹치면 낮은 배율·늦은 끝. |
 | `UEnemyTelegraphSubsys` | `Public/Subsystem/EnemyTelegraphSubsys.h` | 적 공격 경로 표시 스폰·제거(2026-11-26 사용자 결정). `ShowTelegraph(클래스, 주인, 바닥 위치, 방향, 시작, 길이, 폭, 남은 시간)`이 월드 고정 위치에 `AEnemyTelegraphAct`를 스폰하고(적에게 붙이지 않음) `SetShape`, `HideTelegraph`로 지운다. 월드 정리 때 남은 표시를 지운다. |
 | `RACombat` | `Public/GAS/RACombatUtils.h` | 공격 대상 판정 함수(본문 T014). `IsSameTeam`(둘 다 `Team.*`가 있고 겹침), `IsValidAttackTarget`(유효·자신 아님·죽지 않음·같은 진영 아님). |
@@ -885,7 +903,7 @@ UAttributeSet
 | `FImpactFeedback` · `UFeedbackSubsys` | `Public/Data/FeedbackData.h` · `Public/Subsystem/FeedbackSubsys.h` | 타격·시각 피드백 한 묶음과 재생(M3-2, 본문 T036). `Play(컨텍스트, 묶음, 위치, 회전)`: 나이아가라 스폰 → 소리 → 셰이크(옵션이 켜져 있고 거리 안일 때 첫 로컬 PC 카메라). 칸 목록은 "타격 피드백·조작 안내·연출" 결정. |
 | `UGameOptionSubsys` | `Public/Subsystem/GameOptionSubsys.h` | 플레이어 옵션(M3-2). `IsCameraShakeEnabled`·`SetCameraShakeEnabled`·`GetCameraShakeScale`·`SetCameraShakeScale`·`GetMouseSensitivityScale`·`SetMouseSensitivityScale`(12-03, `MouseSensitivityMin`~`Max`), 바뀌면 `SaveConfig` + `OnGameOptionsChanged`. |
 | `URadarWdgt` | `Public/Widget/RadarWdgt.h` | 좌측 상단 레이더(2026-12-03). 매 프레임 NativePaint: 배경 원·거리 링·시야 선 → 대상 점(`TrackedTags`, `IgnoredTags`, 보스 색·크기, 범위 밖은 가장자리) → 캐릭터 방향 화살표. 위쪽 = 소유 PC 컨트롤러 Yaw. 마우스를 받지 않는다. |
-| `APlayerChar` | `Public/Player/PlayerChar.h` | 플레이어 캐릭터. 3인칭 카메라 붐(컨트롤러 회전, 벽에 닿으면 당김)·카메라, 룬·배낭·장비 컴포넌트, 타격 줌 `PlayImpactZoom`, 구출 사망 `HandleDeath`. 이동 방향을 보고 `State.AimLocked` 동안은 돌지 않는다(`HandleAimLockedChanged`). |
+| `APlayerChar` | `Public/Player/PlayerChar.h` | 플레이어 캐릭터. 3인칭 카메라 붐(컨트롤러 회전, 벽에 닿으면 당김)·카메라, 룬·배낭·장비 컴포넌트, 타격 줌 `PlayImpactZoom`, 구출 사망 `HandleDeath`. 이동 방향을 보고 `State.AimLocked` 동안은 돌지 않는다(`HandleAimLockedChanged`). 무기 메시 `WeaponStaticMesh`·`WeaponSkeletalMesh`를 `RefreshWeaponVisual`이 장착 무기 데이터로 붙인다(소켓 기본 `DefaultWeaponSocket`, 2026-12-11). |
 | `UCinematicSubsys` | `Public/Subsystem/CinematicSubsys.h` | 전투 중 연출(M3-2, Claude 구현). `PlayEnemyCinematic(적, FEnemyHealthCinematic)` → 정지(`State.Cinematic`·`State.Invincible`, `OnCinematicStateChanged(true)`) → 칸 가운데 도약 → 포효·`LS_` 시퀀스(`CreateLevelSequencePlayer`, `TransformOrigin`, `SetBindingByTag`, `ForceRestoreState`) → `StopCinematic`. `IsCinematicPlaying`. 로그 `LogCinematic`. |
 | `UTutorialDefinitionDA` · `UTutorialSubsys` | `Public/Data/TutorialDefinitionDA.h` · `Public/Subsystem/TutorialSubsys.h` | 훈련장 튜토리얼(M3-2, 본문 T037). `StartTutorial`·`NotifyTutorialEvent`·`SkipTutorial`·`GetCurrentStep`·`GetCurrentProgress`, `OnTutorialChanged`·`OnTutorialFinished`, 끝나면 `FTownState::bTutorialCompleted` 저장. |
 | `ATrainingZoneVol` | `Public/Level/TrainingZoneVol.h` | 거점 훈련장 볼륨(M3-2, 본문 T037). 겹치는 동안 전투·지도 입력 켜기, 새 게임이면 시작 지점으로 옮겨 튜토리얼 시작. |
@@ -927,7 +945,8 @@ UAttributeSet
 - 적: 층을 옮겼다 돌아와도 이번 출정에서 끝낸 전투 칸의 적은 다시 나오지 않는다(위 "전투 잠금" 층 이동). 전투 잠금을 끈 던전(`bLockCellsDuringCombat` = false)은 칸별 처치를 기록하지 않아 층을 옮기면 적이 다시 스폰된다.
 - 적 수치는 적 BP의 `EnemyData` 행에 묶여 있다. 같은 적을 던전마다 다른 수치로 쓰려면 적 BP 자식을 하나 더 만든다(M3-3 확장성 테스트). `Enemy/*Stats.csv`(`DT_Enemy_*_Stats`)는 `EnemyData` 행이 없을 때만 쓰이는 옛 초기화 테이블이다(T039 확인).
 - 귀환·구출 정산·저장(M2-6): 해금률은 결과창과 대장간 룬 제작식(막힌 이유 문구)에 보이고 창고 룬 탭에는 없다. 사망 순간 3지선다가 떠 있고 임시 소켓이 남아 있으면 기존 취소 규칙이 거절해 화면만 닫고, 남은 요청은 거점으로 레벨을 옮길 때 사라진다(T031). 사망 연출은 `APlayerChar::OnPlayerDied`(BP)에 아직 아무것도 없다. 타이틀 화면(새 게임/이어하기)은 없다.
-- 무기 메시 부착(`UWeaponDefinitionDA::Mesh`, `AttachSocketName`)은 데이터만 있고 부착 코드는 아직 없다(M3-3 확장성 테스트에서 데이터만으로 안 되는 유일한 곳). 망치 메시가 생기면 추가한다.
+- 무기 메시 위치·각도(`AttachOffset`)는 맞추지 않았다. 플레이어 리타깃(`SK_CharM_Forge`) 뒤 소켓을 `hand_rSocket`으로 바꾸고 손에 맞게 조정한다. 창은 지팡이 메시를 임시로 쓴다.
+- 외부 적 메시의 크기·캡슐·이동 애니메이션 기준 속도(`AnimSet.MoveAnimSpeed`)는 눈대중 값이다. 거미 메시는 공격·피격 시퀀스에 루트 모션이 없다.
 - 타격 피드백·조작 안내·연출(M3-2): 소리는 칸만 있고 에셋이 없다(사람이 `SW_`·`MS_`를 만들어 각 피드백 칸 `Sound`에 넣는다). 이펙트는 Niagara 템플릿 임시. 보스 포효 모션은 엔진 `MM_Attack_01` 임시, 시퀀스는 카메라만 있다(보스 애니메이션 트랙은 사람이 Sequencer에서 `Boss` 바인딩 태그를 단 포제서블로 추가할 수 있다). 훈련장 구역이 바닥에 표시되지 않는다(거점 Tab 지도에는 보인다). 보스 거미집 장판이 맵(격자) 바깥에 떨어질 때가 있다 — 2026-12-02 사용자 결정: 나중에 맵 바깥을 가리는 것으로 해결한다(코드 수정 없음).
 - 보스·의뢰(M3-1): 보스는 `BT_Enemy_Chase`라 사거리(780, T039) 안에서 쓸 수 있는 패턴이 모두 쿨다운이면 제자리에서 기다린다(`UEnemyAttackBTT` `bWaitUntilReady`). T039에서 근접 거리 0~300·돌진 260~780·돌진 쿨 4초로 공백을 줄였다. 여전히 어색하면 보스 전용 BT(사용자가 손으로 만든다)가 필요하다. 보스 연출(메시·애니메이션)은 광산 거미 메시 확대·엔진 공격 모션 임시. README 7.3 1번 의뢰 보상의 "가죽/판금 일반 제작서"는 처음부터 해금이라 주지 않는다(T029·T035).
 - 거점 경제(M2-3): 맵의 시설 이름은 3D 글자 대신 화면 공간 이름표(`WBP_World_Label`)로 한국어 표시(위 "상호작용 안내와 월드 이름표"). 희귀 제작서는 보스 드롭으로만 얻는다(M3-1). 개발용 콘솔 명령(Shipping 제외, 거점에서만) `RA.GiveTownItem <아이템 에셋 이름> [개수]`·`RA.GiveGold <골드>`(`UTownSubsys.cpp`). M1-4 거점 화면(`ATownPC`·`UTownScreenWdgt`)은 테스트 006~008에서만 쓴다.
