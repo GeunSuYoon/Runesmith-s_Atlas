@@ -19,6 +19,7 @@ class UTextBlock;
  * - UpdateBar: HealthBar = Health / MaxHealth, ShieldBar(있으면) = Shield / MaxHealth(방어막이 0이면 숨김),
  *   HealthText(있으면) = HealthFormat({Health} {MaxHealth} {Shield}, 올림 정수). 대상이 State.Dead면 bHideWhenDead일 때 숨긴다.
  * - 대상에 묶여 있는데 최대 체력이 아직 0이면(폰 BeginPlay의 능력치 초기화 전, 2026-12-03 "0/0" 수정) 매 틱 UpdateBar를 다시 부른다.
+ * - NameText(있으면, 2026-12-12 사용자 요청): SetTarget 때 대상이 AEnemyChar면 GetEnemyDisplayName, 아니면 숨긴다.
  * - 마우스를 받지 않는다(HitTestInvisible). 수치·문구·색은 WBP 기본값에서 바꾼다.
  */
 UCLASS(Abstract)
@@ -48,6 +49,10 @@ protected:
 
 	UPROPERTY(meta = (BindWidgetOptional))
 	TObjectPtr<UTextBlock> HealthText;
+
+	/** 대상 이름 (적 머리 위 체력 바: AEnemyChar::GetEnemyDisplayName) */
+	UPROPERTY(meta = (BindWidgetOptional))
+	TObjectPtr<UTextBlock> NameText;
 
 	/** {Health} {MaxHealth} {Shield} */
 	UPROPERTY(EditDefaultsOnly, Category = "Health|Text")

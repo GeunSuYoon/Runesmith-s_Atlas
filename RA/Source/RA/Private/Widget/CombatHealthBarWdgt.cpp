@@ -4,6 +4,7 @@
 #include "AbilitySystemGlobals.h"
 #include "Components/ProgressBar.h"
 #include "Components/TextBlock.h"
+#include "Enemy/EnemyChar.h"
 #include "GAS/RAGameplayTags.h"
 #include "GAS/StatAttrSet.h"
 
@@ -54,6 +55,13 @@ void UCombatHealthBarWdgt::SetTarget(AActor* InTarget)
 			.AddUObject(this, &UCombatHealthBarWdgt::HandleAttributeChanged);
 		ShieldHandle = ASC->GetGameplayAttributeValueChangeDelegate(UStatAttrSet::GetShieldAttribute())
 			.AddUObject(this, &UCombatHealthBarWdgt::HandleAttributeChanged);
+	}
+	if (NameText)
+	{
+		const AEnemyChar* Enemy = Cast<AEnemyChar>(InTarget);
+		const FText Name = Enemy ? Enemy->GetEnemyDisplayName() : FText::GetEmpty();
+		NameText->SetText(Name);
+		NameText->SetVisibility(Name.IsEmpty() ? ESlateVisibility::Collapsed : ESlateVisibility::HitTestInvisible);
 	}
 	UpdateBar();
 }
