@@ -8,6 +8,7 @@
 #include "HitReactComp.generated.h"
 
 class UAnimMontage;
+class UAnimSequenceBase;
 class UAbilitySystemComponent;
 
 /**
@@ -69,9 +70,15 @@ protected:
 	virtual void BeginPlay() override;
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
-	/** 피격 몽타주. 비우면 재생하지 않는다 */
+	/**
+	 * 피격 모션. 몽타주면 그대로, 시퀀스면 HitAnimSlot 슬롯의 동적 몽타주로 재생한다(2026-12-11, 외부 에셋 시퀀스용). 비우면 재생하지 않는다
+	 */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Hit React|Montage")
-	TObjectPtr<UAnimMontage> HitMontage;
+	TObjectPtr<UAnimSequenceBase> HitMontage;
+
+	/** 시퀀스를 재생할 슬롯 이름 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Hit React|Montage")
+	FName HitAnimSlot = TEXT("DefaultSlot");
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Hit React|Montage", meta = (ClampMin = "0.01"))
 	float HitMontagePlayRate = 1.f;

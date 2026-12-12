@@ -7,10 +7,16 @@
 #include "Component/EquipmentComp.h"
 #include "Component/InventoryComp.h"
 #include "Component/RuneCombatComp.h"
+#include "Component/RetargetMeshComp.h"
 #include "Components/DecalComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/PrimitiveComponent.h"
 #include "Data/ExpeditionDS.h"
+#include "Data/WeaponDefinitionDA.h"
+#include "Components/SkeletalMeshComponent.h"
+#include "Components/StaticMeshComponent.h"
+#include "Engine/SkeletalMesh.h"
+#include "Engine/StaticMesh.h"
 #include "Engine/GameInstance.h"
 #include "Framework/RAPC.h"
 #include "GameFramework/CharacterMovementComponent.h"
@@ -28,6 +34,23 @@ APlayerChar::APlayerChar()
 	InventoryComp = CreateDefaultSubobject<UInventoryComp>(TEXT("InventoryComp"));
 	EquipmentComp = CreateDefaultSubobject<UEquipmentComp>(TEXT("EquipmentComp"));
 	bShowDamageNumbers = false;
+
+	// 겉모습 메시: 메시를 넣으면 캐릭터 메시의 포즈를 따라 한다(BP에서 지정).
+	RetargetMesh = CreateDefaultSubobject<URetargetMeshComp>(TEXT("RetargetMesh"));
+	RetargetMesh->SetupAttachment(GetMesh());
+
+	// 손에 드는 무기 메시. 무기 데이터에 따라 둘 중 하나만 채운다.
+	WeaponStaticMesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("WeaponStaticMesh"));
+	WeaponStaticMesh->SetupAttachment(GetMesh());
+	WeaponStaticMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	WeaponStaticMesh->SetGenerateOverlapEvents(false);
+	WeaponStaticMesh->SetCanEverAffectNavigation(false);
+
+	WeaponSkeletalMesh = CreateDefaultSubobject<USkeletalMeshComponent>(TEXT("WeaponSkeletalMesh"));
+	WeaponSkeletalMesh->SetupAttachment(GetMesh());
+	WeaponSkeletalMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	WeaponSkeletalMesh->SetGenerateOverlapEvents(false);
+	WeaponSkeletalMesh->SetCanEverAffectNavigation(false);
 
 	// 공격(콤보) 중에는 제자리에서 휘두른다. 회피는 콤보를 취소하므로 바로 움직일 수 있다.
 	MoveBlockedTags.AddTag(RATags::Ability_Combo);
@@ -87,6 +110,58 @@ void APlayerChar::BeginPlay()
 			.AddUObject(this, &APlayerChar::HandleAimLockedChanged);
 		HandleAimLockedChanged(RATags::State_AimLocked, ASC->GetTagCount(RATags::State_AimLocked));
 	}
+
+	RefreshWeaponVisual();
+}
+
+void APlayerChar::OnEquippedWeaponChanged()
+{
+	Super::OnEquippedWeaponChanged();
+	RefreshWeaponVisual();
+}
+
+void APlayerChar::RefreshWeaponVisual()
+{
+	if (!WeaponStaticMesh || !WeaponSkeletalMesh)
+	{
+		return;
+	}
+
+	const UWeaponDefinitionDA* Weapon = GetEquippedWeapon();
+	USkeletalMesh* SkeletalAsset = Weapon ? Weapon->SkeletalMesh.LoadSynchronous() : nullptr;
+	UStaticMesh* StaticAsset = (Weapon && !SkeletalAsset) ? Weapon->Mesh.LoadSynchronous() : nullptr;
+
+	WeaponSkeletalMesh->SetSkeletalMesh(SkeletalAsset);
+	WeaponSkeletalMesh->SetVisibility(SkeletalAsset != nullptr);
+	WeaponStaticMesh->SetStaticMesh(StaticAsset);
+	WeaponStaticMesh->SetVisibility(StaticAsset != nullptr);
+
+	USceneComponent* Active = SkeletalAsset ? static_cast<USceneComponent*>(WeaponSkeletalMesh) : (StaticAsset ? static_cast<USceneComponent*>(WeaponStaticMesh) : nullptr);
+	USkeletalMeshComponent* BodyMesh = GetMesh();
+	if (!Active || !BodyMesh)
+	{
+		return;
+	}
+
+	const FName Socket = Weapon->AttachSocketName.IsNone() ? DefaultWeaponSocket : Weapon->AttachSocketName;
+
+	// 겉모습 메시가 켜져 있으면 대응하는 손 뼈에 같은 방향으로 붙인다.
+	FName VisualBone;
+	FTransform VisualOffset;
+	if (RetargetMesh && RetargetMesh->GetRetargetedAttach(Socket, VisualBone, VisualOffset))
+	{
+		Active->AttachToComponent(RetargetMesh, FAttachmentTransformRules::SnapToTargetNotIncludingScale, VisualBone);
+		Active->SetRelativeTransform(Weapon->AttachOffset * VisualOffset);
+		return;
+	}
+
+	if (!Socket.IsNone() && !BodyMesh->DoesSocketExist(Socket))
+	{
+		UE_LOG(LogTemp, Warning, TEXT("[Weapon] %s: socket or bone '%s' not found on %s, weapon attached to mesh origin"),
+			*GetName(), *Socket.ToString(), *GetNameSafe(BodyMesh->GetSkeletalMeshAsset()));
+	}
+	Active->AttachToComponent(BodyMesh, FAttachmentTransformRules::SnapToTargetNotIncludingScale, Socket);
+	Active->SetRelativeTransform(Weapon->AttachOffset);
 }
 
 void APlayerChar::HandleAimLockedChanged(const FGameplayTag Tag, int32 NewCount)

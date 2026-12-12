@@ -6,6 +6,7 @@
 #include "ComboAttackGA.generated.h"
 
 class AEnemyTelegraphAct;
+class UAnimMontage;
 class UWeaponDefinitionDA;
 struct FWeaponComboStep;
 
@@ -29,6 +30,9 @@ struct FWeaponComboStep;
  * 5. 몽타주가 끝나거나 끊기면 어빌리티를 끝낸다.
  * 피니시 속도 (M2-1): 피니시 타(bIsFinisher) 섹션이 시작될 때 몽타주 재생 속도를 소유자의 UStatAttrSet::FinisherAttackSpeed로
  *    바꾸고(0 이하면 1), 피니시가 아닌 섹션이 시작되면 1로 되돌린다. 첫 타가 피니시인 무기도 같은 규칙이다.
+ * 타별 애니메이션 (2026-12-12): 무기에 ComboMontage가 없으면(UWeaponDefinitionDA::UsesStepAnimations) 타마다 Step.Animation을
+ *    무기 슬롯의 동적 몽타주로 재생하고, 3·4번의 노티파이 대신 Step.HitTime·NextTime 타이머로 판정·다음 타 전환을 한다.
+ *    NextTime 뒤 애니메이션이 끝나기 전에 들어온 입력도 바로 다음 타로 잇는다. 피니시 속도는 재생 속도에 곱한다.
  */
 UCLASS()
 class RA_API UComboAttackGA : public UGameplayAbility
@@ -113,11 +117,42 @@ private:
 	TWeakObjectPtr<class UAbilityTask_ApplyRootMotionConstantForce> StepDashTask;
 
 	/** 그 타의 공격 범위를 보인다(이전 표시는 지운다) */
+	/** 이 타의 SwingFeedback을 판정 범위 가운데 바닥에서 범위 크기에 맞춰 재생한다 (판정 시각마다, 맞든 안 맞든) */
+	void PlaySwingFeedback(const FWeaponComboStep& Step) const;
+
 	void ShowAttackRange(const FWeaponComboStep& Step);
 	void HideAttackRange();
 
 	UPROPERTY(Transient)
 	TObjectPtr<AEnemyTelegraphAct> AttackRange;
+
+	// ---- 타별 애니메이션 모드 ----
+
+	/** CurrentStepIndex 타의 애니메이션을 재생하고 판정·다음 타 타이머를 건다 */
+	void PlayStepAnimation();
+
+	/** 예약된(또는 지금 들어온) 입력으로 다음 타를 시작한다. 시작했으면 true */
+	bool AdvanceToNextStep(float AimYaw);
+
+	void OnStepHitTimer();
+	void OnStepNextTimer();
+
+	UFUNCTION()
+	void OnStepMontageFinished();
+
+	void ClearStepTimers();
+
+	bool bStepAnimMode = false;
+	/** NextTime이 지났다: 이제 들어오는 입력은 예약하지 않고 바로 다음 타로 넘어간다 */
+	bool bStepNextWindowOpen = false;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UAnimMontage> StepMontage;
+
+	TWeakObjectPtr<class UAbilityTask_PlayMontageAndWait> StepMontageTask;
+
+	FTimerHandle StepHitTimer;
+	FTimerHandle StepNextTimer;
 
 	FTimerHandle AttackRangeTimer;
 

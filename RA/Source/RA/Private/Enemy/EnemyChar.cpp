@@ -3,6 +3,9 @@
 #include "AbilitySystemBlueprintLibrary.h"
 #include "AbilitySystemComponent.h"
 #include "AI/EnemyAIC.h"
+#include "Animation/EnemyAnimInst.h"
+#include "Components/SkeletalMeshComponent.h"
+#include "Components/StaticMeshComponent.h"
 #include "BrainComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/WidgetComponent.h"
@@ -40,6 +43,12 @@ AEnemyChar::AEnemyChar()
 	HealthBarWidget->SetDrawAtDesiredSize(true);
 	HealthBarWidget->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	HealthBarWidget->SetGenerateOverlapEvents(false);
+
+	HeldMesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("HeldMesh"));
+	HeldMesh->SetupAttachment(GetMesh());
+	HeldMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	HeldMesh->SetGenerateOverlapEvents(false);
+	HeldMesh->SetCanEverAffectNavigation(false);
 }
 
 const FEnemyDataRow* AEnemyChar::GetEnemyData() const
@@ -120,6 +129,29 @@ bool AEnemyChar::CanAct() const
 
 void AEnemyChar::BeginPlay()
 {
+	USkeletalMeshComponent* BodyMesh = GetMesh();
+
+	// 적은 카메라를 막지 않는다: 플레이어 카메라 붐의 충돌 검사(ECC_Camera)가 적(특히 큰 보스)에 걸리면
+	// 적이 카메라와 플레이어 사이로 들어올 때 카메라가 적 몸 안까지 순간 당겨진다(2026-12-12 사용자 보고).
+	// 벽·바닥은 그대로 카메라를 당긴다. BP 컴포넌트 설정과 무관하게 적용되도록 BeginPlay에서 건다.
+	if (UCapsuleComponent* Capsule = GetCapsuleComponent())
+	{
+		Capsule->SetCollisionResponseToChannel(ECC_Camera, ECR_Ignore);
+	}
+	if (BodyMesh)
+	{
+		BodyMesh->SetCollisionResponseToChannel(ECC_Camera, ECR_Ignore);
+	}
+	if (BodyMesh && AnimSet.IdleAnimation && BodyMesh->GetAnimClass() != UEnemyAnimInst::StaticClass())
+	{
+		BodyMesh->SetAnimationMode(EAnimationMode::AnimationBlueprint);
+		BodyMesh->SetAnimInstanceClass(UEnemyAnimInst::StaticClass());
+	}
+	if (BodyMesh && HeldMesh && !HeldMeshSocket.IsNone())
+	{
+		HeldMesh->AttachToComponent(BodyMesh, FAttachmentTransformRules::KeepRelativeTransform, HeldMeshSocket);
+	}
+
 	if (UEnemyEncounterSubsys* Encounter = GetWorld()->GetSubsystem<UEnemyEncounterSubsys>())
 	{
 		Encounter->RegisterEnemy(this);

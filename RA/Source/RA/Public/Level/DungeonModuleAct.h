@@ -8,6 +8,92 @@
 class UStaticMesh;
 class UMaterialInterface;
 class UStaticMeshComponent;
+class UNiagaraSystem;
+
+/** 칸 장식을 놓을 자리 */
+UENUM(BlueprintType)
+enum class EDungeonPropPlacement : uint8
+{
+	/** 막힌 벽(Wall 변)의 안쪽 면. 벽을 등지고 칸 안쪽을 본다. */
+	WallSide,
+	/** 네 모서리 중 하나 */
+	Corner,
+	/** 바닥 가장자리 띠(칸 중심의 적·표식 자리를 피한다) */
+	FloorEdge,
+};
+
+/**
+ * 칸 하나에 놓는 장식 한 종류 (메시·이펙트·조명). 칸 좌표로 정한 난수라 같은 칸은 늘 같은 모양이다(지형 시드와 무관, 보기 전용).
+ * 충돌은 없다(적 이동·내비게이션·전투 판정에 영향을 주지 않는다).
+ */
+USTRUCT(BlueprintType)
+struct FDungeonModuleProp
+{
+	GENERATED_BODY()
+
+	/** 비워도 된다(이펙트·조명만 놓을 때) */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Prop")
+	TObjectPtr<UStaticMesh> Mesh;
+
+	/** 붙여 두는 나이아가라 이펙트(횃불 불꽃 등, 반복 재생 가능) */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Prop")
+	TObjectPtr<UNiagaraSystem> Effect;
+
+	/** 이펙트 위치 (장식 기준 로컬, cm) */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Prop")
+	FVector EffectOffset = FVector::ZeroVector;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Prop")
+	FVector EffectScale = FVector::OneVector;
+
+	/** 0보다 크면 점광원을 붙인다(그림자 없음) */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Prop|Light", meta = (ClampMin = "0"))
+	float LightIntensity = 0.f;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Prop|Light", meta = (ClampMin = "0"))
+	float LightRadius = 1200.f;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Prop|Light")
+	FLinearColor LightColor = FLinearColor(1.f, 0.6f, 0.3f);
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Prop|Light")
+	FVector LightOffset = FVector::ZeroVector;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Prop|Placement")
+	EDungeonPropPlacement Placement = EDungeonPropPlacement::WallSide;
+
+	/** 이 종류를 놓을 확률 (칸마다 한 번 판정) */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Prop|Placement", meta = (ClampMin = "0", ClampMax = "1"))
+	float Chance = 1.f;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Prop|Placement", meta = (ClampMin = "0"))
+	int32 MinCount = 1;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Prop|Placement", meta = (ClampMin = "0"))
+	int32 MaxCount = 1;
+
+	/** 자리 기준 로컬 오프셋. WallSide면 X = 벽에서 안쪽으로, Z = 높이 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Prop|Placement")
+	FVector Offset = FVector::ZeroVector;
+
+	/** 장식 기본 회전 (자리 방향 위에 더한다) */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Prop|Placement")
+	FRotator Rotation = FRotator::ZeroRotator;
+
+	/** 켜면 Yaw를 무작위로 더 돌린다 (FloorEdge·Corner용) */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Prop|Placement")
+	bool bRandomYaw = false;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Prop|Placement", meta = (ClampMin = "0.01"))
+	float ScaleMin = 1.f;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Prop|Placement", meta = (ClampMin = "0.01"))
+	float ScaleMax = 1.f;
+
+	/** 비우면 모든 칸, 채우면 이 역할의 칸에만 놓는다 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Prop|Placement")
+	TArray<EDungeonCellRole> Roles;
+};
 
 /**
  * 격자 한 칸에 배치하는 모듈. UDungeonSubsys가 칸마다 하나씩 스폰하고 BuildModule을 부른다.
@@ -52,6 +138,33 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "Module|Mesh")
 	TObjectPtr<UMaterialInterface> BaseMaterial;
 
+	/**
+	 * 채우면 바닥에 이 머티리얼을 그대로 쓴다(색 파라미터를 넣지 않는다). 큐브를 크게 늘리므로 월드 좌표로 타일링하는
+	 * 머티리얼(M_Dungeon_WorldTiled 계열)을 넣는다. 비우면 BaseMaterial + 역할 색.
+	 */
+	UPROPERTY(EditDefaultsOnly, Category = "Module|Mesh")
+	TObjectPtr<UMaterialInterface> FloorMaterial;
+
+	/** 채우면 벽(금 간 벽 틈 메움 제외)에 이 머티리얼을 그대로 쓴다. 비우면 BaseMaterial + WallColor */
+	UPROPERTY(EditDefaultsOnly, Category = "Module|Mesh")
+	TObjectPtr<UMaterialInterface> WallMaterial;
+
+	/** 칸마다 놓는 장식(버팀목·조명·광석 등). 칸 좌표 난수로 놓는다. */
+	UPROPERTY(EditDefaultsOnly, Category = "Module|Props")
+	TArray<FDungeonModuleProp> Props;
+
+	/** 장식 난수에 섞는 값. 같은 모듈 BP를 다른 던전에 쓸 때 배치를 바꾸고 싶으면 바꾼다. */
+	UPROPERTY(EditDefaultsOnly, Category = "Module|Props")
+	int32 PropSeedSalt = 0;
+
+	/** WallSide 장식을 벽 가운데에서 이 비율(반 길이 기준)까지 옆으로 흩는다 */
+	UPROPERTY(EditDefaultsOnly, Category = "Module|Props", meta = (ClampMin = "0", ClampMax = "1"))
+	float WallPropSpread = 0.6f;
+
+	/** FloorEdge·Corner 장식을 벽에서 이만큼(cm) 떨어뜨린다 */
+	UPROPERTY(EditDefaultsOnly, Category = "Module|Props", meta = (ClampMin = "0"))
+	float PropEdgeInset = 150.f;
+
 	/** 칸 역할별 바닥 색 (임시 구분용) */
 	UPROPERTY(EditDefaultsOnly, Category = "Module|Color")
 	TMap<EDungeonCellRole, FLinearColor> FloorColors;
@@ -78,8 +191,10 @@ protected:
 	float PassageWidth = 500.f;
 
 private:
-	UStaticMeshComponent* AddBox(UStaticMesh* Mesh, const FVector& Center, const FVector& Size, const FLinearColor& Color);
+	UStaticMeshComponent* AddBox(UStaticMesh* Mesh, const FVector& Center, const FVector& Size, const FLinearColor& Color, UMaterialInterface* OverrideMaterial = nullptr);
 	void BuildSide(EDungeonDir Dir, bool bFillCrackedWalls);
+	void BuildProps();
+	void SpawnProp(const FDungeonModuleProp& Prop, const FVector& Location, const FRotator& Rotation, float Scale);
 
 	UPROPERTY(VisibleAnywhere, Category = "Dungeon")
 	TObjectPtr<USceneComponent> Root;

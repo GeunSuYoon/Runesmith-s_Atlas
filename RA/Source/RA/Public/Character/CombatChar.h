@@ -39,7 +39,7 @@ public:
 	const UWeaponDefinitionDA* GetEquippedWeapon() const { return EquippedWeapon; }
 
 	UFUNCTION(BlueprintCallable, Category = "Combat")
-	void SetEquippedWeapon(UWeaponDefinitionDA* NewWeapon) { EquippedWeapon = NewWeapon; }
+	void SetEquippedWeapon(UWeaponDefinitionDA* NewWeapon) { EquippedWeapon = NewWeapon; OnEquippedWeaponChanged(); }
 
 	/** 피격 반응(경직·밀림·몽타주·히트 스톱·무적·깜빡임). 수치는 BP 기본값의 이 컴포넌트 설정 (M2-4) */
 	UHitReactComp* GetHitReactComp() const { return HitReactComp; }
@@ -58,6 +58,9 @@ protected:
 
 	/** 체력이 0이 되었을 때 한 번 호출된다. 파생 클래스에서 사망·구출 처리를 구현한다. */
 	virtual void HandleDeath();
+
+	/** SetEquippedWeapon 뒤에 호출된다. 플레이어는 손에 무기 메시를 붙인다 */
+	virtual void OnEquippedWeaponChanged() {}
 
 	/** 능력치 초깃값 테이블. 행 이름은 "StatAttrSet.<속성 이름>" 형식이다. (예: StatAttrSet.MaxHealth) */
 	UPROPERTY(EditDefaultsOnly, Category = "GAS")

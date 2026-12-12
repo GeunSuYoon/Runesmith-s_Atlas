@@ -3,6 +3,7 @@
 #include "AbilitySystemBlueprintLibrary.h"
 #include "AbilitySystemComponent.h"
 #include "Animation/AnimInstance.h"
+#include "Animation/AnimMontage.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Engine/World.h"
 #include "GameFramework/Character.h"
@@ -101,7 +102,14 @@ void UHitReactComp::OnDamaged(const FGameplayEventData* Payload)
 			USkeletalMeshComponent* Mesh = Character ? Character->GetMesh() : nullptr;
 			if (UAnimInstance* AnimInstance = Mesh ? Mesh->GetAnimInstance() : nullptr)
 			{
-				AnimInstance->Montage_Play(HitMontage, HitMontagePlayRate);
+				if (UAnimMontage* Montage = Cast<UAnimMontage>(HitMontage))
+				{
+					AnimInstance->Montage_Play(Montage, HitMontagePlayRate);
+				}
+				else
+				{
+					AnimInstance->PlaySlotAnimationAsDynamicMontage(HitMontage, HitAnimSlot, 0.05f, 0.15f, HitMontagePlayRate);
+				}
 			}
 		}
 		StartStagger();
