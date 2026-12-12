@@ -411,7 +411,7 @@ Infinity Blade(전사·무기), Paragon Gruntling, Sketchfab 거미 에셋을 �
 | 손에 든 물건 | `AEnemyChar::HeldMesh`(스태틱 메시 컴포넌트, 충돌 없음) + `HeldMeshSocket`(비면 붙이지 않음). |
 | 피격 모션 | `UHitReactComp::HitMontage`가 `UAnimSequenceBase`가 되어 시퀀스도 넣을 수 있다(`HitAnimSlot` 동적 몽타주). |
 | 무기 메시 | `APlayerChar`가 스태틱·스켈레탈 무기 컴포넌트를 가지고, 장착 무기가 바뀔 때(`ACombatChar::OnEquippedWeaponChanged`)·BeginPlay에 `UWeaponDefinitionDA::SkeletalMesh`(없으면 `Mesh`)를 `AttachSocketName`(비면 `APlayerChar::DefaultWeaponSocket`) 소켓에 `AttachOffset`으로 붙인다. 소켓이 없으면 경고 로그 `[Weapon]`. 망치 = `SK_Forging_ForgeHammer01`, 창 = 지팡이 `SM_Stf_StaffofAncients`(창 메시가 없어 임시). |
-| 플레이어 | `SK_CharM_Forge`(UE4 스켈레톤)로 바꾸는 리타깃은 사용자가 에디터에서 한다(MCP로 리타깃·애님 그래프를 만들 수 없다). 그 전까지 `BP_PlayerChar`는 마네킹이고 `DefaultWeaponSocket` = `HandGrip_R`. 리타깃 뒤 소켓은 `hand_rSocket`. |
+| 플레이어 | 아래 "겉모습 메시와 적 뼈 고정"으로 대체(2026-12-12): 에셋 리타깃 없이 런타임에 `SK_CharM_Forge`가 마네킹 포즈를 따른다. |
 
 ### 외부 에셋 적용 2: Fab 에셋·던전 장식·아이콘 (2026-12-11, T042, 사용자 결정, 테스트 029)
 
@@ -436,6 +436,16 @@ Infinity Blade(전사·무기), Paragon Gruntling, Sketchfab 거미 에셋을 �
 | 재생 방식 | `UWeaponDefinitionDA::ComboMontage`가 비어 있고 모든 타에 `FWeaponComboStep::Animation`이 있으면(`UsesStepAnimations`) `UComboAttackGA`가 타마다 그 시퀀스를 `StepAnimSlot`(기본 `DefaultSlot`) 동적 몽타주로 재생한다. 애님 노티파이 대신 타의 `HitTime`(판정)·`NextTime`(다음 타로 넘어갈 수 있는 시각) 타이머를 쓰고, 둘 다 애니메이션 기준 초라 `AnimPlayRate`(피니시는 × `FinisherAttackSpeed`)로 나눠 건다. `NextTime` 전에 들어온 입력은 예약했다가 그 시각에, 뒤에 들어온 입력은 바로 다음 타로 잇는다. 다음 타로 바꿀 때는 이전 몽타주 태스크를 먼저 끝내 어빌리티가 끝나지 않게 한다. `AnimStartTime`·`AnimBlendInTime`·`AnimBlendOutTime`도 타별. 몽타주가 있는 무기(망치)는 예전과 같다. |
 | 창 데이터 | `DA_Weapon_Spear`: `ComboMontage` 비움, 1타 `AS_Player_Spear_Jab_Mid`(0.67초, 속도 1.15, 판정 0.26·다음 0.36), 2타 `AS_Player_Spear_Swing_HorizontalMid`(0.67초, 1.1, 0.3·0.4), 3타 피니시 `AS_Player_Spear_Thrust_Mid`(0.83초, 1.0, 0.4). 시각은 눈대중 값이다. 애니메이션은 `Content/RA/Weapon/Spear/Animation/`(스켈레톤 `SK_Mannequin`, 팩 에셋을 참조하지 않는다). |
 | 팩 원본 | 리타깃한 세 동작은 팩을 참조하지 않아 팩(`SpearAnimationsV2`, 401개)은 저장소에 두지 않고 `C:\GeunSu\RA\_AssetBackup_2026-12-11\Content\SpearAnimationsV2`로 옮겼다. 다른 동작이 필요하면 그 폴더를 `RA/Content/`에 되돌려 놓고 에디터의 Retarget Animations(원본 UE4 `SK_Mannequin` → `SKM_Manny_Simple`)로 다시 만든다. 팩의 창은 별도 스켈레탈 메시(`SK_Spear`)라 쓰지 않고, 무기 메시는 그대로 `SM_Spear`를 손 소켓에 붙인다. |
+
+### 겉모습 메시와 적 뼈 고정 (2026-12-12, 사용자 요청, 테스트 032)
+
+| 항목 | 결정 |
+| :--- | :--- |
+| 플레이어 겉모습 | 애니메이션·몽타주·애님 노티파이·피격·연출은 모두 그대로 마네킹(`GetMesh()`, `SKM_Manny_Simple` + `ABP_Unarmed`)이 돌리고, 마네킹은 화면에서만 숨긴다. 그 자식 `APlayerChar::RetargetMesh`(`URetargetMeshComp`)에 `SK_CharM_Forge`(UE4 스켈레톤)를 넣으면 `URetargetPoseAnimInst`가 매 프레임 마네킹 뼈 회전을 같은 이름 뼈에 옮긴다(애님 BP·IK 리타기터·애니메이션 복제 없음). 메시를 비우면 예전처럼 마네킹이 보인다. |
+| 옮기는 방법 | 뼈 컴포넌트 공간 회전 = 리더 회전 × 리더 기준 자세⁻¹ × 겉모습 기준 자세. 짝은 같은 이름, `BoneMap`(겉모습 → 리더)으로 바꿀 수 있다: `BP_PlayerChar` = `spine_02 → spine_03`, `spine_03 → spine_05`(UE4 척추 3개 ↔ UE5 척추 5개). 위치는 `TranslatedBones`(pelvis)만 리더 이동 × 키 비율(`HeightReferenceBone` pelvis 높이 비). 짝이 없는 뼈는 기준 자세로 부모를 따른다. 리더는 보이지 않아도 뼈를 갱신하고(LOD 0 고정) 겉모습 메시가 그 다음에 틱한다. |
+| 무기 | 겉모습 메시가 켜져 있으면 `RefreshWeaponVisual`이 리더 소켓(`DefaultWeaponSocket` = `HandGrip_R`)의 뼈에 대응하는 겉모습 뼈(`hand_r`)에, 소켓 변환과 두 기준 자세 차이를 보정한 오프셋으로 붙인다(`GetRetargetedAttach`). 손 방향은 마네킹에 붙였을 때와 같다. |
+| 깜빡임 | 피격 무적 깜빡임은 마네킹 `SetVisibility`(자식 전파)라 겉모습 메시·무기도 같이 깜빡인다. 마네킹 숨김은 `SetHiddenInGame`(전파 없음)이라 깜빡임과 섞이지 않는다. |
+| 적 뼈 고정 | 슬라임·개미·Swarm08 이동 애니메이션은 루트 모션 없이 뼈를 수평으로 옮겨, 메시가 캡슐 앞으로 나갔다가 반복할 때 되돌아왔다. `FEnemyAnimSet::bLockRootTranslation`(기본 true)이면 `UEnemyAnimInst`가 마지막 자세(몽타주 포함)에서 `LockedBones`(비면 루트 뼈)의 수평 위치를 기준 자세로 되돌린다. `bKeepLockedBoneHeight`(기본 true)면 높이는 그대로. 외부 에셋 원본은 고치지 않는다. |
 
 ## 클래스 구조
 
@@ -644,7 +654,11 @@ EEnemyRepositionMode                                  AI/EnemyRepositionBTT
 namespace RACombat (IsSameTeam · IsValidAttackTarget) GAS/RACombatUtils
 
 UAnimInstance
-└ UEnemyAnimInst (적 공용 네이티브 애님: 대기·이동·사망 + 슬롯)  Animation/EnemyAnimInst
+├ UEnemyAnimInst (적 공용 네이티브 애님: 대기·이동·사망 + 슬롯)  Animation/EnemyAnimInst
+└ URetargetPoseAnimInst (리더 메시 포즈 → 다른 스켈레톤)    Animation/RetargetPoseAnimInst
+
+USkeletalMeshComponent
+└ URetargetMeshComp (겉모습 메시: 리더 포즈를 따름)        Component/RetargetMeshComp
 
 UAnimNotify
 └ UComboEventAN (몽타주 → GameplayEvent)            Animation/ComboEventAN
@@ -658,7 +672,7 @@ UAttributeSet
 | 블루프린트 | 부모 클래스 | 설정 |
 | :--- | :--- | :--- |
 | `/Game/RA/Framework/GM_Default` | `ARAGM` | `DefaultPawnClass` = `BP_PlayerChar`, `PlayerControllerClass` = `PC_Player`. `DefaultEngine.ini`의 `GlobalDefaultGameMode` |
-| `/Game/RA/Player/BP_PlayerChar` | `APlayerChar` | 메시 `SKM_Manny_Simple` + `ABP_Unarmed`, `InitStatsTable` = `DT_Player_InitStats`, `DefaultOwnedTags` = `Team.Player`, `StartupAbilities` = `GA_Player_HammerCombo`·`GA_Player_Dodge`, `EquippedWeapon` = `DA_Weapon_Hammer`, `RuneCombatComp.BaseRunes` = `DA_Rune_Break`, `HitReactComp`(히트 스톱 0.08초·배율 0.05, 무적 0.65초(T039)·깜빡임 0.08초, 경직·밀림 0, 몽타주 비움) |
+| `/Game/RA/Player/BP_PlayerChar` | `APlayerChar` | 메시 `SKM_Manny_Simple` + `ABP_Unarmed`(숨김, 애니메이션만), `RetargetMesh` = `SK_CharM_Forge`(BoneMap spine_02→03·spine_03→05), `InitStatsTable` = `DT_Player_InitStats`, `DefaultOwnedTags` = `Team.Player`, `StartupAbilities` = `GA_Player_HammerCombo`·`GA_Player_Dodge`, `EquippedWeapon` = `DA_Weapon_Hammer`, `RuneCombatComp.BaseRunes` = `DA_Rune_Break`, `HitReactComp`(히트 스톱 0.08초·배율 0.05, 무적 0.65초(T039)·깜빡임 0.08초, 경직·밀림 0, 몽타주 비움) |
 | `/Game/RA/Player/PC_Player` | `ARAPC` | `IMC_Player`, `IA_Move`·`IA_Look`(Mouse XY)·`IA_Dodge`·`IA_Attack`·`IA_Interact`(E)·`IA_Map`(Tab)·`IA_MapFloor`(Axis1D: 마우스 휠, ↑, ↓(Negate)), `MapWidgetClass` = `WBP_Dungeon_Map`, `RuneChoiceWidgetClass` = `WBP_Rune_Choice`, `HUDWidgetClasses` = `WBP_HUD_BossBar`·`WBP_HUD_PlayerHealth`·`WBP_HUD_Radar`, `LookAction` = `IA_Look` |
 | `/Game/RA/UI/Map/WBP_Dungeon_MapGrid` | `UDungeonMapGridWdgt` | 기본값(위젯 트리 없음, 지형은 C++ `NativePaint`가 그린다) |
 | `/Game/RA/UI/Map/WBP_Dungeon_MapInfo` | `UDungeonMapInfoWdgt` | `VerticalBox`(줄 간격 6): 제목 `HorizontalBox`(18 굵게, `DungeonNameValue` · `FloorNameValue` (`FloorNumberValue`/`NumFloorsValue`) `CurrentFloorMark`["· 현재 층", 11], `MapSeedSpacer`(Fill) 뒤 오른쪽 위 구석에 "MapSeed" `MapSeedValue`(8, 회색)), 요약 `HorizontalBox`(11, `FloorStatsPanel`["이 층" 방문한 칸 `FloorCellsValue` 조사한 표식 `FloorMarksValue`/`FloorMarkTotalValue`] "전체" 방문한 칸 `TotalCellsValue` 조사한 표식 `TotalMarksValue` 부순 벽 `OpenedWallsValue`), 값어치 `HorizontalBox`(11, "지도 값어치" `TotalGoldValue`G (칸 `CellGoldValue` + 표식 `MarkGoldValue` + 벽 `WallGoldValue`)). 라벨은 `Label_*` 고정 TextBlock(회색), 값 TextBlock 기본 문구는 `{던전 이름}` 같은 자리 표시(런타임에 C++가 덮어쓴다). `FloorFallbackFormat` 기본값 |
@@ -792,6 +806,7 @@ UAttributeSet
 | `/Game/RA/Test/029_DungeonDressing/*` | 테스트 029 | 외부 에셋 적용 2(위 결정): `Lvl_Test_DungeonDressing`(`Lvl_OldMine` 복제, 출정 없이 Play하면 무작위 MapSeed의 옛 광산, GameMode Override = `GM_Test_DungeonDressing`), `GM_Test_DungeonDressing`(`GM_Test_WeaponSocket` 복제: Pawn = `BP_Test_WeaponSocket_Player`(일반 창 + 영구 파쇄, 재사용), PC `PC_Player`) |
 | `/Game/RA/Test/030_SpearMotion/*` | 테스트 030 | 창 공격 모션(위 결정): `Lvl_Test_SpearMotion`(`Lvl_Test_DungeonDressing` 복제, 무작위 MapSeed의 옛 광산, GameMode Override = `GM_Test_SpearMotion`), `GM_Test_SpearMotion`(`GM_Test_DungeonDressing` 복제: Pawn = `BP_Test_WeaponSocket_Player`(일반 창 + 영구 파쇄, 재사용), PC `PC_Player`) |
 | `/Game/RA/Test/031_EnemyNameplate/*` | 테스트 031 | 적 체력 바 위 이름(2026-12-12 사용자 요청): `Lvl_Test_EnemyNameplate`(`Lvl_Test_ExternalAssets` 복제: 평지 방 5개 광산 적 5종 + 거대 거미, GameMode Override = `GM_Test_EnemyNameplate`), `GM_Test_EnemyNameplate`(`GM_Test_ExternalAssets` 복제: `BP_PlayerChar`·`PC_Player`) |
+| `/Game/RA/Test/032_MeshFollow/*` | 테스트 032 | 겉모습 메시·적 뼈 고정(위 결정): `Lvl_Test_MeshFollow`(`Lvl_Test_EnemyNameplate` 복제: 평지 방 5개 광산 적 5종 + 거대 거미, GameMode Override = `GM_Test_MeshFollow`), `GM_Test_MeshFollow`(`GM_Test_EnemyNameplate` 복제: `BP_PlayerChar`·`PC_Player`) |
 | `/Game/RA/Dungeon/Module/BP_DungeonModuleAct_OldMine` · `M_Dungeon_WorldTiled` · `MI_Dungeon_Floor` · `MI_Dungeon_Wall` | `ADungeonModuleAct` · 머티리얼 | 옛 광산 칸 모듈(위 "외부 에셋 적용 2"). `DA_Dungeon_OldMine.Modules` 네 역할 |
 | `/Game/RA/Test/027_TownInventorySync/*` | 테스트 027 | 거점 인벤토리 = 탐사 배낭(위 결정): `Lvl_Test_TownInventorySync`(`Lvl_Town` 복제, GameMode Override = `GM_Test_TownInventorySync`), `GM_Test_TownInventorySync`(`GM_Town` 복제: `BP_PlayerChar`·`PC_Player_Town`). 출정하면 `Lvl_OldMine`, 귀환하면 `Lvl_Town` |
 | `/Game/RA/UI/Town/WBP_Town_StorageSlots` | `UTownStorageSlotsWdgt` | `Root`(VerticalBox): `CategoryTabContainer`(WrapBox) · `SlotScroll` → `SlotContainer`(WrapBox) · `EmptyNotice` · `SelectedPanel`(Border, 기본 Collapsed) → `SelectedNameText`(16)·`SelectedDescriptionText`(12 줄바꿈)·`SelectedInfoText`(11)·`MoveToInventoryButton`["인벤토리로"]. `SlotWidgetClass` = `WBP_Inventory_Slot`. `WBP_Town_Storage` 아이템 탭 `ItemRow` = `StorageSlots` + 오른쪽 `InventoryBoxSize`(330) → `InventoryBackpack`(`WBP_Backpack`), `WBP_Town_Depart` `LoadoutBackpack`(`WBP_Backpack`, 320). 인스턴스에도 `SlotWidgetClass` |
@@ -933,6 +948,8 @@ UAttributeSet
 | `UGameOptionSubsys` | `Public/Subsystem/GameOptionSubsys.h` | 플레이어 옵션(M3-2). `IsCameraShakeEnabled`·`SetCameraShakeEnabled`·`GetCameraShakeScale`·`SetCameraShakeScale`·`GetMouseSensitivityScale`·`SetMouseSensitivityScale`(12-03, `MouseSensitivityMin`~`Max`), 바뀌면 `SaveConfig` + `OnGameOptionsChanged`. |
 | `URadarWdgt` | `Public/Widget/RadarWdgt.h` | 좌측 상단 레이더(2026-12-03). 매 프레임 NativePaint: 배경 원·거리 링·시야 선 → 대상 점(`TrackedTags`, `IgnoredTags`, 보스 색·크기, 범위 밖은 가장자리) → 캐릭터 방향 화살표. 위쪽 = 소유 PC 컨트롤러 Yaw. 마우스를 받지 않는다. |
 | `APlayerChar` | `Public/Player/PlayerChar.h` | 플레이어 캐릭터. 3인칭 카메라 붐(컨트롤러 회전, 벽에 닿으면 당김)·카메라, 룬·배낭·장비 컴포넌트, 타격 줌 `PlayImpactZoom`, 구출 사망 `HandleDeath`. 이동 방향을 보고 `State.AimLocked` 동안은 돌지 않는다(`HandleAimLockedChanged`). 무기 메시 `WeaponStaticMesh`·`WeaponSkeletalMesh`를 `RefreshWeaponVisual`이 장착 무기 데이터로 붙인다(소켓 기본 `DefaultWeaponSocket`, 2026-12-11). |
+| `URetargetMeshComp` | `Public/Component/RetargetMeshComp.h` | 겉모습 메시(2026-12-12). 부모 스켈레탈 메시(리더)의 포즈를 스켈레톤이 다른 이 메시로 옮긴다. 메시가 있으면 처음 필요할 때 초기화: 뼈 짝(`BoneMap`, 같은 이름), 두 기준 자세 컴포넌트 공간, 키 비율 → 애님 클래스 `URetargetPoseAnimInst`, 리더 틱 다음, 리더 숨김(`bHideLeaderMesh`)·LOD 0. `GetRetargetedAttach`(리더 소켓 → 이 메시 뼈 + 보정 오프셋). 로그 `[Retarget]`. |
+| `URetargetPoseAnimInst` | `Public/Animation/RetargetPoseAnimInst.h` | 애님 BP 없는 네이티브 애님(2026-12-12). 프록시가 게임 스레드에서 리더 컴포넌트 공간 뼈를 복사하고, 작업 스레드에서 회전 차이를 기준 자세에 얹어 로컬 포즈를 만든다. |
 | `UCinematicSubsys` | `Public/Subsystem/CinematicSubsys.h` | 전투 중 연출(M3-2, Claude 구현). `PlayEnemyCinematic(적, FEnemyHealthCinematic)` → 정지(`State.Cinematic`·`State.Invincible`, `OnCinematicStateChanged(true)`) → 칸 가운데 도약 → 포효·`LS_` 시퀀스(`CreateLevelSequencePlayer`, `TransformOrigin`, `SetBindingByTag`, `ForceRestoreState`) → `StopCinematic`. `IsCinematicPlaying`. 로그 `LogCinematic`. |
 | `UTutorialDefinitionDA` · `UTutorialSubsys` | `Public/Data/TutorialDefinitionDA.h` · `Public/Subsystem/TutorialSubsys.h` | 훈련장 튜토리얼(M3-2, 본문 T037). `StartTutorial`·`NotifyTutorialEvent`·`SkipTutorial`·`GetCurrentStep`·`GetCurrentProgress`, `OnTutorialChanged`·`OnTutorialFinished`, 끝나면 `FTownState::bTutorialCompleted` 저장. |
 | `ATrainingZoneVol` | `Public/Level/TrainingZoneVol.h` | 거점 훈련장 볼륨(M3-2, 본문 T037). 겹치는 동안 전투·지도 입력 켜기, 새 게임이면 시작 지점으로 옮겨 튜토리얼 시작. |
@@ -974,8 +991,8 @@ UAttributeSet
 - 적: 층을 옮겼다 돌아와도 이번 출정에서 끝낸 전투 칸의 적은 다시 나오지 않는다(위 "전투 잠금" 층 이동). 전투 잠금을 끈 던전(`bLockCellsDuringCombat` = false)은 칸별 처치를 기록하지 않아 층을 옮기면 적이 다시 스폰된다.
 - 적 수치는 적 BP의 `EnemyData` 행에 묶여 있다. 같은 적을 던전마다 다른 수치로 쓰려면 적 BP 자식을 하나 더 만든다(M3-3 확장성 테스트). `Enemy/*Stats.csv`(`DT_Enemy_*_Stats`)는 `EnemyData` 행이 없을 때만 쓰이는 옛 초기화 테이블이다(T039 확인).
 - 귀환·구출 정산·저장(M2-6): 해금률은 결과창과 대장간 룬 제작식(막힌 이유 문구)에 보이고 창고 룬 탭에는 없다. 사망 순간 3지선다가 떠 있고 임시 소켓이 남아 있으면 기존 취소 규칙이 거절해 화면만 닫고, 남은 요청은 거점으로 레벨을 옮길 때 사라진다(T031). 사망 연출은 `APlayerChar::OnPlayerDied`(BP)에 아직 아무것도 없다. 타이틀 화면(새 게임/이어하기)은 없다.
-- 무기 메시 위치·각도(`AttachOffset`)는 맞추지 않았다(창 `SM_Spear` 포함, 2026-12-12에도 화면으로 확인할 방법이 없어 그대로 두었다). 창 타별 애니메이션의 판정·다음 타 시각은 눈대중 값이다. 플레이어 리타깃(`SK_CharM_Forge`) 뒤 소켓을 `hand_rSocket`으로 바꾸고 손에 맞게 조정한다.
-- 외부 적 메시의 크기·방향(Yaw −90)·높이·캡슐·이동 애니메이션 기준 속도(`AnimSet.MoveAnimSpeed`)는 눈대중 값이다. 거미 메시는 공격·피격 시퀀스에 루트 모션이 없다.
+- 무기 메시 위치·각도(`AttachOffset`)는 맞추지 않았다(창 `SM_Spear` 포함, 2026-12-12에도 화면으로 확인할 방법이 없어 그대로 두었다). 창 타별 애니메이션의 판정·다음 타 시각은 눈대중 값이다. 겉모습 메시(`SK_CharM_Forge`)는 런타임 회전 옮기기라 손가락·어깨가 마네킹과 조금 다를 수 있고 무기는 보정 오프셋으로 붙는다(화면 확인 전).
+- 외부 적 메시의 크기·방향(Yaw −90)·높이·캡슐·이동 애니메이션 기준 속도(`AnimSet.MoveAnimSpeed`)는 눈대중 값이다. 거미 메시는 공격·피격 시퀀스에 루트 모션이 없다. 슬라임·개미·Swarm08의 뼈 수평 이동은 루트 뼈 고정으로 막았다(다른 뼈가 움직이면 `AnimSet.LockedBones`에 이름을 더한다).
 - `_ExternalAssets/Enemy`의 Gruntling 머티리얼 2개가 없는 경로 `/Game/Effects/Textures/T_Dissolve_Mob_M`을 참조한다(외부 에셋 1에서 옮길 때 남은 참조, 사라짐 효과에만 쓰임).
 - 던전 장식의 수치(횃불 높이·빛 세기, 기둥 배율, 확률)는 눈대중 값이고 `BP_DungeonModuleAct_OldMine`의 `Props`에서 고친다. Megascans 기둥 텍스처가 4K라 저장소가 커진다(필요하면 텍스처 `MaxTextureSize`를 줄인다).
 - 타격 피드백·조작 안내·연출(M3-2): 소리는 칸만 있고 에셋이 없다(사람이 `SW_`·`MS_`를 만들어 각 피드백 칸 `Sound`에 넣는다). 이펙트는 Niagara 템플릿 임시. 보스 포효 모션은 엔진 `MM_Attack_01` 임시, 시퀀스는 카메라만 있다(보스 애니메이션 트랙은 사람이 Sequencer에서 `Boss` 바인딩 태그를 단 포제서블로 추가할 수 있다). 훈련장 구역이 바닥에 표시되지 않는다(거점 Tab 지도에는 보인다). 보스 거미집 장판이 맵(격자) 바깥에 떨어질 때가 있다 — 2026-12-02 사용자 결정: 나중에 맵 바깥을 가리는 것으로 해결한다(코드 수정 없음).

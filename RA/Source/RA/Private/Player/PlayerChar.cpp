@@ -7,6 +7,7 @@
 #include "Component/EquipmentComp.h"
 #include "Component/InventoryComp.h"
 #include "Component/RuneCombatComp.h"
+#include "Component/RetargetMeshComp.h"
 #include "Components/DecalComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/PrimitiveComponent.h"
@@ -33,6 +34,10 @@ APlayerChar::APlayerChar()
 	InventoryComp = CreateDefaultSubobject<UInventoryComp>(TEXT("InventoryComp"));
 	EquipmentComp = CreateDefaultSubobject<UEquipmentComp>(TEXT("EquipmentComp"));
 	bShowDamageNumbers = false;
+
+	// 겉모습 메시: 메시를 넣으면 캐릭터 메시의 포즈를 따라 한다(BP에서 지정).
+	RetargetMesh = CreateDefaultSubobject<URetargetMeshComp>(TEXT("RetargetMesh"));
+	RetargetMesh->SetupAttachment(GetMesh());
 
 	// 손에 드는 무기 메시. 무기 데이터에 따라 둘 중 하나만 채운다.
 	WeaponStaticMesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("WeaponStaticMesh"));
@@ -139,6 +144,17 @@ void APlayerChar::RefreshWeaponVisual()
 	}
 
 	const FName Socket = Weapon->AttachSocketName.IsNone() ? DefaultWeaponSocket : Weapon->AttachSocketName;
+
+	// 겉모습 메시가 켜져 있으면 대응하는 손 뼈에 같은 방향으로 붙인다.
+	FName VisualBone;
+	FTransform VisualOffset;
+	if (RetargetMesh && RetargetMesh->GetRetargetedAttach(Socket, VisualBone, VisualOffset))
+	{
+		Active->AttachToComponent(RetargetMesh, FAttachmentTransformRules::SnapToTargetNotIncludingScale, VisualBone);
+		Active->SetRelativeTransform(Weapon->AttachOffset * VisualOffset);
+		return;
+	}
+
 	if (!Socket.IsNone() && !BodyMesh->DoesSocketExist(Socket))
 	{
 		UE_LOG(LogTemp, Warning, TEXT("[Weapon] %s: socket or bone '%s' not found on %s, weapon attached to mesh origin"),

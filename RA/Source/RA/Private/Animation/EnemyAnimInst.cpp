@@ -38,6 +38,47 @@ namespace
 		Dest.CustomAttributes.CopyFrom(Source.CustomAttributes);
 	}
 
+	/** 뼈 하나의 위치를 기준 자세로 되돌린다(bKeepHeight면 Z는 그대로) */
+	void LockBoneTranslation(FPoseContext& Ctx, const FCompactPoseBoneIndex& Index, bool bKeepHeight)
+	{
+		if (!Index.IsValid() || !Ctx.Pose.IsValidIndex(Index))
+		{
+			return;
+		}
+		FTransform& BoneTransform = Ctx.Pose[Index];
+		const FVector RefLocation = Ctx.Pose.GetRefPose(Index).GetTranslation();
+		FVector Location = BoneTransform.GetTranslation();
+		Location.X = RefLocation.X;
+		Location.Y = RefLocation.Y;
+		if (!bKeepHeight)
+		{
+			Location.Z = RefLocation.Z;
+		}
+		BoneTransform.SetTranslation(Location);
+	}
+
+	void LockBones(FPoseContext& Ctx, const FEnemyAnimSet& AnimSet)
+	{
+		if (!AnimSet.bLockRootTranslation)
+		{
+			return;
+		}
+		if (AnimSet.LockedBones.IsEmpty())
+		{
+			LockBoneTranslation(Ctx, FCompactPoseBoneIndex(0), AnimSet.bKeepLockedBoneHeight);
+			return;
+		}
+		const FBoneContainer& Bones = Ctx.Pose.GetBoneContainer();
+		for (const FName BoneName : AnimSet.LockedBones)
+		{
+			const int32 MeshIndex = Bones.GetPoseBoneIndexForBoneName(BoneName);
+			if (MeshIndex != INDEX_NONE)
+			{
+				LockBoneTranslation(Ctx, Bones.MakeCompactPoseIndex(FMeshPoseBoneIndex(MeshIndex)), AnimSet.bKeepLockedBoneHeight);
+			}
+		}
+	}
+
 	/** A와 B를 WeightOfA로 섞어 Out에 넣는다 */
 	void BlendPoses(FPoseContext& A, FPoseContext& B, float WeightOfA, FPoseContext& Out)
 	{
@@ -164,6 +205,9 @@ bool FEnemyAnimInstProxy::Evaluate(FPoseContext& Output)
 	{
 		CopyPose(Base, Output);
 	}
+
+	// 4) 뼈 수평 이동 고정 (메시가 캡슐에서 벗어나지 않게)
+	LockBones(Output, AnimSet);
 
 	return true;
 }

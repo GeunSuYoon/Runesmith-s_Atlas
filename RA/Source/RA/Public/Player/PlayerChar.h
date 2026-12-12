@@ -12,6 +12,7 @@ class URuneCombatComp;
 class UInventoryComp;
 class UEquipmentComp;
 class UStaticMeshComponent;
+class URetargetMeshComp;
 
 /**
  * 플레이어 캐릭터 (3인칭, 2026-12-03 사용자 결정: 쿼터뷰 → 마우스로 도는 3인칭).
@@ -50,6 +51,13 @@ private:
 	/** 들고 있는 무기·방어구 인스턴스와 소켓 수 (M2-2) */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Components", meta = (AllowPrivateAccess = "true"))
 	TObjectPtr<UEquipmentComp> EquipmentComp;
+
+	/**
+	 * 겉모습 메시 (2026-12-12). 스켈레탈 메시를 넣으면 캐릭터 메시(마네킹)는 숨고 애니메이션만 돌리며,
+	 * 이 메시가 그 포즈를 따라 한다(스켈레톤이 달라도 된다). 무기도 이 메시의 손에 붙는다. 비우면 예전처럼 마네킹이 보인다.
+	 */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Components", meta = (AllowPrivateAccess = "true"))
+	TObjectPtr<URetargetMeshComp> RetargetMesh;
 
 	/** 장착 무기의 스태틱 메시 (UWeaponDefinitionDA::Mesh, 충돌 없음, 2026-12-11) */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Components", meta = (AllowPrivateAccess = "true"))
@@ -138,6 +146,7 @@ private:
 	 * 장착 무기 메시 갱신: 무기 정의의 SkeletalMesh(있으면) 또는 Mesh를 동기 로드해 해당 컴포넌트에 넣고,
 	 * 소켓(AttachSocketName, 비면 DefaultWeaponSocket)에 AttachOffset으로 붙인다. 다른 쪽 컴포넌트는 비운다.
 	 * 무기가 없거나 메시가 없으면 둘 다 비운다. 캐릭터 메시에 소켓·뼈가 없으면 경고 로그.
+	 * 겉모습 메시(RetargetMesh)가 켜져 있으면 그 소켓에 대응하는 겉모습 메시 뼈에 같은 방향으로 붙인다.
 	 */
 	void RefreshWeaponVisual();
 

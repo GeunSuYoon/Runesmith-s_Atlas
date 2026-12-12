@@ -51,6 +51,22 @@ struct FEnemyAnimSet
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Animation", meta = (ClampMin = "0"))
 	float DeathBlendTime = 0.15f;
 
+	/**
+	 * 애니메이션이 뼈를 수평으로 옮겨도 메시가 캡슐에서 벗어나지 않게 고정한다(2026-12-12).
+	 * 루트 모션이 켜지지 않은 외부 애니메이션은 이동을 뼈 위치로 담고 있어, 그대로 두면 메시가
+	 * 캡슐 앞으로 달려 나갔다가 반복할 때 되돌아온다. 마지막 자세에서 고정 뼈의 수평 위치를 기준 자세로 되돌린다.
+	 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Animation|RootLock")
+	bool bLockRootTranslation = true;
+
+	/** 고정할 뼈. 비우면 루트 뼈. 루트가 아닌 뼈는 부모 공간 기준으로 고정한다 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Animation|RootLock", meta = (EditCondition = "bLockRootTranslation"))
+	TArray<FName> LockedBones;
+
+	/** 켜면 높이(Z)는 애니메이션 그대로 둔다(튀어 오르는 동작 유지) */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Animation|RootLock", meta = (EditCondition = "bLockRootTranslation"))
+	bool bKeepLockedBoneHeight = true;
+
 	/** 공격·피격 몽타주가 재생되는 슬롯. 공격 GA의 AttackAnimSlot과 같아야 한다 */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Animation")
 	FName MontageSlotName = TEXT("DefaultSlot");
