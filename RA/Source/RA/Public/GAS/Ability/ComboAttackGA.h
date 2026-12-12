@@ -117,6 +117,9 @@ private:
 	TWeakObjectPtr<class UAbilityTask_ApplyRootMotionConstantForce> StepDashTask;
 
 	/** 그 타의 공격 범위를 보인다(이전 표시는 지운다) */
+	/** 이 타의 SwingFeedback을 판정 범위 가운데 바닥에서 범위 크기에 맞춰 재생한다 (판정 시각마다, 맞든 안 맞든) */
+	void PlaySwingFeedback(const FWeaponComboStep& Step) const;
+
 	void ShowAttackRange(const FWeaponComboStep& Step);
 	void HideAttackRange();
 

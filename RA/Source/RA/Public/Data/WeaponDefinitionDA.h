@@ -126,6 +126,25 @@ struct FWeaponComboStep
 	/** 대상 하나를 맞힐 때마다 피드백 (M3-2, 본문 T036). ASC가 있는 모든 맞은 대상(벽 포함), 위치 = 대상 위치. 보통 이펙트·소리만 */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Combo|Impact")
 	FImpactFeedback HitFeedback;
+
+	/**
+	 * 휘두를 때마다(맞든 안 맞든) 판정 시각에 재생하는 피드백 (2026-12-12 사용자 요청: 망치 3타 범위 이펙트).
+	 * 위치 = 판정 범위 가운데의 바닥(EffectOffset을 더함), 회전 = 공격자 회전.
+	 * SwingEffectBaseRadius > 0이면 이펙트 크기를 판정 범위에 맞춘다(EffectScale에 곱함).
+	 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Combo|Swing")
+	FImpactFeedback SwingFeedback;
+
+	/**
+	 * SwingFeedback 이펙트가 배율 1일 때 퍼지는 반지름(cm). 판정 범위(앞뒤 길이 = HitRange + 2 × HitRadius, 폭 = 2 × HitRadius)를
+	 * 덮는 반지름 ÷ 이 값을 이펙트 배율에 곱한다. 0이면 크기를 맞추지 않고 EffectScale 그대로 쓴다.
+	 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Combo|Swing", meta = (ClampMin = "0"))
+	float SwingEffectBaseRadius = 0.f;
+
+	/** 켜면 앞뒤(판정 길이)와 좌우(판정 폭)를 따로 맞춰 이펙트를 늘인다. 끄면 범위를 덮는 원 크기로 고르게 키운다 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Combo|Swing")
+	bool bStretchSwingEffect = false;
 };
 
 /**

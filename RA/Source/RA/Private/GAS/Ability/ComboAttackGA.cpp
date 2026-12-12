@@ -310,6 +310,8 @@ void UComboAttackGA::PerformHit(const FWeaponComboStep& Step)
 		}
 	}
 
+	PlaySwingFeedback(Step);
+
 	if (bDrawDebugHit)
 	{
 		DrawDebugCapsule(Avatar->GetWorld(), (Start + End) * 0.5f, Step.HitRange * 0.5f + Step.HitRadius, Step.HitRadius,
@@ -393,6 +395,34 @@ void UComboAttackGA::PerformHit(const FWeaponComboStep& Step)
 			}
 		}
 	}
+}
+
+void UComboAttackGA::PlaySwingFeedback(const FWeaponComboStep& Step) const
+{
+	ACharacter* Avatar = Cast<ACharacter>(GetAvatarActorFromActorInfo());
+	if (!Avatar || Step.SwingFeedback.IsEmpty())
+	{
+		return;
+	}
+
+	// 판정 범위 = 앞쪽 HitForwardOffset에서 HitRange만큼 쓸고 지나가는 반지름 HitRadius 구 (ShowAttackRange와 같은 범위)
+	const FVector Forward = Avatar->GetActorForwardVector().GetSafeNormal2D();
+	const float HalfLength = Step.HitRange * 0.5f + Step.HitRadius;
+	const float HalfWidth = Step.HitRadius;
+	const float HalfHeight = Avatar->GetCapsuleComponent() ? Avatar->GetCapsuleComponent()->GetScaledCapsuleHalfHeight() : 0.f;
+	const FVector Center = Avatar->GetActorLocation() + Forward * (Step.HitForwardOffset + Step.HitRange * 0.5f)
+		- FVector(0.f, 0.f, HalfHeight);
+
+	FImpactFeedback Feedback = Step.SwingFeedback;
+	if (Step.SwingEffectBaseRadius > UE_KINDA_SMALL_NUMBER)
+	{
+		const float Base = Step.SwingEffectBaseRadius;
+		const FVector AreaScale = Step.bStretchSwingEffect
+			? FVector(HalfLength / Base, HalfWidth / Base, HalfWidth / Base)
+			: FVector(FMath::Max(HalfLength, HalfWidth) / Base);
+		Feedback.EffectScale *= AreaScale;
+	}
+	UFeedbackSubsys::Play(Avatar, Feedback, Center, Forward.Rotation());
 }
 
 void UComboAttackGA::ShowAttackRange(const FWeaponComboStep& Step)
