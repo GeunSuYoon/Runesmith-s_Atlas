@@ -470,6 +470,19 @@ Infinity Blade(전사·무기), Paragon Gruntling, Sketchfab 거미 에셋을 �
 | 에셋 | 백업 폴더에서 쓰는 것만 가져와 `_ExternalAssets/OldMine/Assets/Megascans/3D_Assets/`에 두었다: 망치(`His_Med_Tools_Hammer_Metal_Old_01`)·삽·안전모·작업등·판자(`Ind_Aba_Supplies_Plank_Wood_Worn_01`, 약 39MB). 머티리얼 인스턴스 부모는 기존 `M_MS_Default_Material_VT`. 광차·레일은 메시 하나가 70~100MB라 넣지 않았다. |
 | 다시 만들기 | 배치는 에디터 파이썬 스크립트로 했다. 수치를 고치려면 레벨에서 `Dressing` 폴더 액터를 직접 옮기면 된다. 거점을 복제해 만든 이전 테스트 레벨(016·019·021·024·026·027)은 예전 모습 그대로다. |
 
+### 던전 성소·표식·계단·귀환 지점 모습 (2026-12-13, 사용자 요청, 테스트 035)
+
+임시 모습(엔진 원뿔·원기둥·색 판)을 외부 에셋 소품으로 바꿨다. 코드의 상태 색(`ReadyColor`·`UsedColor`, `UnsurveyedColor`·`SurveyedColor`, `DownColor`·`UpColor`, `ReturnColor`)은 그대로이고, 새 머티리얼 `M_Dungeon_Glow`(`Content/RA/Dungeon/Marker/`: 파라미터 `Color` → 기본색, `Color` × `GlowStrength`(4) → 발광)가 그 색을 받아 빛난다. 에디터 뷰포트에서는 BeginPlay 전이라 흰색으로 보인다.
+
+| 대상 | 모습 |
+| :--- | :--- |
+| 룬 성소 `BP_RuneShrineAct` | `Mesh` = 수정 `SM_Crystals1`(받침 칸은 원래 돌, 수정 칸 = `M_Dungeon_Glow`) + 돌 5개 고리(`Deco_Rock*`) + 푸른 점광원. 쓰면 `UsedColor`(회색)로 꺼진다. `ARuneShrineAct::ApplyColor`가 모든 머티리얼 칸에 색을 넣도록 바꿨다(파라미터가 없는 칸은 그대로). |
+| 표식 `BP_DungeonMarkAct` | 나무 기둥 + 표지판 판자 + 받침 돌(`Deco_*`, 막음), `Mesh` = 기둥 위 빛나는 구슬(충돌 없음). 조사 전 노랑, 조사 뒤 청록. |
+| 계단 `BP_DungeonStairsAct`(새 BP, `Marker/`) | 빛나는 바닥 판(내려감 보라·올라감 청록) + 각목 문틀 + 보라 점광원. `DA_Dungeon_OldMine.StairsClass`. |
+| 귀환 지점 `BP_DungeonReturnAct`(새 BP, `Marker/`) | 빛나는 금색 바닥 판 + 각목 문틀 + 양쪽 횃불(`NS_TorchFire_Standard`) + 주황 점광원. `DA_Dungeon_OldMine.ReturnClass`(보스방 귀환 지점도 같다). |
+
+컴포넌트 이름이 `Deco_`로 시작하는 것이 꾸밈이고, 상호작용 범위(`InteractSphere`)는 바꾸지 않았다. 더미 던전(테스트 020)도 같은 BP를 쓴다(표식·성소는 표 행의 `ActorClass`, 계단·귀환은 `DA_Dungeon_Dummy`가 비어 있어 기본 클래스).
+
 ## 클래스 구조
 
 ### 상속 구조
@@ -833,6 +846,7 @@ UAttributeSet
 | `/Game/RA/Test/031_EnemyNameplate/*` | 테스트 031 | 적 체력 바 위 이름(2026-12-12 사용자 요청): `Lvl_Test_EnemyNameplate`(`Lvl_Test_ExternalAssets` 복제: 평지 방 5개 광산 적 5종 + 거대 거미, GameMode Override = `GM_Test_EnemyNameplate`), `GM_Test_EnemyNameplate`(`GM_Test_ExternalAssets` 복제: `BP_PlayerChar`·`PC_Player`) |
 | `/Game/RA/Test/033_AttackMotion/*` | 테스트 033 | 망치 공격 모션·적 이름·적 다시 배치(위 결정): `Lvl_Test_AttackMotion`(`Lvl_Test_MeshFollow` 복제: 평지 방 5개 광산 적 5종 + 거대 거미, GameMode Override = `GM_Test_AttackMotion`), `GM_Test_AttackMotion`(`GM_Test_MeshFollow` 복제: `BP_PlayerChar`·`PC_Player`) |
 | `/Game/RA/Test/034_TownDressing/*` | 테스트 034 | 거점 꾸미기(위 결정): `Lvl_Test_TownDressing`(꾸민 `Lvl_Town` 복제, GameMode Override = `GM_Test_TownDressing`), `GM_Test_TownDressing`(`GM_Town` 복제: `BP_PlayerChar`·`PC_Player_Town`). 출정하면 `Lvl_OldMine`, 귀환하면 `Lvl_Town` |
+| `/Game/RA/Test/035_DungeonMarkers/*` | 테스트 035 | 성소·표식·계단·귀환 모습(위 결정): `Lvl_Test_DungeonMarkers`(`Lvl_Test_DungeonDressing` 복제, 무작위 MapSeed의 옛 광산, GameMode Override = `GM_Test_DungeonMarkers`), `GM_Test_DungeonMarkers`(`GM_Test_DungeonDressing` 복제: `BP_Test_WeaponSocket_Player`·`PC_Player`) |
 | `/Game/RA/Town/MI_Town_TrainingGround` | `M_Dungeon_WorldTiled` 인스턴스 | `MI_Dungeon_Wall` 복제, `Tint` (1.35, 1.1, 0.75), `TileSize` 350. 거점 훈련장 바닥판 |
 | `/Game/RA/Town/MI_Town_AnvilMetal` | `M_Dungeon_WorldTiled` 인스턴스 | `MI_Dungeon_Wall` 복제, `Tint` (0.16, 0.16, 0.18), `TileSize` 80, `Roughness` 0.3. 대장간 모루 |
 | `/Game/RA/Test/032_MeshFollow/*` | 테스트 032 | 겉모습 메시·적 뼈 고정(위 결정): `Lvl_Test_MeshFollow`(`Lvl_Test_EnemyNameplate` 복제: 평지 방 5개 광산 적 5종 + 거대 거미, GameMode Override = `GM_Test_MeshFollow`), `GM_Test_MeshFollow`(`GM_Test_EnemyNameplate` 복제: `BP_PlayerChar`·`PC_Player`) |

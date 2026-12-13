@@ -127,15 +127,19 @@ void ARuneShrineAct::HandleRuneChoiceResolved(UObject* Source, URuneDefinitionDA
 
 void ARuneShrineAct::ApplyColor(const FLinearColor& Color)
 {
-	UMaterialInstanceDynamic* Material = Cast<UMaterialInstanceDynamic>(Mesh->GetMaterial(0));
-	if (!Material)
+	// 모든 머티리얼 칸에 넣는다(메시가 여러 칸이면 "Color" 파라미터가 있는 칸만 바뀐다, 2026-12-13 성소 수정 메시).
+	static const FName ColorParameter(TEXT("Color"));
+	for (int32 Index = 0; Index < Mesh->GetNumMaterials(); ++Index)
 	{
-		Material = Mesh->CreateDynamicMaterialInstance(0);
-	}
-	if (Material)
-	{
-		static const FName ColorParameter(TEXT("Color"));
-		Material->SetVectorParameterValue(ColorParameter, Color);
+		UMaterialInstanceDynamic* Material = Cast<UMaterialInstanceDynamic>(Mesh->GetMaterial(Index));
+		if (!Material)
+		{
+			Material = Mesh->CreateDynamicMaterialInstance(Index);
+		}
+		if (Material)
+		{
+			Material->SetVectorParameterValue(ColorParameter, Color);
+		}
 	}
 }
 
