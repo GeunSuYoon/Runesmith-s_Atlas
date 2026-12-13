@@ -425,7 +425,7 @@ Infinity Blade(전사·무기), Paragon Gruntling, Sketchfab 거미 에셋을 �
 | 반복 이펙트 | 피드백 칸에 반복(루프) 나이아가라를 넣으면 끝나지 않으므로 `FImpactFeedback::LoopingEffectDuration`(기본 1초) 뒤 `UFeedbackSubsys`가 끈다(`Deactivate`, 남은 입자는 사라질 때까지 둔다). 한 번 터지는 이펙트에는 영향이 없다. |
 | 아이콘 | 룬 6종·아이템(부산물 6·재료 2·조명탄·귀환 부적·제작서 5)의 `Icon` = `_ExternalAssets/Icons/{RuneIcons,BeastTrophies}`. 회복 물약 3종·강철 주괴는 외부 아이콘이 없어 직접 그린 `Content/RA/Item/Icon/T_Item_HealPotion`·`_Mid`·`_High`·`T_Item_SteelIngot`(256px, LODGroup UI·밉 없음, 2026-12-13). |
 | 던전 바닥·벽 | `ADungeonModuleAct::FloorMaterial`·`WallMaterial`(지정하면 색 대신 그 머티리얼). `M_Dungeon_WorldTiled`(월드 좌표 타일: `Albedo`·`Normal` 텍스처, `TileSize`, `Tint`, `Roughness`) → `MI_Dungeon_Floor`(석탄 바닥, 300)·`MI_Dungeon_Wall`(광산 암벽, 400). 머티리얼을 넣으면 역할별 바닥 색 구분(입구 초록 등)은 보이지 않는다. |
-| 던전 장식 | `ADungeonModuleAct::Props`(`FDungeonModuleProp`: 메시·나이아가라·점광원(그림자 없음), 놓는 곳 `EDungeonPropPlacement` WallSide(막힌 벽 앞, `WallPropSpread`)/Corner(구석, 가운데를 봄)/FloorEdge(막힌 벽에서 `PropEdgeInset` 안쪽), 확률·개수·오프셋·회전·무작위 Yaw·배율 범위, 역할 제한). 난수는 칸 좌표 + `PropSeedSalt`라 같은 칸은 다시 지어도 같은 장식이고 지형·적 난수열과 무관하다. 장식은 충돌·내비 영향이 없다. `BP_DungeonModuleAct_OldMine`(`Content/RA/Dungeon/Module/`): 횃불(`TorchFire` 불 + 주황 빛, 벽 높이 280), 나무 기둥(`OldMine` 각목 세움), 구석 수정(`StylizedCrystal` + 푸른 빛), 바닥 가장자리 수정·곡괭이·돌. `DA_Dungeon_OldMine.Modules` 네 역할 모두 이 BP. |
+| 던전 장식 | `ADungeonModuleAct::Props`(`FDungeonModuleProp`: 메시·나이아가라·점광원(그림자 없음), 놓는 곳 `EDungeonPropPlacement` WallSide(막힌 벽 앞, `WallPropSpread`)/Corner(구석, 가운데를 봄)/FloorEdge(막힌 벽에서 `PropEdgeInset` 안쪽)/Center(칸 가운데, 2026-12-13), 확률·개수·오프셋·회전·무작위 Yaw·배율 범위, 역할 제한). 난수는 칸 좌표 + `PropSeedSalt`라 같은 칸은 다시 지어도 같은 장식이고 지형·적 난수열과 무관하다. 장식은 충돌·내비 영향이 없다. `BP_DungeonModuleAct_OldMine`(`Content/RA/Dungeon/Module/`): 횃불(`TorchFire` 불 + 주황 빛, 벽 높이 280), 나무 기둥(`OldMine` 각목 세움), 구석 수정(`StylizedCrystal` + 푸른 빛), 바닥 가장자리 수정·곡괭이·돌. `DA_Dungeon_OldMine.Modules` 네 역할 모두 이 BP. |
 
 ### 창 공격 모션: 타별 애니메이션 (2026-12-12, 사용자 요청, 테스트 030)
 
@@ -457,6 +457,41 @@ Infinity Blade(전사·무기), Paragon Gruntling, Sketchfab 거미 에셋을 �
 | 부산물 | 아이템 ID(`Item:DA_Item_BugCarapace`·`OreShell`·`BatFang`)는 그대로, 표시 이름·설명·아이콘만: 슬라임 젤리(`venom_sac_base`)·철갑 개미 등껍질(`spiral_shell_base`)·날벌레 날개(`leathery_wing_base`). 판매가는 그대로. |
 | 3타 범위 이펙트 | `FWeaponComboStep::SwingFeedback`(휘두를 때마다, 맞든 안 맞든 판정 시각에 `UComboAttackGA::PlaySwingFeedback`이 재생): 위치 = 판정 범위 가운데의 바닥, 크기 = 판정 범위를 덮는 반지름(`HitRange`/2 + `HitRadius`) ÷ `SwingEffectBaseRadius`(이펙트가 배율 1일 때 반지름, 0이면 맞추지 않음), `bStretchSwingEffect`면 앞뒤·좌우를 따로 맞춘다. 망치 3타 = `NS_Dirt_Explosion_Medium`, 기준 반지름 300(눈대중) → 판정 범위 반지름 180이면 배율 0.6. 맞았을 때만 나던 3타 `ImpactFeedback`의 흙 폭발은 지우고 셰이크만 남겼다. 판정 범위를 바꾸면 이펙트도 따라 커진다. |
 | 테스트 레벨 적 | 테스트 레벨에 직접 놓은 적은 메시를 바꾸기 전 인스턴스 값(Gruntling 메시)을 그대로 들고 있어, 새 BP의 슬라임·개미·Swarm08 애니메이션이 다른 스켈레톤에 재생되어 눕거나 누운 채 움직였다. 테스트 032의 적 6마리를 같은 자리에 새 BP로 다시 놓았다. 던전은 적을 클래스로 스폰해 영향이 없다. 테스트 028·031 레벨의 적은 그대로라 같은 문제가 있다(재사용 테스트는 고치지 않는다, 033을 쓴다). |
+
+### 거점 꾸미기 (2026-12-13, 사용자 요청, 테스트 034)
+
+거점 레벨(`Lvl_Town`)을 광산 마을처럼 꾸몄다. 시설 위치·상호작용 범위·튜토리얼 시작 지점·허수아비는 그대로다. 꾸밈 액터는 모두 아웃라이너 `Dressing/<구역>` 폴더(`Forge`·`Storage`·`Shop`·`Depart`·`Border`·`Training`)에 있고, 게임 로직과 무관한 레벨 배치다.
+
+| 항목 | 결정 |
+| :--- | :--- |
+| 시설 겉모습 | 시설 4개의 원기둥(`Mesh`)은 레벨 인스턴스에서 숨기고(충돌은 그대로 남아 소품 가운데를 막는다) 둘레에 소품을 놓았다. 대장간 = 돌 화로(`NS_TorchFire_Standard` + 주황 빛) + 모루(나무 그루터기 위 엔진 큐브·원뿔, `MI_Town_AnvilMetal`, 모루 메시가 없어 조립) + 작업대(판자 + 나무 다리)·망치·곡괭이·광석 수정, 창고 = 판자 더미·각목 더미·삽·안전모, 상점 = 수정을 올린 판매대·작업등 기둥·판매대 뒤 상점 주인 NPC(`ATownNPCAct`, 겉모습 `SK_CharM_Warrior`, 마네킹 `MM_Idle` 반복), 출정 게시판 = 나무 기둥 두 개 + 판자 게시판 + 횃불. 큰 소품(바위·각목·판자·수정·모루)은 BlockAll로 막는다. 외부 메시 5종(`SM_For_Tro_Rock_S_03`·`SM_Ind_Min_Beam_Square_Wood_Worn_03`·`SM_Ind_Aba_Supplies_Plank_Wood_Worn_01`·`SM_Crystals1`·`SM_Crystals3`)에 단순 충돌이 없어 충돌을 Complex as Simple로 바꿨다(2026-12-13 사용자 승인, `_ExternalAssets` 수정 금지의 예외: 충돌 설정만). 상점 NPC 자리는 숨긴 큐브 하나(`Shop_NPC_Blocker`)로 막는다. 망치·곡괭이·삽·안전모 같은 작은 소품은 막지 않는다. |
+| 바닥·둘레·조명 | 바닥 큐브 = `MI_Dungeon_Floor`. 둘레 ±1900에 바위(`SM_For_Tro_Rock_S_03` ×20~30)를 두르고, 그 바깥 ±1990에 숨긴 큐브 벽(`Border_InvisibleWall`, BlockAll)으로 바닥 밖으로 못 나가게 했다. 횃불 기둥 9개·구석 수정 4개. 점광원은 모두 그림자 없음·`Unitless`(던전 장식 빛과 같은 단위, 횃불 6000). 해·하늘·안개는 바꾸지 않았다. |
+| 훈련장 표시 | 훈련장 볼륨 범위(X −1800~−200, Y −1900~−700)에 바닥판(큐브 0.02 두께, `MI_Town_TrainingGround` = `MI_Dungeon_Wall` 복제 + 따뜻한 `Tint`, 충돌 없음)과 나무 울타리(기둥 + 가로대, Y −700 변 가운데 440cm 입구 + 횃불 둘), 무기걸이를 놓았다. 이름표는 `AWorldLabelAct`(새 C++ 액터, 화면 공간 `WBP_World_Label`)에 "훈련장". |
+| 에셋 | 백업 폴더에서 쓰는 것만 가져와 `_ExternalAssets/OldMine/Assets/Megascans/3D_Assets/`에 두었다: 망치(`His_Med_Tools_Hammer_Metal_Old_01`)·삽·안전모·작업등·판자(`Ind_Aba_Supplies_Plank_Wood_Worn_01`, 약 39MB). 머티리얼 인스턴스 부모는 기존 `M_MS_Default_Material_VT`. 광차·레일은 메시 하나가 70~100MB라 넣지 않았다. |
+| 다시 만들기 | 배치는 에디터 파이썬 스크립트로 했다. 수치를 고치려면 레벨에서 `Dressing` 폴더 액터를 직접 옮기면 된다. 거점을 복제해 만든 이전 테스트 레벨(016·019·021·024·026·027)은 예전 모습 그대로다. |
+
+### 던전 성소·표식·계단·귀환 지점 모습 (2026-12-13, 사용자 요청, 테스트 035)
+
+임시 모습(엔진 원뿔·원기둥·색 판)을 외부 에셋 소품으로 바꿨다. 코드의 상태 색(`ReadyColor`·`UsedColor`, `UnsurveyedColor`·`SurveyedColor`, `DownColor`·`UpColor`, `ReturnColor`)은 그대로이고, 새 머티리얼 `M_Dungeon_Glow`(`Content/RA/Dungeon/Marker/`: 파라미터 `Color` → 기본색, `Color` × `GlowStrength`(4) → 발광)가 그 색을 받아 빛난다. 에디터 뷰포트에서는 BeginPlay 전이라 흰색으로 보인다.
+
+| 대상 | 모습 |
+| :--- | :--- |
+| 룬 성소 `BP_RuneShrineAct` | `Mesh` = 수정 `SM_Crystals1`(받침 칸은 원래 돌, 수정 칸 = `M_Dungeon_Glow`) + 돌 5개 고리(`Deco_Rock*`) + 푸른 점광원. 쓰면 `UsedColor`(회색)로 꺼진다. `ARuneShrineAct::ApplyColor`가 모든 머티리얼 칸에 색을 넣도록 바꿨다(파라미터가 없는 칸은 그대로). |
+| 표식 `BP_DungeonMarkAct` | 나무 기둥 + 표지판 판자 + 받침 돌(`Deco_*`, 막음), `Mesh` = 기둥 위 빛나는 구슬(충돌 없음). 조사 전 노랑, 조사 뒤 청록. |
+| 계단 `BP_DungeonStairsAct`(새 BP, `Marker/`) | 빛나는 바닥 판(내려감 보라·올라감 청록) + 각목 문틀 + 보라 점광원. `DA_Dungeon_OldMine.StairsClass`. |
+| 귀환 지점 `BP_DungeonReturnAct`(새 BP, `Marker/`) | 빛나는 금색 바닥 판 + 각목 문틀 + 양쪽 횃불(`NS_TorchFire_Standard`) + 주황 점광원. `DA_Dungeon_OldMine.ReturnClass`(보스방 귀환 지점도 같다). |
+
+컴포넌트 이름이 `Deco_`로 시작하는 것이 꾸밈이고, 상호작용 범위(`InteractSphere`)는 바꾸지 않았다. 더미 던전(테스트 020)도 같은 BP를 쓴다(표식·성소는 표 행의 `ActorClass`, 계단·귀환은 `DA_Dungeon_Dummy`가 비어 있어 기본 클래스).
+
+### 던전 어둡게·천장·조명 (2026-12-13, 사용자 요청, 테스트 035)
+
+| 항목 | 결정 |
+| :--- | :--- |
+| 천장 | `ADungeonModuleAct::bBuildCeiling`(기본 false)이면 벽 위(`WallHeight`)에 칸 전체를 덮는 판(`CeilingThickness` 20, 머티리얼 `CeilingMaterial`, 비면 벽 머티리얼)을 놓는다. `bCeilingCastShadow`(기본 false)가 꺼져 있으면 그림자를 만들지 않아 레벨의 해·하늘 빛이 천장을 지나 들어온다. 카메라 채널은 무시하고 내비에 영향이 없다. `BP_DungeonModuleAct_OldMine` = 켬, `MI_Dungeon_Wall`. |
+| 천장 등 | 장식 자리 `EDungeonPropPlacement::Center`(칸 가운데 + `Offset`)를 더했다. 옛 광산 모듈 `Props` 맨 끝 = 작업등 `SM_Ind_War_Light_Bulkhead_Metal_Caged_01`(Z 585, ×1.5) + 점광원 20000·반경 2000·따뜻한 색. 모든 칸에 하나. |
+| 벽 횃불 | 횃불 장식(`Props[0]`)을 확률 1·칸마다 2~3개·반경 1500·세기 7000으로 늘렸다(막힌 벽이 있는 칸만). |
+| 레벨 빛 | `Lvl_OldMine`·테스트 035 레벨: 해(DirectionalLight) 6 → 0.15·푸른 색, SkyLight 1 → 0.08, 무한 범위 `PostProcessVolume`(`Dungeon_PostProcess`) 자동 노출 최소·최대 = 1.5(고정, 밝은 곳·어두운 곳에서 노출이 바뀌지 않게. 처음 −1은 실제 플레이에서 너무 밝았다), 로컬 노출 그림자·하이라이트 대비 1(어두운 곳을 끌어올리지 않게), 비네트 0.6. 밝기를 바꾸려면 이 볼륨의 노출 값(낮을수록 밝다)이나 등·횃불 세기를 고친다. 다른 테스트 레벨은 예전 밝기다. |
+| 장식 구조체 | `FDungeonModuleProp` 필드를 `EditAnywhere`로 바꿨다(배열 안 구조체를 에디터 스크립트로 고칠 수 있게. 소유 프로퍼티 `Props`는 그대로 `EditDefaultsOnly`). |
 
 ## 클래스 구조
 
@@ -493,6 +528,8 @@ AActor
 ├ ADungeonStairsAct (층 계단, IInteractIntf)          Level/DungeonStairsAct
 ├ ADungeonReturnAct (1층 입구 귀환 지점, IInteractIntf) Level/DungeonReturnAct
 ├ ADungeonDoorAct (전투 잠금 문)                       Level/DungeonDoorAct
+├ AWorldLabelAct (맵에 세우는 글자: 훈련장 이름표)       Level/WorldLabelAct
+├ ATownNPCAct (거점 NPC: 대기 애니메이션 + 겉모습 메시)  Level/TownNPCAct
 ├ ATownFacilityAct (거점 시설: 창고·대장간·상점·출정, IInteractIntf) Level/TownFacilityAct
 ├ ARuneShrineAct (룬 성소 발견물, IInteractIntf)      Level/RuneShrineAct
 ├ AEnemyProjectileAct (적 투사체)                     Enemy/EnemyProjectileAct
@@ -818,6 +855,10 @@ UAttributeSet
 | `/Game/RA/Test/030_SpearMotion/*` | 테스트 030 | 창 공격 모션(위 결정): `Lvl_Test_SpearMotion`(`Lvl_Test_DungeonDressing` 복제, 무작위 MapSeed의 옛 광산, GameMode Override = `GM_Test_SpearMotion`), `GM_Test_SpearMotion`(`GM_Test_DungeonDressing` 복제: Pawn = `BP_Test_WeaponSocket_Player`(일반 창 + 영구 파쇄, 재사용), PC `PC_Player`) |
 | `/Game/RA/Test/031_EnemyNameplate/*` | 테스트 031 | 적 체력 바 위 이름(2026-12-12 사용자 요청): `Lvl_Test_EnemyNameplate`(`Lvl_Test_ExternalAssets` 복제: 평지 방 5개 광산 적 5종 + 거대 거미, GameMode Override = `GM_Test_EnemyNameplate`), `GM_Test_EnemyNameplate`(`GM_Test_ExternalAssets` 복제: `BP_PlayerChar`·`PC_Player`) |
 | `/Game/RA/Test/033_AttackMotion/*` | 테스트 033 | 망치 공격 모션·적 이름·적 다시 배치(위 결정): `Lvl_Test_AttackMotion`(`Lvl_Test_MeshFollow` 복제: 평지 방 5개 광산 적 5종 + 거대 거미, GameMode Override = `GM_Test_AttackMotion`), `GM_Test_AttackMotion`(`GM_Test_MeshFollow` 복제: `BP_PlayerChar`·`PC_Player`) |
+| `/Game/RA/Test/034_TownDressing/*` | 테스트 034 | 거점 꾸미기(위 결정): `Lvl_Test_TownDressing`(꾸민 `Lvl_Town` 복제, GameMode Override = `GM_Test_TownDressing`), `GM_Test_TownDressing`(`GM_Town` 복제: `BP_PlayerChar`·`PC_Player_Town`). 출정하면 `Lvl_OldMine`, 귀환하면 `Lvl_Town` |
+| `/Game/RA/Test/035_DungeonMarkers/*` | 테스트 035 | 성소·표식·계단·귀환 모습(위 결정): `Lvl_Test_DungeonMarkers`(`Lvl_Test_DungeonDressing` 복제, 무작위 MapSeed의 옛 광산, GameMode Override = `GM_Test_DungeonMarkers`), `GM_Test_DungeonMarkers`(`GM_Test_DungeonDressing` 복제: `BP_Test_WeaponSocket_Player`·`PC_Player`) |
+| `/Game/RA/Town/MI_Town_TrainingGround` | `M_Dungeon_WorldTiled` 인스턴스 | `MI_Dungeon_Wall` 복제, `Tint` (1.35, 1.1, 0.75), `TileSize` 350. 거점 훈련장 바닥판 |
+| `/Game/RA/Town/MI_Town_AnvilMetal` | `M_Dungeon_WorldTiled` 인스턴스 | `MI_Dungeon_Wall` 복제, `Tint` (0.16, 0.16, 0.18), `TileSize` 80, `Roughness` 0.3. 대장간 모루 |
 | `/Game/RA/Test/032_MeshFollow/*` | 테스트 032 | 겉모습 메시·적 뼈 고정(위 결정): `Lvl_Test_MeshFollow`(`Lvl_Test_EnemyNameplate` 복제: 평지 방 5개 광산 적 5종 + 거대 거미, GameMode Override = `GM_Test_MeshFollow`), `GM_Test_MeshFollow`(`GM_Test_EnemyNameplate` 복제: `BP_PlayerChar`·`PC_Player`) |
 | `/Game/RA/Dungeon/Module/BP_DungeonModuleAct_OldMine` · `M_Dungeon_WorldTiled` · `MI_Dungeon_Floor` · `MI_Dungeon_Wall` | `ADungeonModuleAct` · 머티리얼 | 옛 광산 칸 모듈(위 "외부 에셋 적용 2"). `DA_Dungeon_OldMine.Modules` 네 역할 |
 | `/Game/RA/Test/027_TownInventorySync/*` | 테스트 027 | 거점 인벤토리 = 탐사 배낭(위 결정): `Lvl_Test_TownInventorySync`(`Lvl_Town` 복제, GameMode Override = `GM_Test_TownInventorySync`), `GM_Test_TownInventorySync`(`GM_Town` 복제: `BP_PlayerChar`·`PC_Player_Town`). 출정하면 `Lvl_OldMine`, 귀환하면 `Lvl_Town` |
@@ -909,6 +950,8 @@ UAttributeSet
 | `UExpeditionSubsys` | `Public/Subsystem/ExpeditionSubsys.h` | 게임 인스턴스 서브시스템. 거점 자산(`FTownState`: 골드·보관 지도 `FStoredMap[]`), 출정 정보(`FExpeditionLaunch`), 정산 대기(`FExpeditionResult`)를 소유한다. `StartNewExpedition`·`StartExpeditionWithStoredMap`(보관함에서 제거 후 출정) → `FinishExpedition`(임시 룬 `ClearRunTempRunes`, 생존 시 `PendingResult` 기록, 사망 시 지도 소실, `TownLevel` 이동) → `SellPendingMap`·`StorePendingMap`·`SellStoredMap`과 판매가 계산(`EvaluateMap`·`EvaluatePendingMap`·`EvaluateStoredMap`, `GetQuestReward`는 항상 0 — 의뢰 완료금은 귀환 즉시 지급). 상태 변경 시 `OnTownStateChanged` 브로드캐스트. 저장 연결용 `GetTownState`·`SetTownState`. 장비(M2-2, 본문 T023): 새 게임 초기화 때 `UEquipmentDS` 시작 장비·룬 지급(무효 Guid는 새로) + 첫 무기·방어구 장착, `EquipWeapon`·`EquipArmor`(무효 Guid = 벗기)·`SetWeaponRune`(칸은 등급 `PermanentSlots`까지, 기존 룬은 `OwnedRunes`로 되돌림)·`GetEquippedWeapon`·`GetEquippedArmor`, 출정·정산 대기 중에는 거절. 출정할 때 장착 장비 사본을 `ActiveLaunch.Weapon`·`Armor`에 넣는다. 정산(M2-6, 본문 T030): `FinishExpedition`이 `SettleReturn`(배낭·주머니·퀵슬롯 → 창고, 임시 룬 해금률) 또는 `SettleRescue`(주머니만 보존, 무기·방어구 등급 소실 판정, `EnsureWeaponAfterLoss`)를 하고 결과를 `LastReport`(`HasLastReport`·`GetLastReport`·`ClearLastReport`)에 둔다. 저장 복원 `RestoreSavedState`. |
 | `ADungeonReturnAct` | `Public/Level/DungeonReturnAct.h` | 1층 입구 귀환 지점(`IInteractIntf`). `UDungeonSubsys::SpawnLayoutModules`가 1층(`FloorIndex == 0`) 입구 칸 중심 + `ReturnOffset`에 스폰한다(클래스는 `UDungeonDefinitionDA::ReturnClass`, 비면 기본 클래스). 살아 있는 폰(`State.Dead` 없음)이 `InteractSphere` 안에서 E → `OnReturnRequested`(BP 연출) → `UExpeditionSubsys::FinishExpedition(폰, true)`. 기본 모습은 충돌 없는 노란 색 판(`ReturnColor`). |
 | `ADungeonDoorAct` | `Public/Level/DungeonDoorAct.h` | 전투 잠금 문(2026-11-30). `UDungeonSubsys`가 잠근 칸의 통로 변 중앙에 스폰하고 `InitializeDoor(칸, 방향)`. 엔진 큐브를 `DoorSize`(두께·폭·높이)로 늘린 BlockAllDynamic 벽, 색 `DoorColor`. ASC가 없어 공격 대상이 아니다. `OpenDoor` → `OnDoorOpened`(BP) → 제거. |
+| `AWorldLabelAct` | `Public/Level/WorldLabelAct.h` | 맵에 세우는 글자 하나(2026-12-13). 화면 공간 `LabelWidget`(Widget Class = `WBP_World_Label`)에 BeginPlay 때 `Label`을 넣는다. 거점 훈련장 이름표. |
+| `ATownNPCAct` | `Public/Level/TownNPCAct.h` | 거점에 세워 두는 NPC(2026-12-13). 숨긴 마네킹 `BodyMesh`가 BeginPlay에 `IdleAnimation`을 반복 재생하고, `AppearanceMesh`(`URetargetMeshComp`, 플레이어와 같은 `BoneMap`)가 그 포즈로 다른 스켈레톤 메시를 보인다. 충돌·상호작용 없음(상점 화면은 옆 시설 액터가 연다). |
 | `ATownPC` | `Public/Framework/TownPC.h` | 거점 레벨 컨트롤러(폰 없음). `BeginPlay`에서 `TownScreenClass`(`WBP_Town_Screen`) 위젯을 생성해 뷰포트에 올리고, 마우스 커서를 보이게 한 뒤 입력 모드를 `FInputModeUIOnly`(포커스 = 거점 화면)로 둔다. |
 | `UTownScreenWdgt` | `Public/Widget/TownScreenWdgt.h` | 거점 화면(`WBP_Town_Screen`, `UExpeditionSubsys`만 읽고 호출). 미리 만든 `BindWidget` 위젯 트리(`GoldText`·`PendingSection`·`PendingText`·`SellPendingButton`·`StorePendingButton`·`StorageFullNotice`·`StoredMapList`·`EmptyStorageNotice`·`DepartList`)를 `OnTownStateChanged`에서만 `Refresh`한다. `NativeConstruct`에서 버튼과 서브시스템 이벤트를 구독하고 출정 항목(`BuildDepartEntries`)을 한 번 생성하며, `NativeDestruct`에서 구독을 해제한다. 보관 지도 항목(`StoredMapEntryClass`)은 개수 변화에 맞춰 재사용한다. |
 | `UTownStoredMapEntryWdgt` | `Public/Widget/TownStoredMapEntryWdgt.h` | 거점 화면의 보관 지도 한 장 항목(`WBP_Town_StoredMapEntry`). `SetStoredMap`으로 `MapId`·`InfoText`·`DepartButton` 활성 상태를 갱신하고, `DepartButton`·`SellButton` 클릭 시 `UExpeditionSubsys::StartExpeditionWithStoredMap`·`SellStoredMap`을 호출한다. |
