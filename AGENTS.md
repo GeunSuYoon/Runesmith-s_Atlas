@@ -53,7 +53,7 @@ Runesmith-s_Atlas/          ← 저장소 루트 (에이전트 문서 위치)
 ### 건드리지 않는 곳
 - `RA/Source/RA/Variant_Strategy/`, `RA/Source/RA/Variant_TwinStick/` (템플릿 코드)
 - `RA/Binaries/`, `RA/Intermediate/`, `RA/Saved/`, `RA/DerivedDataCache/`, `*.sln` (자동 생성물)
-- `RA/Content/_ExternalAssets/` (외部)
+- `RA/Content/_ExternalAssets/` (외부 에셋 원본). 예외: 메시의 충돌 설정(단순 충돌·Complex as Simple)은 에디터로 바꿀 수 있다(2026-12-13 사용자 결정). 바꾼 메시는 `Architecture.md`에 적는다.
 - `.uasset`, `.umap`은 바이너리라서 파일로 직접 편집하지 않는다. 에디터 작업은 아래 "에디터 MCP"로 하거나, MCP를 쓸 수 없으면 **"에디터에서 해야 할 일"** 목록으로 남긴다.
 
 ### 에디터 MCP (`unreal-mcp`)
