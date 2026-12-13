@@ -8,6 +8,7 @@
 #include "EngineUtils.h"
 #include "Subsystem/DungeonSubsys.h"
 #include "Subsystem/ExpeditionSubsys.h"
+#include "Subsystem/ObjectPoolSubsys.h"
 
 namespace
 {
@@ -40,8 +41,38 @@ void ADungeonGridAct::BeginPlay()
 
 	if (bBuildOnBeginPlay)
 	{
-		BuildDungeon();
+		// 던전 정의의 풀 웜업을 프레임마다 나눠 끝낸 뒤 짓는다(로딩 화면이 그동안 덮는다).
+		UObjectPoolSubsys* Pool = GetWorld() ? GetWorld()->GetSubsystem<UObjectPoolSubsys>() : nullptr;
+		const UDungeonDefinitionDA* Definition = ResolveBuildDefinition();
+		if (Pool && Definition && !Definition->PoolWarmup.IsEmpty())
+		{
+			Pool->WarmupAsync(Definition->PoolWarmup, [WeakThis = TWeakObjectPtr<ADungeonGridAct>(this)]()
+			{
+				if (ADungeonGridAct* Self = WeakThis.Get())
+				{
+					Self->BuildDungeon();
+				}
+			});
+		}
+		else
+		{
+			BuildDungeon();
+		}
 	}
+}
+
+UDungeonDefinitionDA* ADungeonGridAct::ResolveBuildDefinition() const
+{
+	const UGameInstance* GameInstance = GetGameInstance();
+	const UExpeditionSubsys* Expedition = bUseExpeditionLaunch && GameInstance ? GameInstance->GetSubsystem<UExpeditionSubsys>() : nullptr;
+	if (Expedition && Expedition->IsExpeditionActive())
+	{
+		if (UDungeonDefinitionDA* Definition = Expedition->GetActiveLaunch().Dungeon.LoadSynchronous())
+		{
+			return Definition;
+		}
+	}
+	return Dungeon;
 }
 
 bool ADungeonGridAct::BuildDungeon()
@@ -83,6 +114,15 @@ bool ADungeonGridAct::BuildDungeon()
 	if (bMovePlayerToEntrance)
 	{
 		DungeonSubsys->MovePlayerToEntrance();
+	}
+
+	// 던전을 다 지은 뒤 거점 레벨을 미리 불러 둔다(귀환 로딩 단축)
+	if (GameInstance)
+	{
+		if (UExpeditionSubsys* ExpeditionToPreload = GameInstance->GetSubsystem<UExpeditionSubsys>())
+		{
+			ExpeditionToPreload->PreloadTownLevel();
+		}
 	}
 	return true;
 }

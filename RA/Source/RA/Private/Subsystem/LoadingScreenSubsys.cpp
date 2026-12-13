@@ -5,6 +5,7 @@
 #include "Data/ExpeditionDS.h"
 #include "Engine/GameInstance.h"
 #include "Engine/World.h"
+#include "Subsystem/ObjectPoolSubsys.h"
 #include "UObject/UObjectGlobals.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogLoadingScreen, Log, All);
@@ -109,7 +110,8 @@ bool ULoadingScreenSubsys::Tick(float DeltaTime)
 	}
 	case EPhase::Holding:
 		SetOpacity(1.f);
-		if (PhaseTime >= Settings->LoadingMinDuration)
+		// 던전 액터를 나눠 만드는 중(웜업)이면 끝날 때까지 덮어 둔다.
+		if (PhaseTime >= Settings->LoadingMinDuration && !UObjectPoolSubsys::IsWarmupPending(GetGameInstance()->GetWorld()))
 		{
 			// 입력을 먼저 풀고 화면을 걷는다(2026-12-13 사용자 결정)
 			RA_PROFILE_MARK(TEXT("RA LoadingEnd"));

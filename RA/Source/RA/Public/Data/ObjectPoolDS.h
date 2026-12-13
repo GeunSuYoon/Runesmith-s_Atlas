@@ -36,4 +36,11 @@ public:
 	/** 풀에 넣은 액터를 둘 곳(월드 좌표). 격자·내비 범위 밖이어야 한다 */
 	UPROPERTY(Config, EditAnywhere, BlueprintReadOnly, Category = "Pool")
 	FVector StorageLocation = FVector(0.f, 0.f, -100000.f);
+
+	/**
+	 * 나눠 웜업(WarmupAsync)에서 한 프레임에 액터를 만드는 시간 예산(ms). 이 시간을 넘으면 다음 프레임으로 미룬다(최소 한 개는 만든다).
+	 * 클래스는 먼저 비동기로 불러온다. 0이면 한 프레임에 모두 만든다.
+	 */
+	UPROPERTY(Config, EditAnywhere, BlueprintReadOnly, Category = "Pool", meta = (ClampMin = "0"))
+	float WarmupFrameBudgetMs = 4.f;
 };

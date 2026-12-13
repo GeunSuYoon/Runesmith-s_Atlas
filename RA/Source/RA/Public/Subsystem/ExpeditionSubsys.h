@@ -31,6 +31,15 @@ class RA_API UExpeditionSubsys : public UGameInstanceSubsystem
 
 public:
 	virtual void Initialize(FSubsystemCollectionBase& Collection) override;
+	virtual void Deinitialize() override;
+
+	/**
+	 * 던전에 있는 동안 거점 레벨(UExpeditionDS::TownLevel)을 미리 비동기로 불러 둔다(2026-12-13 사용자 결정: 거점만, 던전 레벨은 그대로).
+	 * 귀환할 때 엔진의 LoadMap이 이미 메모리에 있는 패키지를 찾아 디스크 로드를 건너뛴다.
+	 * 출정 중이 아니거나, 에디터(PIE는 맵 이름이 달라 쓰지 못한다)이거나, 이미 불렀으면 아무것도 하지 않는다.
+	 * 던전을 다 지은 뒤 ADungeonGridAct가 부른다. 다음 맵이 열리면 잡아 둔 월드를 놓는다.
+	 */
+	void PreloadTownLevel();
 
 	// ---- 판매가 (README 7.3) ----
 
@@ -263,4 +272,17 @@ private:
 
 	UPROPERTY()
 	FExpeditionResult PendingResult;
+
+	// ---- 거점 미리 불러오기 ----
+
+	void HandlePostLoadMap(UWorld* LoadedWorld);
+	void HandleTownPreloaded(const FName& PackageName, UPackage* Package, EAsyncLoadingResult::Type Result);
+
+	/** 미리 불러온 거점 월드. GC가 지우지 않게 잡아 둔다. 다음 맵이 열리면 놓는다 */
+	UPROPERTY(Transient)
+	TObjectPtr<UWorld> PreloadedTownWorld;
+
+	FDelegateHandle PostLoadMapHandle;
+	bool bTownPreloadRequested = false;
+	double TownPreloadStartTime = 0.0;
 };

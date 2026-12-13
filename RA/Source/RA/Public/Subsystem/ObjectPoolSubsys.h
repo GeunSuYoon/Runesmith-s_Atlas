@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "Subsystems/WorldSubsystem.h"
 #include "Data/ObjectPoolDS.h"
+#include "Containers/Ticker.h"
 #include "ObjectPoolSubsys.generated.h"
 
 /**
@@ -40,6 +41,16 @@ public:
 	/** 목록의 클래스를 개수만큼 미리 만들어 둔다(모자란 만큼만). 한 프레임에 다 만든다 — 로딩 화면이 덮고 있을 때 부른다 */
 	void Warmup(const TArray<FPoolWarmupEntry>& Entries);
 
+	/**
+	 * 나눠 웜업 (2026-12-13): 클래스를 비동기로 불러온 뒤 프레임마다 UObjectPoolDS::WarmupFrameBudgetMs만큼씩 만든다.
+	 * 끝나면(또는 풀링이 꺼져 있으면 바로) OnFinished를 부른다. 진행 중에 다시 부르면 목록을 뒤에 더한다.
+	 */
+	void WarmupAsync(const TArray<FPoolWarmupEntry>& Entries, TFunction<void()> OnFinished);
+
+	/** 나눠 웜업이 아직 끝나지 않았는지 (로딩 화면이 이 동안 걷히지 않는다) */
+	bool IsWarmupPending() const { return bAsyncWarmupActive; }
+	static bool IsWarmupPending(const UObject* WorldContext);
+
 	/** 웜업으로 만드는 중인지(이 동안 스폰된 액터는 BeginPlay에서 월드에 등록하지 않는다) */
 	bool IsWarmingUp() const { return bWarmingUp; }
 	static bool IsWarmingUp(const UObject* WorldContext);
@@ -68,4 +79,23 @@ private:
 	TSet<TObjectKey<AActor>> FreeSet;
 
 	bool bWarmingUp = false;
+
+	/** 나눠 웜업 */
+	struct FPendingWarmup
+	{
+		TSoftClassPtr<AActor> ActorClass;
+		int32 Remaining = 0;
+		bool bCounted = false;
+	};
+	void StartAsyncSpawning();
+	bool TickAsyncWarmup(float DeltaTime);
+	void FinishAsyncWarmup();
+
+	TArray<FPendingWarmup> PendingWarmups;
+	TArray<TFunction<void()>> WarmupCallbacks;
+	TSharedPtr<struct FStreamableHandle> WarmupLoadHandle;
+	FTSTicker::FDelegateHandle WarmupTicker;
+	bool bAsyncWarmupActive = false;
+	int32 AsyncCreated = 0;
+	double AsyncStartTime = 0.0;
 };

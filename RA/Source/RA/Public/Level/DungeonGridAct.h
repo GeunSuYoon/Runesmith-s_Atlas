@@ -24,6 +24,9 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Dungeon")
 	bool BuildDungeon();
 
+	/** BuildDungeon이 쓸 던전 정의(출정 중이면 출정 던전, 아니면 Dungeon). */
+	UDungeonDefinitionDA* ResolveBuildDefinition() const;
+
 	// ---- 에디터 미리보기 (Play 없이 지형 확인) ----
 	// 미리보기 액터는 Transient라 레벨에 저장되지 않고, Play를 시작하면 지운다.
 	// 적·발견물(RunSeed)은 미리보기하지 않는다.
