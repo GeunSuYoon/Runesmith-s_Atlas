@@ -1484,6 +1484,32 @@ void UDungeonSubsys::LockCombatCell(const FIntPoint& Coord)
 	// 스폰된 적이 없으면 다음 틱에 살아 있는 적 0으로 바로 풀린다.
 }
 
+bool UDungeonSubsys::GetNextPendingCombatCell(FIntPoint& OutCoord) const
+{
+	if (PendingEnemies.IsEmpty())
+	{
+		return false;
+	}
+	if (Layout.bHasBoss && PendingEnemies.Contains(Layout.BossCoord))
+	{
+		OutCoord = Layout.BossCoord;
+		return true;
+	}
+	FIntPoint From = Layout.EntranceCoord;
+	GetPlayerCell(From);
+	int32 Best = MAX_int32;
+	for (const TPair<FIntPoint, TArray<FDungeonPlacement>>& Pair : PendingEnemies)
+	{
+		const int32 Distance = FMath::Abs(Pair.Key.X - From.X) + FMath::Abs(Pair.Key.Y - From.Y);
+		if (Distance < Best)
+		{
+			Best = Distance;
+			OutCoord = Pair.Key;
+		}
+	}
+	return true;
+}
+
 void UDungeonSubsys::UnlockCombatCell()
 {
 	RA_PROFILE_SCOPE(RA_UnlockCombatCell);

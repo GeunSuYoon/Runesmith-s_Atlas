@@ -653,7 +653,8 @@ UGameInstanceSubsystem
 ├ UTownSubsys (거점 경제: 보관함·해금·제작·상점·준비물·룬 해금률, 본문 T026·T030) Subsystem/TownSubsys
 ├ USaveSubsys (자동 저장·불러오기, 슬롯 1개, 본문 T030)          Subsystem/SaveSubsys
 ├ UQuestSubsys (의뢰 진행·완료·의뢰 완료금)                       Subsystem/QuestSubsys
-└ UGameOptionSubsys (플레이어 옵션: 카메라 셰이크, GameUserSettings.ini) Subsystem/GameOptionSubsys
+├ UGameOptionSubsys (플레이어 옵션: 카메라 셰이크, GameUserSettings.ini) Subsystem/GameOptionSubsys
+└ UProfileRunSubsys (개발용 자동 프레임 측정 RA.ProfileRun, Shipping 제외) Subsystem/ProfileRunSubsys
 
 USaveGame
 └ URASG (저장 파일: FTownState + 정산 대기 지도)       Save/RASG
@@ -1013,6 +1014,7 @@ UAttributeSet
 | `UCombatHealthBarWdgt` | `Public/Widget/CombatHealthBarWdgt.h` | 체력 바(2026-12-03). `SetTarget(액터)` → 그 ASC의 Health·MaxHealth·Shield 변경에서만 `HealthBar`·`ShieldBar`(방어막 0이면 숨김)·`HealthText`(`HealthFormat`) 갱신. `NameText`(선택)는 `SetTarget` 때 대상이 `AEnemyChar`면 `GetEnemyDisplayName`(적 BP `DisplayName`, 2026-12-12 광산 5종에 한국어 이름), 아니면 숨김. `bFollowOwningPawn`(HUD: 소유 폰이 바뀌면 다시 묶음), `bHideWhenDead`(적). |
 | `UDamageNumberWdgt` | `Public/Widget/DamageNumberWdgt.h` | 피해 숫자 하나(2026-12-03). `Setup(월드 위치, 피해)` → 매 틱 화면 투영·위로 이동·끝에서 투명 → 스스로 제거. `ARAPC::ShowDamageNumber`(`DamageNumberClass`)가 만든다. |
 | `ATrainingDummyChar` | `Public/Character/TrainingDummyChar.h` | 훈련장 허수아비(M3-2). 피해 이벤트 뒤 `RegenDelay`초에 `RegenRatio`만큼 회복. |
+| `UProfileRunSubsys` | `Public/Subsystem/ProfileRunSubsys.h` | 개발용 자동 측정(2026-12-13 사용자 요청). 콘솔 `RA.ProfileRun`이 입력 없이 출정 → 점광원 끄고 켜기 → 전투 칸 3곳(`UDungeonSubsys::GetNextPendingCombatCell` → `MovePlayerToCell`, 체력 0으로 처치) → 층 이동 5번 → 보스 체력 45%(연출) → 귀환 → `csvprofile stop` → 종료를 실제 시간에 맞춰 돌리고 단계마다 `PR <단계>` 표시를 남긴다. 측정 표시 매크로는 `Framework/RAProfiling.h`(`RA_PROFILE_SCOPE`·`RA_PROFILE_MARK`). 귀환 정산이 저장되므로 측정용 패키지에서만 쓴다. |
 | `URASG` | `Public/Save/RASG.h` | 저장 파일(M2-6). `SaveVersion`(현재 `CurrentVersion` 1), `TownState`, `PendingResult`. 로직 없음. |
 | `FRuneUnlockRow` | `Public/Data/RuneUnlockRow.h` | 룬 해금률 한 줄(M2-6). 행 이름 = 룬 에셋 이름, `ProgressPerReturn`(귀환 때 낀 룬 하나당 증가량 0~1). `UTownDS::RuneUnlockTable`. |
 | `UExpeditionReportWdgt` | `Public/Widget/ExpeditionReportWdgt.h` | 정산 결과창(M2-6, 본문 T031, `WBP_Town_Report`). `ShowReport(FExpeditionReport)`: 생존/구출 패널, 회수·소실 아이템 목록(`UTownItemEntryWdgt` 재사용), 제작식 해금 수, 룬 해금률 줄, 지도 소실, 잃은 장비·영구 룬, 망치 지급 안내. 문구 형식은 `EditDefaultsOnly`, 라벨은 WBP. 닫기 → `OnCloseRequested` → `ARAPC::CloseReportScreen`. |

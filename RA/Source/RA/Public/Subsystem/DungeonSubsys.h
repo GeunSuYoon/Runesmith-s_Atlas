@@ -241,6 +241,9 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Dungeon")
 	bool IsCombatLocked() const { return bCombatLocked; }
 
+	/** 개발용(자동 측정): 적이 대기 중인 칸 하나(보스 칸 우선, 없으면 플레이어에게 가장 가까운 칸). 없으면 false */
+	bool GetNextPendingCombatCell(FIntPoint& OutCoord) const;
+
 	// UTickableWorldSubsystem
 	virtual void Tick(float DeltaTime) override;
 	virtual TStatId GetStatId() const override;
