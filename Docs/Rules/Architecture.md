@@ -490,7 +490,7 @@ Infinity Blade(전사·무기), Paragon Gruntling, Sketchfab 거미 에셋을 �
 | 천장 | `ADungeonModuleAct::bBuildCeiling`(기본 false)이면 벽 위(`WallHeight`)에 칸 전체를 덮는 판(`CeilingThickness` 20, 머티리얼 `CeilingMaterial`, 비면 벽 머티리얼)을 놓는다. `bCeilingCastShadow`(기본 false)가 꺼져 있으면 그림자를 만들지 않아 레벨의 해·하늘 빛이 천장을 지나 들어온다. 카메라 채널은 무시하고 내비에 영향이 없다. `BP_DungeonModuleAct_OldMine` = 켬, `MI_Dungeon_Wall`. |
 | 천장 등 | 장식 자리 `EDungeonPropPlacement::Center`(칸 가운데 + `Offset`)를 더했다. 옛 광산 모듈 `Props` 맨 끝 = 작업등 `SM_Ind_War_Light_Bulkhead_Metal_Caged_01`(Z 585, ×1.5) + 점광원 20000·반경 2000·따뜻한 색. 모든 칸에 하나. |
 | 벽 횃불 | 횃불 장식(`Props[0]`)을 확률 1·칸마다 2~3개·반경 1500·세기 7000으로 늘렸다(막힌 벽이 있는 칸만). |
-| 레벨 빛 | `Lvl_OldMine`·테스트 035 레벨: 해(DirectionalLight) 6 → 0.6·푸른 색, SkyLight 1 → 0.25, 무한 범위 `PostProcessVolume`(`Dungeon_PostProcess`) 자동 노출 최소·최대 = −1(고정, 밝은 곳·어두운 곳에서 노출이 바뀌지 않게), 비네트 0.6. 밝기를 바꾸려면 이 볼륨의 노출 값(낮을수록 밝다)이나 등·횃불 세기를 고친다. 다른 테스트 레벨은 예전 밝기다. |
+| 레벨 빛 | `Lvl_OldMine`·테스트 035 레벨: 해(DirectionalLight) 6 → 0.15·푸른 색, SkyLight 1 → 0.08, 무한 범위 `PostProcessVolume`(`Dungeon_PostProcess`) 자동 노출 최소·최대 = 1.5(고정, 밝은 곳·어두운 곳에서 노출이 바뀌지 않게. 처음 −1은 실제 플레이에서 너무 밝았다), 로컬 노출 그림자·하이라이트 대비 1(어두운 곳을 끌어올리지 않게), 비네트 0.6. 밝기를 바꾸려면 이 볼륨의 노출 값(낮을수록 밝다)이나 등·횃불 세기를 고친다. 다른 테스트 레벨은 예전 밝기다. |
 | 장식 구조체 | `FDungeonModuleProp` 필드를 `EditAnywhere`로 바꿨다(배열 안 구조체를 에디터 스크립트로 고칠 수 있게. 소유 프로퍼티 `Props`는 그대로 `EditDefaultsOnly`). |
 
 ## 클래스 구조
