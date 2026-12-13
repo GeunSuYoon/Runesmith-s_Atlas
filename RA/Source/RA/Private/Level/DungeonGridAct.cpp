@@ -1,4 +1,5 @@
 #include "Level/DungeonGridAct.h"
+#include "Framework/RAProfiling.h"
 
 #include "Components/BillboardComponent.h"
 #include "Data/DungeonDefinitionDA.h"
@@ -30,6 +31,8 @@ ADungeonGridAct::ADungeonGridAct()
 
 void ADungeonGridAct::BeginPlay()
 {
+	RA_PROFILE_SCOPE(RA_DungeonGridBeginPlay);
+	RA_PROFILE_MARK(TEXT("RA DungeonBeginPlay"));
 	// 에디터 미리보기가 Play 월드로 복제됐을 경우를 대비해 먼저 지운다.
 	DestroyPreviewActors();
 

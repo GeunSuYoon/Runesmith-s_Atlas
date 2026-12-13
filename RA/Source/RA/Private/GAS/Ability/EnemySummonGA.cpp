@@ -1,4 +1,5 @@
 #include "GAS/Ability/EnemySummonGA.h"
+#include "Framework/RAProfiling.h"
 
 #include "Enemy/EnemyChar.h"
 #include "Engine/World.h"
@@ -70,6 +71,8 @@ void UEnemySummonGA::StartAttack()
 
 void UEnemySummonGA::SpawnSummons()
 {
+	RA_PROFILE_SCOPE(RA_SpawnSummons);
+	RA_PROFILE_MARK(TEXT("RA Summon"));
 	AActor* Avatar = GetAvatarActorFromActorInfo();
 	UWorld* World = GetWorld();
 	if (!IsValid(Avatar) || !World)

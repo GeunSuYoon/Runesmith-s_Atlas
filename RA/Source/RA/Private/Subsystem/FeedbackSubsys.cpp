@@ -1,4 +1,5 @@
 #include "Subsystem/FeedbackSubsys.h"
+#include "Framework/RAProfiling.h"
 
 #include "Camera/CameraShakeBase.h"
 #include "Camera/PlayerCameraManager.h"
@@ -88,6 +89,7 @@ void UFeedbackSubsys::PlayCameraShake(TSubclassOf<UCameraShakeBase> ShakeClass, 
 
 void UFeedbackSubsys::Play(const UObject* WorldContext, const FImpactFeedback& Feedback, const FVector& Location, const FRotator& Rotation)
 {
+	RA_PROFILE_SCOPE(RA_FeedbackPlay);
 	if (Feedback.IsEmpty() || !WorldContext)
 	{
 		return;

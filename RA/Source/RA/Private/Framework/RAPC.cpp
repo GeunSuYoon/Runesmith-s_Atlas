@@ -1,4 +1,5 @@
 #include "Framework/RAPC.h"
+#include "Framework/RAProfiling.h"
 #include "Subsystem/CinematicSubsys.h"
 #include "Widget/SystemMenuWdgt.h"
 
@@ -92,6 +93,7 @@ bool ARAPC::IsCursorScreenOpen() const
 
 void ARAPC::BeginPlay()
 {
+	RA_PROFILE_SCOPE(RA_PCBeginPlay);
 	Super::BeginPlay();
 	if (IsLocalController())
 	{

@@ -1,4 +1,5 @@
 #include "Subsystem/CinematicSubsys.h"
+#include "Framework/RAProfiling.h"
 
 #include "AbilitySystemComponent.h"
 #include "Animation/AnimMontage.h"
@@ -52,6 +53,8 @@ void UCinematicSubsys::Deinitialize()
 
 bool UCinematicSubsys::PlayEnemyCinematic(AEnemyChar* InEnemy, const FEnemyHealthCinematic& Cinematic)
 {
+	RA_PROFILE_SCOPE(RA_PlayEnemyCinematic);
+	RA_PROFILE_MARK(TEXT("RA Cinematic Start"));
 	if (IsCinematicPlaying() || !IsValid(InEnemy) || InEnemy->IsDead())
 	{
 		return false;
@@ -214,6 +217,8 @@ void UCinematicSubsys::PushPlayerAway(const FVector& Center, float Radius)
 
 void UCinematicSubsys::StartRoar()
 {
+	RA_PROFILE_SCOPE(RA_CinematicRoar);
+	RA_PROFILE_MARK(TEXT("RA Cinematic Roar"));
 	Phase = EPhase::Roar;
 	PhaseTime = 0.f;
 
@@ -247,7 +252,11 @@ void UCinematicSubsys::StartRoar()
 		}
 	}
 
-	ULevelSequence* Sequence = Current.Sequence.LoadSynchronous();
+	ULevelSequence* Sequence = nullptr;
+	{
+		RA_PROFILE_SCOPE(RA_CinematicLoadSequence);
+		Sequence = Current.Sequence.LoadSynchronous();
+	}
 	if (!Sequence)
 	{
 		return;
@@ -300,6 +309,7 @@ void UCinematicSubsys::HandleSequenceFinished()
 
 void UCinematicSubsys::StopCinematic()
 {
+	RA_PROFILE_MARK(TEXT("RA Cinematic End"));
 	if (Phase == EPhase::None)
 	{
 		return;

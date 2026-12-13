@@ -1,4 +1,5 @@
 #include "Subsystem/ExpeditionSubsys.h"
+#include "Framework/RAProfiling.h"
 
 #include "Component/InventoryComp.h"
 #include "Component/RuneCombatComp.h"
@@ -418,6 +419,7 @@ bool UExpeditionSubsys::OpenLevel(const TSoftObjectPtr<UWorld>& Level) const
 		return false;
 	}
 
+	RA_PROFILE_MARK(TEXT("RA OpenLevel %s"), *Level.GetAssetName());
 	UGameplayStatics::OpenLevelBySoftObjectPtr(GetGameInstance(), Level);
 	return true;
 }

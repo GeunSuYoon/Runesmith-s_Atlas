@@ -1,4 +1,5 @@
 #include "Subsystem/DungeonSubsys.h"
+#include "Framework/RAProfiling.h"
 
 #include "AbilitySystemBlueprintLibrary.h"
 #include "AbilitySystemComponent.h"
@@ -638,6 +639,7 @@ bool UDungeonSubsys::BuildDungeon(UDungeonDefinitionDA* InDefinition, int32 MapS
 bool UDungeonSubsys::BuildDungeonInternal(UDungeonDefinitionDA* InDefinition, int32 MapSeed, int32 InRunSeed, const FTransform& Origin,
 	const FDungeonMapRecord* CarriedRecord)
 {
+	RA_PROFILE_SCOPE(RA_BuildDungeon);
 	// 호출자가 현재 던전 기록을 넘겨도 ClearDungeon 뒤에 그 기록을 쓸 수 있게 한다.
 	FDungeonMapRecord CurrentRecord;
 	if (CarriedRecord == &MapRecord)
@@ -706,6 +708,8 @@ bool UDungeonSubsys::BuildDungeonInternal(UDungeonDefinitionDA* InDefinition, in
 
 bool UDungeonSubsys::BuildFloor(int32 FloorIndex, bool bArriveAtExit)
 {
+	RA_PROFILE_SCOPE(RA_BuildFloor);
+	RA_PROFILE_MARK(TEXT("RA BuildFloor %d"), FloorIndex + 1);
 	if (!Definition)
 	{
 		return false;
@@ -1039,12 +1043,17 @@ void UDungeonSubsys::SpawnModules()
 
 AActor* UDungeonSubsys::SpawnPlacement(const FDungeonPlacement& Placement)
 {
+	RA_PROFILE_SCOPE(RA_SpawnPlacement);
 	if (Placement.ActorClass.IsNull())
 	{
 		return nullptr;
 	}
 
-	UClass* ActorClass = Placement.ActorClass.LoadSynchronous();
+	UClass* ActorClass = nullptr;
+	{
+		RA_PROFILE_SCOPE(RA_SpawnPlacement_LoadClass);
+		ActorClass = Placement.ActorClass.LoadSynchronous();
+	}
 	if (!ActorClass)
 	{
 		return nullptr;
@@ -1350,6 +1359,7 @@ ADungeonModuleAct* UDungeonSubsys::GetModuleAt(FIntPoint Coord) const
 void UDungeonSubsys::Tick(float DeltaTime)
 {
 	Super::Tick(DeltaTime);
+	CSV_CUSTOM_STAT_GLOBAL(RA_DungeonModules, Modules.Num(), ECsvCustomStatOp::Set);
 
 	if (!HasDungeon())
 	{
@@ -1441,6 +1451,7 @@ void UDungeonSubsys::UpdateCombatLock(const APawn* Pawn)
 
 void UDungeonSubsys::LockCombatCell(const FIntPoint& Coord)
 {
+	RA_PROFILE_SCOPE(RA_LockCombatCell);
 	TArray<FDungeonPlacement> Enemies;
 	if (!PendingEnemies.RemoveAndCopyValue(Coord, Enemies))
 	{
@@ -1467,6 +1478,7 @@ void UDungeonSubsys::LockCombatCell(const FIntPoint& Coord)
 		SpawnedCount += SpawnPlacement(Placement) ? 1 : 0;
 	}
 
+	RA_PROFILE_MARK(TEXT("RA CombatLock %d,%d spawned %d"), Coord.X, Coord.Y, SpawnedCount);
 	UE_LOG(LogDungeon, Log, TEXT("전투 잠금: 칸 (%d,%d) 문 %d개, 적 %d/%d 스폰"), Coord.X, Coord.Y, LockDoors.Num(), SpawnedCount, Enemies.Num());
 	OnCombatLockChanged.Broadcast(Coord, true);
 	// 스폰된 적이 없으면 다음 틱에 살아 있는 적 0으로 바로 풀린다.
@@ -1474,6 +1486,8 @@ void UDungeonSubsys::LockCombatCell(const FIntPoint& Coord)
 
 void UDungeonSubsys::UnlockCombatCell()
 {
+	RA_PROFILE_SCOPE(RA_UnlockCombatCell);
+	RA_PROFILE_MARK(TEXT("RA CombatUnlock"));
 	if (!bCombatLocked)
 	{
 		return;
@@ -1714,6 +1728,7 @@ void UDungeonSubsys::OpenCell(const FIntPoint& Coord)
 
 void UDungeonSubsys::RefreshSealDoors()
 {
+	RA_PROFILE_SCOPE(RA_RefreshSealDoors);
 	if (!Definition || !Definition->bSealUnopenedCells || !GetWorld())
 	{
 		return;
@@ -1816,6 +1831,7 @@ void UDungeonSubsys::GetConnectedNeighbors(const FIntPoint& Coord, TArray<FIntPo
 
 void UDungeonSubsys::UpdateModuleStreaming()
 {
+	RA_PROFILE_SCOPE(RA_UpdateModuleStreaming);
 	if (!bOnDemandModules || !Definition || !GetWorld())
 	{
 		return;
@@ -1885,6 +1901,7 @@ void UDungeonSubsys::UpdateModuleStreaming()
 
 void UDungeonSubsys::BuildCell(const FIntPoint& Coord, bool bVisible)
 {
+	RA_PROFILE_SCOPE(RA_BuildCell);
 	if (bool* bWasVisible = BuiltCells.Find(Coord))
 	{
 		if (bVisible && !*bWasVisible)
@@ -2010,6 +2027,7 @@ void UDungeonSubsys::SetCellVisible(const FIntPoint& Coord)
 
 void UDungeonSubsys::ProcessHiddenBuildQueue()
 {
+	RA_PROFILE_SCOPE(RA_ProcessHiddenBuildQueue);
 	if (!bOnDemandModules || !Definition || HiddenBuildQueue.IsEmpty())
 	{
 		return;

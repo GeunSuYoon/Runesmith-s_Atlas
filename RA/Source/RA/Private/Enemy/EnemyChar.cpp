@@ -1,4 +1,5 @@
 #include "Enemy/EnemyChar.h"
+#include "Framework/RAProfiling.h"
 
 #include "AbilitySystemBlueprintLibrary.h"
 #include "AbilitySystemComponent.h"
@@ -129,6 +130,7 @@ bool AEnemyChar::CanAct() const
 
 void AEnemyChar::BeginPlay()
 {
+	RA_PROFILE_SCOPE(RA_EnemyBeginPlay);
 	USkeletalMeshComponent* BodyMesh = GetMesh();
 
 	// 적은 카메라를 막지 않는다: 플레이어 카메라 붐의 충돌 검사(ECC_Camera)가 적(특히 큰 보스)에 걸리면
@@ -226,6 +228,7 @@ void AEnemyChar::EndPlay(const EEndPlayReason::Type EndPlayReason)
 
 void AEnemyChar::HandleDeath()
 {
+	RA_PROFILE_SCOPE(RA_EnemyDeath);
 	AActor* Killer = bDiedWithOwner ? nullptr : GetLastDamageInstigator();
 	Super::HandleDeath();
 	HealthBarWidget->SetVisibility(false);
@@ -315,6 +318,7 @@ void AEnemyChar::OnActionBlocked()
 
 void AEnemyChar::SpawnDrops()
 {
+	RA_PROFILE_SCOPE(RA_EnemySpawnDrops);
 	UWorld* World = GetWorld();
 	if (!bDropsEnabled || !DropTable || !World)
 	{
