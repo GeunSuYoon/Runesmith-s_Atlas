@@ -1,4 +1,5 @@
 #include "Level/CrackedWallAct.h"
+#include "Subsystem/ObjectPoolSubsys.h"
 
 #include "AbilitySystemComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -118,5 +119,15 @@ void ACrackedWallAct::BreakWall()
 	UE_LOG(LogDungeon, Log, TEXT("금 간 벽 파괴: 칸 (%d,%d) 방향 %d"), Coord.X, Coord.Y, (int32)Dir);
 	UFeedbackSubsys::Play(this, BreakFeedback, GetActorLocation(), GetActorRotation());
 	OnBroken();
-	Destroy();
+	UObjectPoolSubsys::ReleaseOrDestroy(this);
+}
+
+void ACrackedWallAct::OnPoolAcquired_Implementation()
+{
+	bBroken = false;
+	bEdgeInitialized = false;
+	if (AbilitySystemComp)
+	{
+		AbilitySystemComp->RemoveActiveEffects(FGameplayEffectQuery());
+	}
 }

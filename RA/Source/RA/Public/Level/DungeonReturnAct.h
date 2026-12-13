@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
 #include "Interface/InteractIntf.h"
+#include "Interface/PoolableIntf.h"
 #include "DungeonReturnAct.generated.h"
 
 class USphereComponent;
@@ -16,11 +17,13 @@ class UStaticMeshComponent;
  * 기본 모습은 계단처럼 바닥에 깐 색 판(충돌 없음)이다.
  */
 UCLASS(Blueprintable)
-class RA_API ADungeonReturnAct : public AActor, public IInteractIntf
+class RA_API ADungeonReturnAct : public AActor, public IInteractIntf, public IPoolableIntf
 {
 	GENERATED_BODY()
 
 public:
+	// IPoolableIntf (2026-12-13): 던전 풀에서 다시 쓴다
+
 	ADungeonReturnAct();
 
 	/** 입구 칸 중심에서 이만큼 옮겨 놓는다(입구에 선 플레이어와 겹치지 않게). UDungeonSubsys가 스폰 위치에 더한다. */

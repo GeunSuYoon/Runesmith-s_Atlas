@@ -1,4 +1,5 @@
 #include "Level/DungeonDoorAct.h"
+#include "Subsystem/ObjectPoolSubsys.h"
 
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
@@ -66,5 +67,5 @@ void ADungeonDoorAct::InitializeDoor(FIntPoint InCoord, EDungeonDir InDir)
 void ADungeonDoorAct::OpenDoor()
 {
 	OnDoorOpened();
-	Destroy();
+	UObjectPoolSubsys::ReleaseOrDestroy(this);
 }

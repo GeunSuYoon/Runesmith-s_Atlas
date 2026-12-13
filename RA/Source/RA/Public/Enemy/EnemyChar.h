@@ -7,6 +7,7 @@
 #include "Data/CinematicData.h"
 #include "Data/FeedbackData.h"
 #include "Data/EnemyAnimSet.h"
+#include "Interface/PoolableIntf.h"
 #include "EnemyChar.generated.h"
 
 class UBehaviorTree;
@@ -47,7 +48,7 @@ struct FEnemyDataRow;
  * - EndPlay: 죽지 않고 사라지면(층 이동으로 지워짐) UEnemyEncounterSubsys::UnregisterEnemy(this) — 정리로 치지 않는다.
  */
 UCLASS(abstract)
-class RA_API AEnemyChar : public ACombatChar
+class RA_API AEnemyChar : public ACombatChar, public IPoolableIntf
 {
 	GENERATED_BODY()
 
@@ -109,6 +110,13 @@ public:
 	 * 처치 수(UEnemyEncounterSubsys)와 칸 정리는 평소처럼 센다.
 	 */
 	void DieWithOwner();
+
+	/**
+	 * 오브젝트 풀 (2026-12-13 사용자 결정). 꺼낼 때: 능력치·태그·GE·피격 반응·AI·이동·체력 바·연출 기록을 BeginPlay 직후 상태로 되돌리고
+	 * 칸 적 무리에 다시 등록한다. 넣을 때: 등록을 풀고 어빌리티·AI·이동을 멈춘다. 죽으면 DeathLifeSpan 뒤 지우는 대신 풀에 넣는다.
+	 */
+	virtual void OnPoolAcquired_Implementation() override;
+	virtual void OnPoolReleased_Implementation() override;
 
 protected:
 	virtual void BeginPlay() override;
@@ -250,4 +258,7 @@ private:
 	bool bDiedWithOwner = false;
 	TArray<TWeakObjectPtr<AEnemyChar>> LinkedMinions;
 	bool bRegisteredToEncounter = false;
+	FTimerHandle DeathReleaseTimer;
+	void RestartAI();
+	void StopAI();
 };

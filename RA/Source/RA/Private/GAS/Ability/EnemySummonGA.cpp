@@ -1,4 +1,5 @@
 #include "GAS/Ability/EnemySummonGA.h"
+#include "Subsystem/ObjectPoolSubsys.h"
 #include "Framework/RAProfiling.h"
 
 #include "Enemy/EnemyChar.h"
@@ -144,14 +145,16 @@ void UEnemySummonGA::SpawnSummons()
 		}
 
 		const FTransform SpawnTransform(Avatar->GetActorRotation(), Location);
-		AEnemyChar* Enemy = World->SpawnActorDeferred<AEnemyChar>(Class, SpawnTransform, nullptr, nullptr,
-			ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButAlwaysSpawn);
+		// 오브젝트 풀에서 꺼내거나 새로 만든다(2026-12-13). 드롭 여부는 죽을 때만 보므로 꺼낸 뒤에 정한다.
+		UObjectPoolSubsys* Pool = World->GetSubsystem<UObjectPoolSubsys>();
+		AEnemyChar* Enemy = Pool
+			? Pool->Acquire<AEnemyChar>(Class, SpawnTransform, ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButAlwaysSpawn)
+			: World->SpawnActor<AEnemyChar>(Class, SpawnTransform);
 		if (!Enemy)
 		{
 			continue;
 		}
 		Enemy->SetDropsEnabled(bSummonsDropLoot);
-		Enemy->FinishSpawning(SpawnTransform);
 		if (IsValid(Enemy))
 		{
 			SummonedEnemies.Add(Enemy);

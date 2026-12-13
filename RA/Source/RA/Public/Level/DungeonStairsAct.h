@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
 #include "Interface/InteractIntf.h"
+#include "Interface/PoolableIntf.h"
 #include "DungeonStairsAct.generated.h"
 
 class USphereComponent;
@@ -15,11 +16,13 @@ class UStaticMeshComponent;
  * 기본 모습은 바닥에 깐 색 판(충돌 없음)이다. 메시는 이 클래스를 상속한 블루프린트에서 바꾸고 던전 정의의 StairsClass에 넣는다.
  */
 UCLASS(Blueprintable)
-class RA_API ADungeonStairsAct : public AActor, public IInteractIntf
+class RA_API ADungeonStairsAct : public AActor, public IInteractIntf, public IPoolableIntf
 {
 	GENERATED_BODY()
 
 public:
+	// IPoolableIntf (2026-12-13): 던전 풀에서 다시 쓴다
+
 	ADungeonStairsAct();
 
 	/** 스폰 직후 부른다. bDown이면 내려가는 계단 */

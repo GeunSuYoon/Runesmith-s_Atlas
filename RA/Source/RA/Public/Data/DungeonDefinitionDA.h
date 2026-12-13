@@ -4,6 +4,7 @@
 #include "Engine/DataAsset.h"
 #include "Engine/DataTable.h"
 #include "Data/DungeonLayout.h"
+#include "Data/ObjectPoolDS.h"
 #include "DungeonDefinitionDA.generated.h"
 
 class ADungeonModuleAct;
@@ -369,6 +370,13 @@ public:
 	/** 필요할 때 짓기: 숨긴 채 미리 지을 칸을 한 틱에 최대 몇 개 스폰할지. 0이면 한 번에 모두 */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Combat Lock", meta = (ClampMin = "0", EditCondition = "bSpawnModulesOnDemand"))
 	int32 HiddenModuleSpawnsPerTick = 2;
+
+	/**
+	 * 오브젝트 풀 웜업 (2026-12-13 사용자 결정): 던전에 들어갈 때(로딩 화면 동안) 이 클래스들을 개수만큼 미리 만들어 풀에 둔다.
+	 * 칸 모듈·문·계단·귀환 지점·금 간 벽·표식·성소·적 등 IPoolableIntf를 구현한 클래스만 쓰인다. 모자라면 쓰는 순간 새로 만들어 풀에 더한다.
+	 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Pool")
+	TArray<FPoolWarmupEntry> PoolWarmup;
 
 	/**
 	 * 이 던전의 임시 룬 3지선다 후보 풀 (M2-1). 룬 성소(풀을 따로 지정하지 않은 것)와 전투 보상이 쓴다.

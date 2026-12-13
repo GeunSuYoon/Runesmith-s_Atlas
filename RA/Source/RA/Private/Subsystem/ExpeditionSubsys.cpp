@@ -1,5 +1,6 @@
 #include "Subsystem/ExpeditionSubsys.h"
 #include "Framework/RAProfiling.h"
+#include "Subsystem/LoadingScreenSubsys.h"
 
 #include "Component/InventoryComp.h"
 #include "Component/RuneCombatComp.h"
@@ -419,8 +420,22 @@ bool UExpeditionSubsys::OpenLevel(const TSoftObjectPtr<UWorld>& Level) const
 		return false;
 	}
 
-	RA_PROFILE_MARK(TEXT("RA OpenLevel %s"), *Level.GetAssetName());
-	UGameplayStatics::OpenLevelBySoftObjectPtr(GetGameInstance(), Level);
+	// 로딩 화면이 덮은 뒤 연다(2026-12-13). 위젯 클래스가 없으면 바로 연다.
+	UGameInstance* GameInstance = GetGameInstance();
+	TWeakObjectPtr<UGameInstance> WeakGameInstance = GameInstance;
+	auto Open = [WeakGameInstance, Level]()
+	{
+		if (UGameInstance* GI = WeakGameInstance.Get())
+		{
+			RA_PROFILE_MARK(TEXT("RA OpenLevel %s"), *Level.GetAssetName());
+			UGameplayStatics::OpenLevelBySoftObjectPtr(GI, Level);
+		}
+	};
+	ULoadingScreenSubsys* Loading = GameInstance ? GameInstance->GetSubsystem<ULoadingScreenSubsys>() : nullptr;
+	if (!Loading || !Loading->BeginLoading(Open))
+	{
+		Open();
+	}
 	return true;
 }
 

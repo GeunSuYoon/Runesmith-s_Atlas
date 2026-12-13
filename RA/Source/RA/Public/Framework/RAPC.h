@@ -175,7 +175,7 @@ public:
 
 	/** 쓰러졌거나 연출 중이라 플레이어 입력을 받지 않는가 */
 	UFUNCTION(BlueprintPure, Category = "Input")
-	bool IsInputLocked() const { return bPawnDead || bCinematicPlaying; }
+	bool IsInputLocked() const;
 
 	/** 장착 룬과 임시 룬을 모두 비운다. */
 	UFUNCTION(Exec)

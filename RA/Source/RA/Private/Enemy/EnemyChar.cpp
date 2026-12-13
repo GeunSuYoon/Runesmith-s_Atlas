@@ -25,6 +25,8 @@
 #include "Subsystem/EnemyEncounterSubsys.h"
 #include "Subsystem/CinematicSubsys.h"
 #include "Subsystem/FeedbackSubsys.h"
+#include "Subsystem/ObjectPoolSubsys.h"
+#include "TimerManager.h"
 
 AEnemyChar::AEnemyChar()
 {
@@ -154,7 +156,9 @@ void AEnemyChar::BeginPlay()
 		HeldMesh->AttachToComponent(BodyMesh, FAttachmentTransformRules::KeepRelativeTransform, HeldMeshSocket);
 	}
 
-	if (UEnemyEncounterSubsys* Encounter = GetWorld()->GetSubsystem<UEnemyEncounterSubsys>())
+	// 풀 웜업으로 만든 적은 보관 위치에서 등록하지 않는다(풀에서 꺼낼 때 등록한다).
+	UEnemyEncounterSubsys* Encounter = GetWorld()->GetSubsystem<UEnemyEncounterSubsys>();
+	if (Encounter && !UObjectPoolSubsys::IsWarmingUp(this))
 	{
 		Encounter->RegisterEnemy(this);
 		bRegisteredToEncounter = true;
@@ -291,8 +295,126 @@ void AEnemyChar::HandleDeath()
 	}
 	if (DeathLifeSpan > 0.f && !IsActorBeingDestroyed())
 	{
-		SetLifeSpan(DeathLifeSpan);
+		// 풀이 있으면 지우지 않고 풀에 넣는다(2026-12-13).
+		const UObjectPoolSubsys* Pool = GetWorld()->GetSubsystem<UObjectPoolSubsys>();
+		if (Pool && Pool->IsPoolingEnabled())
+		{
+			GetWorldTimerManager().SetTimer(DeathReleaseTimer, FTimerDelegate::CreateWeakLambda(this, [this]
+			{
+				UObjectPoolSubsys::ReleaseOrDestroy(this);
+			}), DeathLifeSpan, false);
+		}
+		else
+		{
+			SetLifeSpan(DeathLifeSpan);
+		}
 	}
+}
+
+void AEnemyChar::OnPoolAcquired_Implementation()
+{
+	GetWorldTimerManager().ClearTimer(DeathReleaseTimer);
+	const AEnemyChar* Defaults = GetClass()->GetDefaultObject<AEnemyChar>();
+
+	ResetCombatStateForPool();
+	ApplyEnemyData();
+
+	bDropsEnabled = Defaults->bDropsEnabled;
+	bDiedWithOwner = false;
+	LinkedMinions.Reset();
+	CombatTarget.Reset();
+	PlayedCinematics.Init(false, HealthCinematics.Num());
+
+	UCapsuleComponent* Capsule = GetCapsuleComponent();
+	const UCapsuleComponent* DefaultCapsule = Defaults->GetCapsuleComponent();
+	if (Capsule && DefaultCapsule)
+	{
+		Capsule->SetCollisionResponseToChannel(ECC_Pawn, DefaultCapsule->GetCollisionResponseToChannel(ECC_Pawn));
+		Capsule->SetCollisionResponseToChannel(ECC_Visibility, DefaultCapsule->GetCollisionResponseToChannel(ECC_Visibility));
+	}
+	if (USkeletalMeshComponent* BodyMesh = GetMesh())
+	{
+		BodyMesh->SetVisibility(true, true);
+	}
+	GetCharacterMovement()->SetMovementMode(MOVE_Walking);
+
+	if (HealthBarWidgetClass && !bIsBoss)
+	{
+		HealthBarWidget->SetVisibility(true);
+		if (UCombatHealthBarWdgt* Bar = Cast<UCombatHealthBarWdgt>(HealthBarWidget->GetUserWidgetObject()))
+		{
+			Bar->SetTarget(this);
+		}
+	}
+
+	if (UEnemyEncounterSubsys* Encounter = GetWorld()->GetSubsystem<UEnemyEncounterSubsys>(); Encounter && !bRegisteredToEncounter)
+	{
+		Encounter->RegisterEnemy(this);
+		bRegisteredToEncounter = true;
+	}
+
+	RestartAI();
+	if (!CanAct())
+	{
+		OnActionBlocked();
+	}
+}
+
+void AEnemyChar::OnPoolReleased_Implementation()
+{
+	GetWorldTimerManager().ClearTimer(DeathReleaseTimer);
+	if (bRegisteredToEncounter)
+	{
+		if (UEnemyEncounterSubsys* Encounter = GetWorld()->GetSubsystem<UEnemyEncounterSubsys>())
+		{
+			Encounter->UnregisterEnemy(this);
+		}
+		bRegisteredToEncounter = false;
+	}
+	if (UAbilitySystemComponent* ASC = GetAbilitySystemComponent())
+	{
+		ASC->CancelAllAbilities();
+	}
+	StopAI();
+	if (UHitReactComp* React = FindComponentByClass<UHitReactComp>())
+	{
+		React->ResetReactState();
+	}
+	if (UAnimInstance* Anim = GetMesh() ? GetMesh()->GetAnimInstance() : nullptr)
+	{
+		Anim->StopAllMontages(0.f);
+	}
+	GetCharacterMovement()->StopMovementImmediately();
+	GetCharacterMovement()->DisableMovement();
+	LinkedMinions.Reset();
+}
+
+void AEnemyChar::RestartAI()
+{
+	AAIController* AI = Cast<AAIController>(GetController());
+	if (!AI)
+	{
+		SpawnDefaultController();
+		return;
+	}
+	if (UBehaviorTree* Tree = GetBehaviorTree())
+	{
+		AI->RunBehaviorTree(Tree);
+	}
+}
+
+void AEnemyChar::StopAI()
+{
+	if (AAIController* AI = Cast<AAIController>(GetController()))
+	{
+		if (UBrainComponent* Brain = AI->GetBrainComponent())
+		{
+			Brain->StopLogic(TEXT("Enemy pooled"));
+		}
+		AI->StopMovement();
+		AI->ClearFocus(EAIFocusPriority::Gameplay);
+	}
+	CombatTarget.Reset();
 }
 
 void AEnemyChar::OnActionBlockedTagChanged(const FGameplayTag Tag, int32 NewCount)

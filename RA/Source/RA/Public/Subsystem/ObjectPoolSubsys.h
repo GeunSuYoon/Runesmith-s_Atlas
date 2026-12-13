@@ -1,0 +1,71 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Subsystems/WorldSubsystem.h"
+#include "Data/ObjectPoolDS.h"
+#include "ObjectPoolSubsys.generated.h"
+
+/**
+ * 액터 오브젝트 풀 (2026-12-13 사용자 결정: 던전의 적·성소·표식·문·계단·칸 모듈을 다시 쓴다).
+ *
+ * - AcquireActor: 그 클래스의 빈 액터가 있으면 꺼내 옮기고(숨김·충돌·틱 복구 → IPoolableIntf::OnPoolAcquired), 없으면 새로 스폰한다.
+ * - ReleaseActor: IPoolableIntf를 구현한 액터는 OnPoolReleased → 숨김·충돌·틱 끄기 → 보관 위치로 옮겨 다시 쓴다. 아니면 Destroy.
+ * - Warmup: 던전 정의 PoolWarmup의 클래스를 개수만큼 미리 만들어 둔다(로딩 화면 동안 한 번에).
+ * 같은 월드 안에서만 다시 쓴다. 맵을 옮기면 풀도 월드와 함께 사라진다.
+ * 끄기(UObjectPoolDS::bEnablePooling = false)면 AcquireActor = 스폰, ReleaseActor = Destroy.
+ */
+UCLASS()
+class RA_API UObjectPoolSubsys : public UWorldSubsystem
+{
+	GENERATED_BODY()
+
+public:
+	/** 풀에서 꺼내거나 새로 만든다. 실패하면 nullptr */
+	AActor* AcquireActor(UClass* ActorClass, const FTransform& Transform,
+		ESpawnActorCollisionHandlingMethod CollisionHandling = ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
+
+	template <typename T>
+	T* Acquire(UClass* ActorClass, const FTransform& Transform,
+		ESpawnActorCollisionHandlingMethod CollisionHandling = ESpawnActorCollisionHandlingMethod::AlwaysSpawn)
+	{
+		return Cast<T>(AcquireActor(ActorClass, Transform, CollisionHandling));
+	}
+
+	/** 풀에 돌려 넣는다(풀에 넣을 수 없는 액터는 지운다). 이미 풀에 있으면 아무 일도 하지 않는다 */
+	void ReleaseActor(AActor* Actor);
+
+	/** 풀이 없을 수도 있는 곳에서 쓰는 도우미: 풀이 있으면 Release, 없으면 Destroy */
+	static void ReleaseOrDestroy(AActor* Actor);
+
+	/** 목록의 클래스를 개수만큼 미리 만들어 둔다(모자란 만큼만). 한 프레임에 다 만든다 — 로딩 화면이 덮고 있을 때 부른다 */
+	void Warmup(const TArray<FPoolWarmupEntry>& Entries);
+
+	/** 웜업으로 만드는 중인지(이 동안 스폰된 액터는 BeginPlay에서 월드에 등록하지 않는다) */
+	bool IsWarmingUp() const { return bWarmingUp; }
+	static bool IsWarmingUp(const UObject* WorldContext);
+
+	/** 풀에 들어 있는(지금 쉬는) 액터인지 */
+	bool IsInPool(const AActor* Actor) const;
+
+	/** 이 클래스로 쉬는 액터 수 */
+	int32 GetFreeCount(UClass* ActorClass) const;
+
+	bool IsPoolingEnabled() const;
+
+	virtual void Deinitialize() override;
+
+protected:
+	virtual bool DoesSupportWorldType(const EWorldType::Type WorldType) const override;
+
+private:
+	AActor* SpawnNew(UClass* ActorClass, const FTransform& Transform, ESpawnActorCollisionHandlingMethod CollisionHandling);
+	void StoreActor(AActor* Actor);
+
+	/** 클래스별 쉬는 액터 */
+	TMap<UClass*, TArray<TWeakObjectPtr<AActor>>> FreeActors;
+
+	/** 쉬는 액터 빠른 확인용 */
+	TSet<TObjectKey<AActor>> FreeSet;
+
+	bool bWarmingUp = false;
+};

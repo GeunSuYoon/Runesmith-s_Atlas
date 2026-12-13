@@ -340,6 +340,8 @@ private:
 	int32 CurrentFloor = 0;
 	int32 BaseMapSeed = 0;
 	int32 PendingFloor = INDEX_NONE;
+	/** 층 이동이 로딩 화면 뒤에서 기다리는 중 (2026-12-13) */
+	bool bFloorChangeLoading = false;
 	FIntPoint PlayerCell = FIntPoint(INDEX_NONE, INDEX_NONE);
 	bool bHasPlayerCell = false;
 
@@ -415,6 +417,9 @@ private:
 	void ProcessHiddenBuildQueue();
 
 	/** 칸 하나의 모듈을 스폰한다(미리보기·전체 짓기·필요할 때 짓기 공용) */
+	/** 게임 월드면 오브젝트 풀에서 꺼내고(UObjectPoolSubsys), 에디터 미리보기처럼 풀이 없으면 SpawnActor (2026-12-13) */
+	static AActor* SpawnOrAcquire(UWorld* World, UClass* ActorClass, const FTransform& Transform, const FActorSpawnParameters& SpawnParams);
+
 	static ADungeonModuleAct* SpawnCellModule(UWorld* World, const UDungeonDefinitionDA& InDefinition, const FDungeonCell& Cell, const FTransform& Origin,
 		const FActorSpawnParameters& SpawnParams, bool bFillCrackedWalls);
 	/** 그 칸이 계단·1층 입구면 계단·귀환 지점을 스폰한다 */

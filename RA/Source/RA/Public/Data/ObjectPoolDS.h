@@ -1,0 +1,39 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Engine/DeveloperSettings.h"
+#include "ObjectPoolDS.generated.h"
+
+/** 웜업 한 줄: 이 클래스를 이만큼 미리 만들어 풀에 넣는다 (던전 정의 PoolWarmup) */
+USTRUCT(BlueprintType)
+struct FPoolWarmupEntry
+{
+	GENERATED_BODY()
+
+	/** IPoolableIntf를 구현한 액터 클래스. 아니면 무시한다 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Pool")
+	TSoftClassPtr<AActor> ActorClass;
+
+	/** 미리 만들 개수(이미 풀에 있으면 모자란 만큼만) */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Pool", meta = (ClampMin = "0"))
+	int32 Count = 0;
+};
+
+/**
+ * 오브젝트 풀 설정. 프로젝트 설정 > Game > Object Pool (Config/DefaultGame.ini의 [/Script/RA.ObjectPoolDS]).
+ * UObjectPoolSubsys가 읽는다. 무엇을 몇 개 미리 만들지는 던전 정의(UDungeonDefinitionDA::PoolWarmup)에 둔다.
+ */
+UCLASS(Config = Game, DefaultConfig, meta = (DisplayName = "Object Pool"))
+class RA_API UObjectPoolDS : public UDeveloperSettings
+{
+	GENERATED_BODY()
+
+public:
+	/** 끄면 풀을 쓰지 않고 예전처럼 스폰·삭제한다(비교·문제 확인용) */
+	UPROPERTY(Config, EditAnywhere, BlueprintReadOnly, Category = "Pool")
+	bool bEnablePooling = true;
+
+	/** 풀에 넣은 액터를 둘 곳(월드 좌표). 격자·내비 범위 밖이어야 한다 */
+	UPROPERTY(Config, EditAnywhere, BlueprintReadOnly, Category = "Pool")
+	FVector StorageLocation = FVector(0.f, 0.f, -100000.f);
+};

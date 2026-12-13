@@ -6,6 +6,7 @@
 #include "GameplayTagContainer.h"
 #include "Data/DungeonLayout.h"
 #include "Data/FeedbackData.h"
+#include "Interface/PoolableIntf.h"
 #include "CrackedWallAct.generated.h"
 
 class UAbilitySystemComponent;
@@ -25,11 +26,14 @@ struct FActiveGameplayEffectHandle;
  * 부서지면 UDungeonSubsys::SetEdge로 그 경계를 Passage로 바꾸고(지도에 통로로 그려진다) 사라진다.
  */
 UCLASS(Blueprintable)
-class RA_API ACrackedWallAct : public AActor, public IAbilitySystemInterface
+class RA_API ACrackedWallAct : public AActor, public IAbilitySystemInterface, public IPoolableIntf
 {
 	GENERATED_BODY()
 
 public:
+	// IPoolableIntf (2026-12-13): 던전 풀에서 다시 쓴다
+	virtual void OnPoolAcquired_Implementation() override;
+
 	ACrackedWallAct();
 
 	virtual UAbilitySystemComponent* GetAbilitySystemComponent() const override;

@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
 #include "Interface/InteractIntf.h"
+#include "Interface/PoolableIntf.h"
 #include "DungeonMarkAct.generated.h"
 
 class USphereComponent;
@@ -16,11 +17,13 @@ class UMaterialInstanceDynamic;
  * 기본 모습은 엔진 원기둥이다. 표식별 메시는 이 클래스를 상속한 블루프린트에서 바꾸고, 표식 행의 ActorClass에 넣는다.
  */
 UCLASS(Blueprintable)
-class RA_API ADungeonMarkAct : public AActor, public IInteractIntf
+class RA_API ADungeonMarkAct : public AActor, public IInteractIntf, public IPoolableIntf
 {
 	GENERATED_BODY()
 
 public:
+	// IPoolableIntf (2026-12-13): 던전 풀에서 다시 쓴다
+
 	ADungeonMarkAct();
 
 	/** 스폰 직후 UDungeonSubsys가 부른다. */

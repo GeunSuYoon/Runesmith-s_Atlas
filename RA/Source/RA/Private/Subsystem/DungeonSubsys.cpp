@@ -1,5 +1,7 @@
 #include "Subsystem/DungeonSubsys.h"
 #include "Framework/RAProfiling.h"
+#include "Subsystem/ObjectPoolSubsys.h"
+#include "Subsystem/LoadingScreenSubsys.h"
 
 #include "AbilitySystemBlueprintLibrary.h"
 #include "AbilitySystemComponent.h"
@@ -640,6 +642,14 @@ bool UDungeonSubsys::BuildDungeonInternal(UDungeonDefinitionDA* InDefinition, in
 	const FDungeonMapRecord* CarriedRecord)
 {
 	RA_PROFILE_SCOPE(RA_BuildDungeon);
+	// 오브젝트 풀 웜업: 처음 지을 때 던전 정의의 목록만큼 미리 만든다(이미 있으면 모자란 만큼만).
+	if (InDefinition)
+	{
+		if (UObjectPoolSubsys* Pool = GetWorld() ? GetWorld()->GetSubsystem<UObjectPoolSubsys>() : nullptr)
+		{
+			Pool->Warmup(InDefinition->PoolWarmup);
+		}
+	}
 	// 호출자가 현재 던전 기록을 넘겨도 ClearDungeon 뒤에 그 기록을 쓸 수 있게 한다.
 	FDungeonMapRecord CurrentRecord;
 	if (CarriedRecord == &MapRecord)
@@ -839,7 +849,7 @@ AActor* UDungeonSubsys::SpawnReturnPoint(UWorld* World, const UDungeonDefinition
 
 	const ADungeonReturnAct* Defaults = ReturnClass->GetDefaultObject<ADungeonReturnAct>();
 	const FVector ReturnLocation = GridToWorld(Origin, InDefinition.CellSize, Coord) + Origin.TransformVector(Defaults->GetSpawnOffset());
-	return World->SpawnActor<ADungeonReturnAct>(ReturnClass, ReturnLocation, Origin.Rotator(), SpawnParams);
+	return SpawnOrAcquire(World, ReturnClass, FTransform(Origin.Rotator(), ReturnLocation), SpawnParams);
 }
 
 void UDungeonSubsys::SpawnBossReturnPointIfCleared()
@@ -927,6 +937,19 @@ void UDungeonSubsys::SpawnLayoutModules(UWorld* World, const UDungeonDefinitionD
 	}
 }
 
+AActor* UDungeonSubsys::SpawnOrAcquire(UWorld* World, UClass* ActorClass, const FTransform& Transform, const FActorSpawnParameters& SpawnParams)
+{
+	if (!World || !ActorClass)
+	{
+		return nullptr;
+	}
+	if (UObjectPoolSubsys* Pool = World->GetSubsystem<UObjectPoolSubsys>())
+	{
+		return Pool->AcquireActor(ActorClass, Transform, SpawnParams.SpawnCollisionHandlingOverride);
+	}
+	return World->SpawnActor<AActor>(ActorClass, Transform, SpawnParams);
+}
+
 ADungeonModuleAct* UDungeonSubsys::SpawnCellModule(UWorld* World, const UDungeonDefinitionDA& InDefinition, const FDungeonCell& Cell, const FTransform& Origin,
 	const FActorSpawnParameters& SpawnParams, bool bFillCrackedWalls)
 {
@@ -941,7 +964,7 @@ ADungeonModuleAct* UDungeonSubsys::SpawnCellModule(UWorld* World, const UDungeon
 		ModuleClass = InDefinition.Modules[Cell.ModuleIndex].ModuleClass;
 	}
 
-	ADungeonModuleAct* Module = World->SpawnActor<ADungeonModuleAct>(ModuleClass, GridToWorld(Origin, InDefinition.CellSize, Cell.Coord), Origin.Rotator(), SpawnParams);
+	ADungeonModuleAct* Module = Cast<ADungeonModuleAct>(SpawnOrAcquire(World, ModuleClass, FTransform(Origin.Rotator(), GridToWorld(Origin, InDefinition.CellSize, Cell.Coord)), SpawnParams));
 	if (Module)
 	{
 		Module->BuildModule(Cell, InDefinition.CellSize, bFillCrackedWalls);
@@ -969,7 +992,7 @@ void UDungeonSubsys::SpawnCellFixtures(UWorld* World, const UDungeonDefinitionDA
 		}
 		auto SpawnStairs = [&](bool bDown)
 		{
-			ADungeonStairsAct* Stairs = World->SpawnActor<ADungeonStairsAct>(StairsClass, GridToWorld(Origin, InDefinition.CellSize, Coord), Origin.Rotator(), SpawnParams);
+			ADungeonStairsAct* Stairs = Cast<ADungeonStairsAct>(SpawnOrAcquire(World, StairsClass, FTransform(Origin.Rotator(), GridToWorld(Origin, InDefinition.CellSize, Coord)), SpawnParams));
 			if (Stairs)
 			{
 				Stairs->InitializeStairs(bDown, InLayout.FloorIndex + (bDown ? 1 : -1));
@@ -1007,7 +1030,7 @@ AActor* UDungeonSubsys::SpawnCrackedWall(UWorld* World, UClass* CrackedWallClass
 	const FIntPoint Next = Coord + FDungeonLayout::DirOffset(Dir);
 	const FVector Location = (GridToWorld(Origin, InDefinition.CellSize, Coord) + GridToWorld(Origin, InDefinition.CellSize, Next)) * 0.5f;
 	const FRotator Rotation = Origin.Rotator() + FRotator(0.f, Dir == EDungeonDir::North ? 0.f : 90.f, 0.f);
-	AActor* Wall = World->SpawnActor<AActor>(CrackedWallClass, Location, Rotation, SpawnParams);
+	AActor* Wall = SpawnOrAcquire(World, CrackedWallClass, FTransform(Rotation, Location), SpawnParams);
 	if (ACrackedWallAct* CrackedWall = Cast<ACrackedWallAct>(Wall))
 	{
 		CrackedWall->InitializeEdge(Coord, Dir);
@@ -1065,7 +1088,7 @@ AActor* UDungeonSubsys::SpawnPlacement(const FDungeonPlacement& Placement)
 
 	FActorSpawnParameters SpawnParams;
 	SpawnParams.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButAlwaysSpawn;
-	AActor* Spawned = GetWorld()->SpawnActor<AActor>(ActorClass, Location, GridOrigin.Rotator(), SpawnParams);
+	AActor* Spawned = SpawnOrAcquire(GetWorld(), ActorClass, FTransform(GridOrigin.Rotator(), Location), SpawnParams);
 	if (Spawned)
 	{
 		SpawnedActors.Add(Spawned);
@@ -1104,14 +1127,14 @@ void UDungeonSubsys::DestroySpawnedActors()
 	{
 		if (IsValid(Module))
 		{
-			Module->Destroy();
+			UObjectPoolSubsys::ReleaseOrDestroy(Module);
 		}
 	}
 	for (AActor* Actor : SpawnedActors)
 	{
 		if (IsValid(Actor))
 		{
-			Actor->Destroy();
+			UObjectPoolSubsys::ReleaseOrDestroy(Actor);
 		}
 	}
 
@@ -1367,17 +1390,38 @@ void UDungeonSubsys::Tick(float DeltaTime)
 	}
 
 	// 계단 이동은 상호작용 처리 중에 액터를 지우지 않도록 다음 틱에 한다.
-	if (PendingFloor != INDEX_NONE)
+	// 로딩 화면이 덮은 뒤 층을 바꾼다(2026-12-13). 덮는 동안에는 입력이 잠긴다.
+	if (PendingFloor != INDEX_NONE && !bFloorChangeLoading)
 	{
-		const int32 FromFloor = CurrentFloor;
 		const int32 ToFloor = PendingFloor;
 		PendingFloor = INDEX_NONE;
-		if (BuildFloor(ToFloor, ToFloor < FromFloor))
+		bFloorChangeLoading = true;
+		TWeakObjectPtr<UDungeonSubsys> WeakThis = this;
+		auto Change = [WeakThis, ToFloor]()
 		{
-			// 내려가면 그 층 입구, 올라가면 그 층의 아래층 계단 칸
-			MovePlayerToCell(ToFloor > FromFloor || !Layout.bHasExit ? Layout.EntranceCoord : Layout.ExitCoord);
-			UE_LOG(LogDungeon, Log, TEXT("층 이동: %d층 → %d층"), FromFloor + 1, ToFloor + 1);
+			UDungeonSubsys* Self = WeakThis.Get();
+			if (!Self)
+			{
+				return;
+			}
+			Self->bFloorChangeLoading = false;
+			const int32 FromFloor = Self->CurrentFloor;
+			if (Self->HasDungeon() && ToFloor != FromFloor && Self->BuildFloor(ToFloor, ToFloor < FromFloor))
+			{
+				// 내려가면 그 층 입구, 올라가면 그 층의 아래층 계단 칸
+				Self->MovePlayerToCell(ToFloor > FromFloor || !Self->Layout.bHasExit ? Self->Layout.EntranceCoord : Self->Layout.ExitCoord);
+				UE_LOG(LogDungeon, Log, TEXT("층 이동: %d층 → %d층"), FromFloor + 1, ToFloor + 1);
+			}
+		};
+		ULoadingScreenSubsys* Loading = GetWorld()->GetGameInstance() ? GetWorld()->GetGameInstance()->GetSubsystem<ULoadingScreenSubsys>() : nullptr;
+		if (!Loading || !Loading->BeginLoading(Change))
+		{
+			Change();
 		}
+		return;
+	}
+	if (bFloorChangeLoading)
+	{
 		return;
 	}
 
@@ -1527,7 +1571,7 @@ void UDungeonSubsys::UnlockCombatCell()
 		}
 		else if (IsValid(Door))
 		{
-			Door->Destroy();
+			UObjectPoolSubsys::ReleaseOrDestroy(Door);
 		}
 	}
 	LockDoors.Reset();
@@ -1576,7 +1620,7 @@ AActor* UDungeonSubsys::SpawnEdgeDoor(const FIntPoint& Coord, EDungeonDir Dir)
 
 	FActorSpawnParameters SpawnParams;
 	SpawnParams.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
-	if (AActor* Door = GetWorld()->SpawnActor<AActor>(DoorClass, Location, Rotation, SpawnParams))
+	if (AActor* Door = SpawnOrAcquire(GetWorld(), DoorClass, FTransform(Rotation, Location), SpawnParams))
 	{
 		if (ADungeonDoorAct* DungeonDoor = Cast<ADungeonDoorAct>(Door))
 		{
@@ -1798,7 +1842,7 @@ void UDungeonSubsys::RefreshSealDoors()
 		}
 		else if (AActor* Door = It.Value().Get())
 		{
-			Door->Destroy();
+			UObjectPoolSubsys::ReleaseOrDestroy(Door);
 		}
 		It.RemoveCurrent();
 	}
@@ -2028,11 +2072,13 @@ void UDungeonSubsys::SetCellVisible(const FIntPoint& Coord)
 	}
 	*bVisible = true;
 
+	const UObjectPoolSubsys* Pool = GetWorld() ? GetWorld()->GetSubsystem<UObjectPoolSubsys>() : nullptr;
 	if (const TArray<TWeakObjectPtr<AActor>>* Actors = CellActors.Find(Coord))
 	{
 		for (const TWeakObjectPtr<AActor>& Actor : *Actors)
 		{
-			if (Actor.IsValid())
+			// 이미 풀로 돌아간 액터(열린 문 등)는 건드리지 않는다
+			if (Actor.IsValid() && !(Pool && Pool->IsInPool(Actor.Get())))
 			{
 				Actor->SetActorHiddenInGame(false);
 			}
@@ -2042,7 +2088,7 @@ void UDungeonSubsys::SetCellVisible(const FIntPoint& Coord)
 	{
 		if (const TWeakObjectPtr<AActor>* Wall = EdgeWalls.Find(MakeEdgeKey(Coord, Dir)))
 		{
-			if (Wall->IsValid())
+			if (Wall->IsValid() && !(Pool && Pool->IsInPool(Wall->Get())))
 			{
 				(*Wall)->SetActorHiddenInGame(false);
 			}
