@@ -20,6 +20,7 @@
 #include "Level/DungeonModuleAct.h"
 #include "Level/DungeonReturnAct.h"
 #include "Level/DungeonStairsAct.h"
+#include "EngineUtils.h"
 #include "Level/RuneShrineAct.h"
 #include "HAL/IConsoleManager.h"
 #include "Misc/Crc.h"
@@ -1186,6 +1187,38 @@ bool UDungeonSubsys::MovePlayerToCell(FIntPoint Coord)
 	return Pawn->SetActorLocation(Location, false, nullptr, ETeleportType::TeleportPhysics);
 }
 
+bool UDungeonSubsys::MovePlayerToStairs(int32 FromFloor, FIntPoint FallbackCell)
+{
+	APawn* Pawn = UGameplayStatics::GetPlayerPawn(this, 0);
+	UWorld* World = GetWorld();
+	if (!Pawn || !World || !HasDungeon())
+	{
+		return false;
+	}
+
+	const UObjectPoolSubsys* Pool = World->GetSubsystem<UObjectPoolSubsys>();
+	for (TActorIterator<ADungeonStairsAct> It(World); It; ++It)
+	{
+		ADungeonStairsAct* Stairs = *It;
+		if (!IsValid(Stairs) || Stairs->GetTargetFloor() != FromFloor || (Pool && Pool->IsInPool(Stairs)))
+		{
+			continue;
+		}
+		const FTransform Arrival = Stairs->GetArrivalTransform();
+		const FVector Location = Arrival.GetLocation() + FVector(0.f, 0.f, Pawn->GetSimpleCollisionHalfHeight() + 5.f);
+		const FRotator Facing(0.f, Arrival.Rotator().Yaw, 0.f);
+		Pawn->SetActorLocationAndRotation(Location, Facing, false, nullptr, ETeleportType::TeleportPhysics);
+		if (AController* Controller = Pawn->GetController())
+		{
+			FRotator Control = Controller->GetControlRotation();
+			Control.Yaw = Facing.Yaw;
+			Controller->SetControlRotation(Control);
+		}
+		return true;
+	}
+	return MovePlayerToCell(FallbackCell);
+}
+
 bool UDungeonSubsys::RequestFloorChange(int32 NewFloorIndex)
 {
 	if (!HasDungeon() || NewFloorIndex < 0 || NewFloorIndex >= GetNumFloors() || NewFloorIndex == CurrentFloor)
@@ -1409,7 +1442,7 @@ void UDungeonSubsys::Tick(float DeltaTime)
 			if (Self->HasDungeon() && ToFloor != FromFloor && Self->BuildFloor(ToFloor, ToFloor < FromFloor))
 			{
 				// 내려가면 그 층 입구, 올라가면 그 층의 아래층 계단 칸
-				Self->MovePlayerToCell(ToFloor > FromFloor || !Self->Layout.bHasExit ? Self->Layout.EntranceCoord : Self->Layout.ExitCoord);
+				Self->MovePlayerToStairs(FromFloor, ToFloor > FromFloor || !Self->Layout.bHasExit ? Self->Layout.EntranceCoord : Self->Layout.ExitCoord);
 				UE_LOG(LogDungeon, Log, TEXT("층 이동: %d층 → %d층"), FromFloor + 1, ToFloor + 1);
 			}
 		};

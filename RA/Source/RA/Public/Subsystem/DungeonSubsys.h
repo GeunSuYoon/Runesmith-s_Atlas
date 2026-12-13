@@ -97,6 +97,13 @@ public:
 	bool MovePlayerToCell(FIntPoint Coord);
 
 	/**
+	 * 층을 옮긴 뒤 플레이어를 도착한 층의 계단 위에 둔다(2026-12-13 사용자 요청): 지금 층에 있는 계단 중 FromFloor로 이어지는 것
+	 * (내려왔으면 올라가는 계단, 올라왔으면 내려가는 계단)의 ADungeonStairsAct::GetArrivalTransform 자리, 방향은 계단 방향.
+	 * 계단이 없으면 MovePlayerToCell(FallbackCell).
+	 */
+	bool MovePlayerToStairs(int32 FromFloor, FIntPoint FallbackCell);
+
+	/**
 	 * 다른 층으로 옮긴다. 다음 틱에 현재 층을 지우고 새 층을 지은 뒤, 내려가면 그 층 입구에, 올라가면 그 층 아래층 계단 칸에 플레이어를 둔다.
 	 * 계단 액터가 E 입력으로 부른다. 범위 밖이면 false
 	 */

@@ -50,7 +50,7 @@
 | :--- | :--- |
 | 구성 | `UDungeonDefinitionDA::Floors`(`FDungeonFloorDef`: 이름, 격자 프리셋 테이블(비우면 던전 기본), 필수·선택 표식 여부, 보스층 표시)에 위층부터 넣는다. 비어 있으면 1개 층 던전. 옛 광산 = 1층·2층(`DT_Dungeon_OldMine_GridPreset`, 4×4) + 보스층(`DT_Dungeon_OldMine_BossGridPreset`, 2×1: 입구 + 보스방). 격자 크기·칸 수는 CSV(`GridPreset.csv`·`BossGridPreset.csv`)에서 바꾼다. |
 | 시드 | 층 시드 = `GetFloorSeed(MapSeed, 층)`(1층은 MapSeed 그대로). 적·발견물은 `GetFloorSeed(RunSeed, 층)`. 같은 MapSeed면 모든 층이 같다. |
-| 계단 | 마지막 층이 아니면 입구·필수 칸을 뺀 칸 중 입구에서 가장 먼 칸이 아래층 계단 칸(`EDungeonCellRole::Exit`). 2층부터는 입구에 위층 계단. 계단은 `ADungeonStairsAct`(E → `RequestFloorChange`). |
+| 계단 | 마지막 층이 아니면 입구·필수 칸을 뺀 칸 중 입구에서 가장 먼 칸이 아래층 계단 칸(`EDungeonCellRole::Exit`). 2층부터는 입구에 위층 계단. 계단은 `ADungeonStairsAct`(E → `RequestFloorChange`). 층을 옮기면 플레이어를 도착한 층에서 떠나온 층으로 이어지는 계단 위(`ADungeonStairsAct::GetArrivalTransform`: 계단 기준 `ArrivalOffset`·`ArrivalYaw`, 기본 = 계단 판 가운데·계단 방향)에 두고 카메라 방향도 맞춘다(`UDungeonSubsys::MovePlayerToStairs`, 2026-12-13 사용자 요청). |
 | 월드 | 현재 층 하나만 짓는다. 층을 옮기면 다음 틱에 지우고 새 층을 지은 뒤 내려가면 입구, 올라가면 아래층 계단 칸에 플레이어를 둔다. 부순 금 간 벽은 층 기록(`OpenedWalls`)으로 기억해 다시 지을 때 통로로 둔다(보관 지도 재출정 때도 이어진다, 아래 "부순 금 간 벽은 지도에 남는다"). |
 | 기록 | `FDungeonMapRecord::Floors[층]`(방문 칸·조사 표식·부순 벽). 판매가는 전체 층 합산(`GetTotalVisitedCells`·`GetTotalSurveyedMarks`·`GetTotalOpenedWalls`). 지도 화면은 지어 본 층의 지형 사본(`FindFloorLayout`)으로 다른 층을 넘겨 본다. |
 | 귀환 | 귀환 지점은 1층 입구(M1-4). 필수 표식(경계석)은 2층. |

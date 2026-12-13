@@ -34,6 +34,9 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Stairs")
 	int32 GetTargetFloor() const { return TargetFloor; }
 
+	/** 다른 층에서 이 계단으로 도착할 때 플레이어를 둘 자리(바닥 높이)와 방향. ArrivalOffset·ArrivalYaw를 계단 기준으로 적용한다 */
+	FTransform GetArrivalTransform() const;
+
 	// IInteractIntf
 	virtual bool CanInteract_Implementation(APawn* InstigatorPawn) const override;
 	virtual void Interact_Implementation(APawn* InstigatorPawn) override;
@@ -59,6 +62,14 @@ protected:
 
 	UPROPERTY(EditDefaultsOnly, Category = "Stairs")
 	FLinearColor UpColor = FLinearColor(0.2f, 0.65f, 0.6f);
+
+	/** 도착 자리: 계단 기준 위치(바닥 높이, 0이면 계단 판 가운데) */
+	UPROPERTY(EditDefaultsOnly, Category = "Stairs|Arrival")
+	FVector ArrivalOffset = FVector::ZeroVector;
+
+	/** 도착했을 때 바라볼 방향: 계단 방향 기준 Yaw(도) */
+	UPROPERTY(EditDefaultsOnly, Category = "Stairs|Arrival")
+	float ArrivalYaw = 0.f;
 
 private:
 	void ApplyColor();

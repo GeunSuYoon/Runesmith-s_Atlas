@@ -95,3 +95,11 @@ FText ADungeonStairsAct::GetInteractLabel_Implementation(APawn* InstigatorPawn) 
 {
 	return bDown ? DownLabel : UpLabel;
 }
+
+FTransform ADungeonStairsAct::GetArrivalTransform() const
+{
+	const FTransform& Actor = GetActorTransform();
+	const FVector Location = Actor.TransformPosition(ArrivalOffset);
+	const FRotator Rotation(0.f, Actor.Rotator().Yaw + ArrivalYaw, 0.f);
+	return FTransform(Rotation, Location);
+}
