@@ -1,5 +1,6 @@
 #include "Widget/RadarWdgt.h"
 
+#include "Subsystem/ObjectPoolSubsys.h"
 #include "AbilitySystemComponent.h"
 #include "Brushes/SlateRoundedBoxBrush.h"
 #include "Character/CombatChar.h"
@@ -103,7 +104,7 @@ int32 URadarWdgt::NativePaint(const FPaintArgs& Args, const FGeometry& AllottedG
 	for (TActorIterator<ACombatChar> It(World); It; ++It)
 	{
 		const ACombatChar* Target = *It;
-		if (!Target || Target == Pawn)
+		if (!Target || Target == Pawn || UObjectPoolSubsys::IsPooledActor(Target))
 		{
 			continue;
 		}
@@ -145,7 +146,7 @@ int32 URadarWdgt::NativePaint(const FPaintArgs& Args, const FGeometry& AllottedG
 			for (TActorIterator<ADungeonMarkAct> It(World); It; ++It)
 			{
 				const ADungeonMarkAct* Mark = *It;
-				if (!Mark || Mark->IsSurveyed())
+				if (!Mark || Mark->IsSurveyed() || UObjectPoolSubsys::IsPooledActor(Mark))
 				{
 					continue;
 				}

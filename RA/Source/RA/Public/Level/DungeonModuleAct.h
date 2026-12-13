@@ -3,12 +3,15 @@
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
 #include "Data/DungeonLayout.h"
+#include "Interface/PoolableIntf.h"
 #include "DungeonModuleAct.generated.h"
 
 class UStaticMesh;
 class UMaterialInterface;
 class UStaticMeshComponent;
 class UNiagaraSystem;
+class UNiagaraComponent;
+class UPointLightComponent;
 
 /** 칸 장식을 놓을 자리 */
 UENUM(BlueprintType)
@@ -104,7 +107,7 @@ struct FDungeonModuleProp
  * 메시가 생기면 이 클래스를 상속한 블루프린트에서 메시·머티리얼·치수를 바꾸거나 OnModuleBuilt에서 장식을 더한다.
  */
 UCLASS(Blueprintable)
-class RA_API ADungeonModuleAct : public AActor
+class RA_API ADungeonModuleAct : public AActor, public IPoolableIntf
 {
 	GENERATED_BODY()
 
@@ -116,6 +119,10 @@ public:
 	 * @param bFillCrackedWalls true면 금 간 벽 쪽 틈을 색이 다른 벽으로 막는다. (금 간 벽 액터가 없을 때)
 	 */
 	void BuildModule(const FDungeonCell& InCell, float InCellSize, bool bFillCrackedWalls);
+
+	// IPoolableIntf (2026-12-13): 칸 모듈은 풀에서 다시 쓴다. 바닥·벽·장식 컴포넌트도 지우지 않고 다시 쓴다(BuildModule이 필요한 만큼 꺼내고 남는 것은 숨긴다).
+	virtual void OnPoolWarmup_Implementation() override;
+	virtual void OnPoolReleased_Implementation() override;
 
 	UFUNCTION(BlueprintPure, Category = "Dungeon")
 	const FDungeonCell& GetCell() const { return Cell; }
@@ -212,6 +219,34 @@ private:
 	void BuildSide(EDungeonDir Dir, bool bFillCrackedWalls);
 	void BuildProps();
 	void SpawnProp(const FDungeonModuleProp& Prop, const FVector& Location, const FRotator& Rotation, float Scale);
+
+	/** 컴포넌트 다시 쓰기: 이번 빌드에서 쓴 개수를 0으로 되돌린다 / 쓰지 않은 컴포넌트를 숨긴다 */
+	void BeginReuse();
+	void HideUnusedComponents();
+	UStaticMeshComponent* TakeMeshComponent(TArray<TObjectPtr<UStaticMeshComponent>>& Pool, int32& Used);
+	UNiagaraComponent* TakeEffectComponent();
+	UPointLightComponent* TakeLightComponent();
+	void BuildCellContents(bool bFillCrackedWalls, bool bWarmupAllProps);
+
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<UStaticMeshComponent>> BoxComponents;
+
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<UStaticMeshComponent>> PropMeshComponents;
+
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<UNiagaraComponent>> EffectComponents;
+
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<UPointLightComponent>> LightComponents;
+
+	int32 UsedBoxes = 0;
+	int32 UsedPropMeshes = 0;
+	int32 UsedEffects = 0;
+	int32 UsedLights = 0;
+
+	/** 웜업 빌드: 확률·역할을 무시하고 장식마다 최대 개수를 놓는다 */
+	bool bWarmupAllProps = false;
 
 	UPROPERTY(VisibleAnywhere, Category = "Dungeon")
 	TObjectPtr<USceneComponent> Root;

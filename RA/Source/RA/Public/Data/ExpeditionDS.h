@@ -4,6 +4,8 @@
 #include "Engine/DeveloperSettings.h"
 #include "ExpeditionDS.generated.h"
 
+class UUserWidget;
+
 class UDungeonDefinitionDA;
 
 /**
@@ -48,4 +50,27 @@ public:
 	/** 에디터(PIE)에서도 저장을 불러오고 쓴다. 끄면 PIE는 매번 새 게임으로 시작하고 저장하지 않는다(패키지·Standalone은 항상 저장) */
 	UPROPERTY(Config, EditAnywhere, BlueprintReadOnly, Category = "Save")
 	bool bUseSaveInEditor = false;
+
+	/**
+	 * 로딩 화면 위젯 (ULoadingScreenSubsys, 2026-12-13 사용자 결정): 거점 → 던전, 던전 층 이동, 던전 → 거점 때 화면을 덮고 입력을 잠근다.
+	 * 비우면 로딩 화면 없이 바로 옮긴다.
+	 */
+	UPROPERTY(Config, EditAnywhere, BlueprintReadOnly, Category = "Loading")
+	TSoftClassPtr<UUserWidget> LoadingScreenClass;
+
+	/** 화면을 덮는 시간(초) */
+	UPROPERTY(Config, EditAnywhere, BlueprintReadOnly, Category = "Loading", meta = (ClampMin = "0"))
+	float LoadingFadeInTime = 0.25f;
+
+	/** 다 덮인 뒤 일을 하기 전 기다리는 프레임 수(덮인 화면이 실제로 그려지도록) */
+	UPROPERTY(Config, EditAnywhere, BlueprintReadOnly, Category = "Loading", meta = (ClampMin = "0"))
+	int32 LoadingCoverFrames = 2;
+
+	/** 일이 끝난 뒤(맵을 옮겼으면 새 맵이 열린 뒤) 덮은 채로 두는 최소 시간(초). 끝나면 입력을 풀고 걷는다 */
+	UPROPERTY(Config, EditAnywhere, BlueprintReadOnly, Category = "Loading", meta = (ClampMin = "0"))
+	float LoadingMinDuration = 0.5f;
+
+	/** 화면을 걷는 시간(초). 걷는 동안에는 입력이 이미 풀려 있다 */
+	UPROPERTY(Config, EditAnywhere, BlueprintReadOnly, Category = "Loading", meta = (ClampMin = "0"))
+	float LoadingFadeOutTime = 0.3f;
 };

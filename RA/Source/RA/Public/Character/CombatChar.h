@@ -59,6 +59,12 @@ protected:
 	/** 체력이 0이 되었을 때 한 번 호출된다. 파생 클래스에서 사망·구출 처리를 구현한다. */
 	virtual void HandleDeath();
 
+	/**
+	 * 오브젝트 풀에서 다시 꺼낼 때(2026-12-13): 어빌리티 취소, 모든 GE·루스 태그 제거 → DefaultOwnedTags·능력치 테이블·StartupEffects를
+	 * BeginPlay 때처럼 다시 적용하고, 마지막 공격자·피격 반응을 지운다. 부여한 어빌리티는 그대로 둔다.
+	 */
+	void ResetCombatStateForPool();
+
 	/** SetEquippedWeapon 뒤에 호출된다. 플레이어는 손에 무기 메시를 붙인다 */
 	virtual void OnEquippedWeaponChanged() {}
 
@@ -106,6 +112,8 @@ protected:
 
 private:
 	void InitializeAbilitySystem();
+	void InitializeStats();
+	void ApplyStartupEffects();
 	void OnHealthChanged(const FOnAttributeChangeData& Data);
 	void OnMoveSpeedChanged(const FOnAttributeChangeData& Data);
 	void OnMoveBlockedTagChanged(const FGameplayTag Tag, int32 NewCount);

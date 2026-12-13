@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
 #include "Interface/InteractIntf.h"
+#include "Interface/PoolableIntf.h"
 #include "RuneShrineAct.generated.h"
 
 class USphereComponent;
@@ -24,11 +25,15 @@ class URuneDefinitionDA;
  * - 색: 메시의 모든 머티리얼 칸의 "Color" 벡터 파라미터에(파라미터가 없는 칸은 그대로) ReadyColor/UsedColor를 넣는다(ADungeonMarkAct와 같은 방식).
  */
 UCLASS(Blueprintable)
-class RA_API ARuneShrineAct : public AActor, public IInteractIntf
+class RA_API ARuneShrineAct : public AActor, public IInteractIntf, public IPoolableIntf
 {
 	GENERATED_BODY()
 
 public:
+	// IPoolableIntf (2026-12-13): 던전 풀에서 다시 쓴다
+	virtual void OnPoolAcquired_Implementation() override;
+	virtual void OnPoolReleased_Implementation() override;
+
 	ARuneShrineAct();
 
 	// IInteractIntf

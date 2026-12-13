@@ -66,6 +66,9 @@ public:
 		PushDuration = FMath::Max(InPushDuration, 0.01f);
 	}
 
+	/** 진행 중인 경직·역경직·무적·깜빡임·밀림을 모두 끝낸다(EndPlay, 오브젝트 풀에 넣고 꺼낼 때) */
+	void ResetReactState();
+
 protected:
 	virtual void BeginPlay() override;
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;

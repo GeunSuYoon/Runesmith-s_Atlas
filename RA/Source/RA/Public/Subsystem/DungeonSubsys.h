@@ -97,6 +97,13 @@ public:
 	bool MovePlayerToCell(FIntPoint Coord);
 
 	/**
+	 * 층을 옮긴 뒤 플레이어를 도착한 층의 계단 위에 둔다(2026-12-13 사용자 요청): 지금 층에 있는 계단 중 FromFloor로 이어지는 것
+	 * (내려왔으면 올라가는 계단, 올라왔으면 내려가는 계단)의 ADungeonStairsAct::GetArrivalTransform 자리, 방향은 계단 방향.
+	 * 계단이 없으면 MovePlayerToCell(FallbackCell).
+	 */
+	bool MovePlayerToStairs(int32 FromFloor, FIntPoint FallbackCell);
+
+	/**
 	 * 다른 층으로 옮긴다. 다음 틱에 현재 층을 지우고 새 층을 지은 뒤, 내려가면 그 층 입구에, 올라가면 그 층 아래층 계단 칸에 플레이어를 둔다.
 	 * 계단 액터가 E 입력으로 부른다. 범위 밖이면 false
 	 */
@@ -241,6 +248,9 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Dungeon")
 	bool IsCombatLocked() const { return bCombatLocked; }
 
+	/** 개발용(자동 측정): 적이 대기 중인 칸 하나(보스 칸 우선, 없으면 플레이어에게 가장 가까운 칸). 없으면 false */
+	bool GetNextPendingCombatCell(FIntPoint& OutCoord) const;
+
 	// UTickableWorldSubsystem
 	virtual void Tick(float DeltaTime) override;
 	virtual TStatId GetStatId() const override;
@@ -337,6 +347,8 @@ private:
 	int32 CurrentFloor = 0;
 	int32 BaseMapSeed = 0;
 	int32 PendingFloor = INDEX_NONE;
+	/** 층 이동이 로딩 화면 뒤에서 기다리는 중 (2026-12-13) */
+	bool bFloorChangeLoading = false;
 	FIntPoint PlayerCell = FIntPoint(INDEX_NONE, INDEX_NONE);
 	bool bHasPlayerCell = false;
 
@@ -369,6 +381,15 @@ private:
 
 	FIntPoint LockedCell = FIntPoint(INDEX_NONE, INDEX_NONE);
 	bool bCombatLocked = false;
+
+	/** 나눠 하는 전투 해제 (bStaggerCombatUnlock): 해제한 칸과 다음에 할 단계(0 = 없음, 2 = 문 열기, 3 = 발견물) */
+	FIntPoint StagedUnlockCell = FIntPoint(INDEX_NONE, INDEX_NONE);
+	int32 StagedUnlockStep = 0;
+	void TickStagedUnlock();
+	/** 전투 중 미리 보이기: 잠긴 칸의 이웃 중 아직 숨긴 칸 하나를 보이게 한다 */
+	void PreRevealLockedNeighbor();
+	void OpenLockDoors();
+	void FinishUnlockRewards(const FIntPoint& Coord);
 
 	/** 봉쇄 문 (경계 키 → 문, SpawnedActors에도 들어 있다) */
 	TMap<FIntVector, TWeakObjectPtr<AActor>> SealDoors;
@@ -412,6 +433,9 @@ private:
 	void ProcessHiddenBuildQueue();
 
 	/** 칸 하나의 모듈을 스폰한다(미리보기·전체 짓기·필요할 때 짓기 공용) */
+	/** 게임 월드면 오브젝트 풀에서 꺼내고(UObjectPoolSubsys), 에디터 미리보기처럼 풀이 없으면 SpawnActor (2026-12-13) */
+	static AActor* SpawnOrAcquire(UWorld* World, UClass* ActorClass, const FTransform& Transform, const FActorSpawnParameters& SpawnParams);
+
 	static ADungeonModuleAct* SpawnCellModule(UWorld* World, const UDungeonDefinitionDA& InDefinition, const FDungeonCell& Cell, const FTransform& Origin,
 		const FActorSpawnParameters& SpawnParams, bool bFillCrackedWalls);
 	/** 그 칸이 계단·1층 입구면 계단·귀환 지점을 스폰한다 */

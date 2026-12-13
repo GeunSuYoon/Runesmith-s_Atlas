@@ -4,6 +4,7 @@
 #include "Engine/DataAsset.h"
 #include "Engine/DataTable.h"
 #include "Data/DungeonLayout.h"
+#include "Data/ObjectPoolDS.h"
 #include "DungeonDefinitionDA.generated.h"
 
 class ADungeonModuleAct;
@@ -13,6 +14,7 @@ class ADungeonDoorAct;
 class AEnemyChar;
 class UTexture2D;
 class URuneChoicePoolDA;
+class UNiagaraSystem;
 
 /** 거점 "새 지도로 출정"을 무료로 할 수 있는 조건 (2026-12-03 사용자 결정) */
 UENUM(BlueprintType)
@@ -334,6 +336,21 @@ public:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Combat Lock")
 	bool bLockCellsDuringCombat = true;
 
+	/**
+	 * 전투 해제를 세 프레임에 나눈다 (2026-12-13 사용자 요청, 첫 전투 해제 끊김).
+	 * 1프레임: 문은 닫힌 채 새로 이웃이 될 칸을 보이게 한다 → 2프레임: 잠금 문·봉쇄 문을 연다 → 3프레임: 전투 후 발견물·표식을 놓는다.
+	 * 끄면 예전처럼 한 프레임에 모두 한다.
+	 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Combat Lock", meta = (EditCondition = "bLockCellsDuringCombat"))
+	bool bStaggerCombatUnlock = true;
+
+	/**
+	 * 전투 중 미리 보이기 (2026-12-13): 잠긴 칸이 열리면 보일 이웃 칸을, 잠금 문이 닫혀 있는 전투 동안 한 틱에 한 칸씩 미리 보이게 한다.
+	 * 전투가 끝나는 순간 여러 칸을 한꺼번에 화면에 올리던 비용을 전투 중 여러 프레임에 나눈다. 필요할 때 짓기(bSpawnModulesOnDemand)일 때만.
+	 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Combat Lock", meta = (EditCondition = "bLockCellsDuringCombat"))
+	bool bPreRevealDuringCombat = true;
+
 	/** 잠금 문 클래스. 비우면 ADungeonDoorAct 기본 문 */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Combat Lock", meta = (EditCondition = "bLockCellsDuringCombat"))
 	TSoftClassPtr<ADungeonDoorAct> DoorClass;
@@ -369,6 +386,20 @@ public:
 	/** 필요할 때 짓기: 숨긴 채 미리 지을 칸을 한 틱에 최대 몇 개 스폰할지. 0이면 한 번에 모두 */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Combat Lock", meta = (ClampMin = "0", EditCondition = "bSpawnModulesOnDemand"))
 	int32 HiddenModuleSpawnsPerTick = 2;
+
+	/**
+	 * 오브젝트 풀 웜업 (2026-12-13 사용자 결정): 던전에 들어갈 때(로딩 화면 동안) 이 클래스들을 개수만큼 미리 만들어 풀에 둔다.
+	 * 칸 모듈·문·계단·귀환 지점·금 간 벽·표식·성소·적 등 IPoolableIntf를 구현한 클래스만 쓰인다. 모자라면 쓰는 순간 새로 만들어 풀에 더한다.
+	 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Pool")
+	TArray<FPoolWarmupEntry> PoolWarmup;
+
+	/**
+	 * 이펙트 예열 (2026-12-13 사용자 결정): 이 던전에서 쓰는 나이아가라(적 사망·타격·룬 효과·보스 연출 등).
+	 * 웜업 끝에 로딩 화면 아래에서 카메라 앞에 한 번 띄워(UObjectPoolDS::EffectPrewarmFrames) 처음 그릴 때의 끊김을 미리 치른다.
+	 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Pool")
+	TArray<TSoftObjectPtr<UNiagaraSystem>> PrewarmEffects;
 
 	/**
 	 * 이 던전의 임시 룬 3지선다 후보 풀 (M2-1). 룬 성소(풀을 따로 지정하지 않은 것)와 전투 보상이 쓴다.

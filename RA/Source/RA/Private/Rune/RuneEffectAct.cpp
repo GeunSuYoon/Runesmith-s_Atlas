@@ -1,4 +1,5 @@
 #include "Rune/RuneEffectAct.h"
+#include "Framework/RAProfiling.h"
 
 #include "AbilitySystemComponent.h"
 #include "AbilitySystemGlobals.h"
@@ -19,6 +20,7 @@ ARuneEffectAct::ARuneEffectAct()
 
 ARuneEffectAct* ARuneEffectAct::SpawnRuneEffect(UWorld* World, TSubclassOf<ARuneEffectAct> EffectClass, const FTransform& Transform, const FRuneEffectContext& Context)
 {
+	RA_PROFILE_SCOPE(RA_SpawnRuneEffect);
 	UAbilitySystemComponent* SourceASC = Context.SourceASC.Get();
 	if (!World || !EffectClass || EffectClass->HasAnyClassFlags(CLASS_Abstract) || !SourceASC)
 	{

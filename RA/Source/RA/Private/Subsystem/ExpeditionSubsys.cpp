@@ -1,4 +1,6 @@
 #include "Subsystem/ExpeditionSubsys.h"
+#include "Framework/RAProfiling.h"
+#include "Subsystem/LoadingScreenSubsys.h"
 
 #include "Component/InventoryComp.h"
 #include "Component/RuneCombatComp.h"
@@ -9,6 +11,8 @@
 #include "Data/TownDS.h"
 #include "Engine/GameInstance.h"
 #include "Engine/World.h"
+#include "HAL/PlatformTime.h"
+#include "UObject/UObjectGlobals.h"
 #include "GameFramework/Pawn.h"
 #include "Kismet/GameplayStatics.h"
 #include "Subsystem/DungeonSubsys.h"
@@ -56,6 +60,7 @@ namespace
 void UExpeditionSubsys::Initialize(FSubsystemCollectionBase& Collection)
 {
 	Super::Initialize(Collection);
+	PostLoadMapHandle = FCoreUObjectDelegates::PostLoadMapWithWorld.AddUObject(this, &UExpeditionSubsys::HandlePostLoadMap);
 
 	if (!TownState.bInitialized)
 	{
@@ -410,6 +415,62 @@ int32 UExpeditionSubsys::GetQuestReward(const UDungeonDefinitionDA* Dungeon, con
 	return 0;
 }
 
+void UExpeditionSubsys::Deinitialize()
+{
+	FCoreUObjectDelegates::PostLoadMapWithWorld.Remove(PostLoadMapHandle);
+	PreloadedTownWorld = nullptr;
+	Super::Deinitialize();
+}
+
+void UExpeditionSubsys::PreloadTownLevel()
+{
+	if (GIsEditor || bTownPreloadRequested || PreloadedTownWorld || !IsExpeditionActive())
+	{
+		return;
+	}
+	const TSoftObjectPtr<UWorld>& TownLevel = GetDefault<UExpeditionDS>()->TownLevel;
+	if (TownLevel.IsNull())
+	{
+		return;
+	}
+	const FString PackageName = TownLevel.GetLongPackageName();
+	if (FindPackage(nullptr, *PackageName))
+	{
+		return;
+	}
+
+	bTownPreloadRequested = true;
+	TownPreloadStartTime = FPlatformTime::Seconds();
+	RA_PROFILE_MARK(TEXT("RA TownPreloadBegin"));
+	// 월드 종류는 Inactive로 둔다(기본값). Game으로 두면 던전을 떠날 때 엔진이 "정리되지 않은 옛 월드"로 본다.
+	// 거점을 열 때 LoadMap이 Game으로 바꾼다.
+	LoadPackageAsync(PackageName, FLoadPackageAsyncDelegate::CreateUObject(this, &UExpeditionSubsys::HandleTownPreloaded));
+}
+
+void UExpeditionSubsys::HandleTownPreloaded(const FName& PackageName, UPackage* Package, EAsyncLoadingResult::Type Result)
+{
+	if (!bTownPreloadRequested)
+	{
+		// 그사이 거점이 열렸다. 잡지 않는다.
+		return;
+	}
+	bTownPreloadRequested = false;
+	PreloadedTownWorld = Package && Result == EAsyncLoadingResult::Succeeded ? UWorld::FindWorldInPackage(Package) : nullptr;
+	RA_PROFILE_MARK(TEXT("RA TownPreloadEnd"));
+	UE_LOG(LogExpedition, Log, TEXT("거점 미리 불러오기 %s: %.0fms"), PreloadedTownWorld ? TEXT("끝") : TEXT("실패"), (FPlatformTime::Seconds() - TownPreloadStartTime) * 1000.0);
+}
+
+void UExpeditionSubsys::HandlePostLoadMap(UWorld* LoadedWorld)
+{
+	// 거점이 열렸으면 엔진이 그 월드를 쓰고 있으니 놓는다. 거점을 떠날 때까지 잡고 있으면 옛 월드 정리 검사에 걸린다.
+	const FString TownPackage = GetDefault<UExpeditionDS>()->TownLevel.GetLongPackageName();
+	if (LoadedWorld && LoadedWorld->GetOutermost()->GetName() == TownPackage)
+	{
+		PreloadedTownWorld = nullptr;
+		bTownPreloadRequested = false;
+	}
+}
+
 bool UExpeditionSubsys::OpenLevel(const TSoftObjectPtr<UWorld>& Level) const
 {
 	if (Level.IsNull())
@@ -418,7 +479,22 @@ bool UExpeditionSubsys::OpenLevel(const TSoftObjectPtr<UWorld>& Level) const
 		return false;
 	}
 
-	UGameplayStatics::OpenLevelBySoftObjectPtr(GetGameInstance(), Level);
+	// 로딩 화면이 덮은 뒤 연다(2026-12-13). 위젯 클래스가 없으면 바로 연다.
+	UGameInstance* GameInstance = GetGameInstance();
+	TWeakObjectPtr<UGameInstance> WeakGameInstance = GameInstance;
+	auto Open = [WeakGameInstance, Level]()
+	{
+		if (UGameInstance* GI = WeakGameInstance.Get())
+		{
+			RA_PROFILE_MARK(TEXT("RA OpenLevel %s"), *Level.GetAssetName());
+			UGameplayStatics::OpenLevelBySoftObjectPtr(GI, Level);
+		}
+	};
+	ULoadingScreenSubsys* Loading = GameInstance ? GameInstance->GetSubsystem<ULoadingScreenSubsys>() : nullptr;
+	if (!Loading || !Loading->BeginLoading(Open))
+	{
+		Open();
+	}
 	return true;
 }
 

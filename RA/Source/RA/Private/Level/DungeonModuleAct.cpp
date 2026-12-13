@@ -46,6 +46,15 @@ void ADungeonModuleAct::BuildModule(const FDungeonCell& InCell, float InCellSize
 {
 	Cell = InCell;
 	CellSize = InCellSize;
+	BeginReuse();
+	BuildCellContents(bFillCrackedWalls, false);
+	HideUnusedComponents();
+	OnModuleBuilt();
+}
+
+void ADungeonModuleAct::BuildCellContents(bool bFillCrackedWalls, bool bInWarmupAllProps)
+{
+	bWarmupAllProps = bInWarmupAllProps;
 
 	const FLinearColor* FloorColor = FloorColors.Find(Cell.Role);
 	AddBox(FloorMesh, FVector(0.f, 0.f, -FloorThickness * 0.5f), FVector(CellSize, CellSize, FloorThickness), FloorColor ? *FloorColor : FLinearColor::Gray, FloorMaterial);
@@ -67,7 +76,133 @@ void ADungeonModuleAct::BuildModule(const FDungeonCell& InCell, float InCellSize
 	}
 
 	BuildProps();
-	OnModuleBuilt();
+	bWarmupAllProps = false;
+}
+
+void ADungeonModuleAct::OnPoolWarmup_Implementation()
+{
+	// 가장 많은 컴포넌트가 필요한 두 모양을 한 번씩 지어 컴포넌트를 미리 만든다:
+	// 네 변이 막힌 칸(벽 장식 최대) + 네 변이 금 간 벽인 칸(벽 조각 최대). 꺼낼 때 BuildModule이 다시 쓴다.
+	const float WarmupCellSize = CellSize > 0.f ? CellSize : 1600.f;
+	FDungeonCell WarmupCell;
+	WarmupCell.Role = EDungeonCellRole::Chamber;
+	WarmupCell.Edges.Init(EDungeonEdge::Wall, 4);
+	Cell = WarmupCell;
+	CellSize = WarmupCellSize;
+	BeginReuse();
+	BuildCellContents(true, true);
+
+	WarmupCell.Edges.Init(EDungeonEdge::CrackedWall, 4);
+	Cell = WarmupCell;
+	BeginReuse();
+	BuildCellContents(true, false);
+
+	// 두 번 다 쓴 컴포넌트는 남기고, 웜업이 끝나면 모두 숨긴다(OnPoolReleased).
+	BeginReuse();
+	HideUnusedComponents();
+}
+
+void ADungeonModuleAct::OnPoolReleased_Implementation()
+{
+	BeginReuse();
+	HideUnusedComponents();
+}
+
+void ADungeonModuleAct::BeginReuse()
+{
+	UsedBoxes = 0;
+	UsedPropMeshes = 0;
+	UsedEffects = 0;
+	UsedLights = 0;
+}
+
+void ADungeonModuleAct::HideUnusedComponents()
+{
+	for (int32 Index = UsedBoxes; Index < BoxComponents.Num(); ++Index)
+	{
+		if (UStaticMeshComponent* Comp = BoxComponents[Index])
+		{
+			Comp->SetVisibility(false);
+			Comp->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		}
+	}
+	for (int32 Index = UsedPropMeshes; Index < PropMeshComponents.Num(); ++Index)
+	{
+		if (UStaticMeshComponent* Comp = PropMeshComponents[Index])
+		{
+			Comp->SetVisibility(false);
+		}
+	}
+	for (int32 Index = UsedEffects; Index < EffectComponents.Num(); ++Index)
+	{
+		if (UNiagaraComponent* Comp = EffectComponents[Index])
+		{
+			Comp->Deactivate();
+			Comp->SetVisibility(false);
+		}
+	}
+	for (int32 Index = UsedLights; Index < LightComponents.Num(); ++Index)
+	{
+		if (UPointLightComponent* Comp = LightComponents[Index])
+		{
+			Comp->SetVisibility(false);
+		}
+	}
+}
+
+UStaticMeshComponent* ADungeonModuleAct::TakeMeshComponent(TArray<TObjectPtr<UStaticMeshComponent>>& Pool, int32& Used)
+{
+	if (Pool.IsValidIndex(Used) && Pool[Used])
+	{
+		UStaticMeshComponent* Comp = Pool[Used++];
+		Comp->AttachToComponent(Root, FAttachmentTransformRules::KeepRelativeTransform);
+		Comp->SetVisibility(true);
+		return Comp;
+	}
+
+	UStaticMeshComponent* Comp = NewObject<UStaticMeshComponent>(this);
+	Comp->SetupAttachment(Root);
+	Comp->RegisterComponent();
+	AddInstanceComponent(Comp);
+	Pool.SetNum(FMath::Max(Pool.Num(), Used + 1));
+	Pool[Used++] = Comp;
+	return Comp;
+}
+
+UNiagaraComponent* ADungeonModuleAct::TakeEffectComponent()
+{
+	if (EffectComponents.IsValidIndex(UsedEffects) && EffectComponents[UsedEffects])
+	{
+		UNiagaraComponent* Comp = EffectComponents[UsedEffects++];
+		Comp->SetVisibility(true);
+		return Comp;
+	}
+	UNiagaraComponent* Comp = NewObject<UNiagaraComponent>(this);
+	Comp->SetupAttachment(Root);
+	Comp->SetAutoActivate(false);
+	Comp->RegisterComponent();
+	AddInstanceComponent(Comp);
+	EffectComponents.SetNum(FMath::Max(EffectComponents.Num(), UsedEffects + 1));
+	EffectComponents[UsedEffects++] = Comp;
+	return Comp;
+}
+
+UPointLightComponent* ADungeonModuleAct::TakeLightComponent()
+{
+	if (LightComponents.IsValidIndex(UsedLights) && LightComponents[UsedLights])
+	{
+		UPointLightComponent* Comp = LightComponents[UsedLights++];
+		Comp->SetVisibility(true);
+		return Comp;
+	}
+	UPointLightComponent* Comp = NewObject<UPointLightComponent>(this);
+	Comp->SetupAttachment(Root);
+	Comp->SetCastShadows(false);
+	Comp->RegisterComponent();
+	AddInstanceComponent(Comp);
+	LightComponents.SetNum(FMath::Max(LightComponents.Num(), UsedLights + 1));
+	LightComponents[UsedLights++] = Comp;
+	return Comp;
 }
 
 void ADungeonModuleAct::BuildSide(EDungeonDir Dir, bool bFillCrackedWalls)
@@ -116,13 +251,15 @@ UStaticMeshComponent* ADungeonModuleAct::AddBox(UStaticMesh* Mesh, const FVector
 		return nullptr;
 	}
 
-	UStaticMeshComponent* MeshComp = NewObject<UStaticMeshComponent>(this);
-	MeshComp->SetupAttachment(Root);
+	// 다시 쓰는 컴포넌트는 지난 쓰임새(천장 등)의 설정을 처음 값으로 되돌린다.
+	static const FName DefaultProfile = GetDefault<UStaticMeshComponent>()->GetCollisionProfileName();
+	UStaticMeshComponent* MeshComp = TakeMeshComponent(BoxComponents, UsedBoxes);
 	MeshComp->SetStaticMesh(Mesh);
-	MeshComp->SetRelativeLocation(Center);
+	MeshComp->SetRelativeLocationAndRotation(Center, FRotator::ZeroRotator);
 	MeshComp->SetRelativeScale3D(Size / CubeMeshSize);
-	MeshComp->RegisterComponent();
-	AddInstanceComponent(MeshComp);
+	MeshComp->SetCollisionProfileName(DefaultProfile);
+	MeshComp->SetCastShadow(true);
+	MeshComp->SetCanEverAffectNavigation(true);
 
 	if (OverrideMaterial)
 	{
@@ -130,9 +267,13 @@ UStaticMeshComponent* ADungeonModuleAct::AddBox(UStaticMesh* Mesh, const FVector
 	}
 	else if (BaseMaterial)
 	{
-		UMaterialInstanceDynamic* Mid = UMaterialInstanceDynamic::Create(BaseMaterial, MeshComp);
+		UMaterialInstanceDynamic* Mid = Cast<UMaterialInstanceDynamic>(MeshComp->GetMaterial(0));
+		if (!Mid || Mid->Parent != BaseMaterial)
+		{
+			Mid = UMaterialInstanceDynamic::Create(BaseMaterial, MeshComp);
+			MeshComp->SetMaterial(0, Mid);
+		}
 		Mid->SetVectorParameterValue(ColorParamName, Color);
-		MeshComp->SetMaterial(0, Mid);
 	}
 	return MeshComp;
 }
@@ -163,16 +304,17 @@ void ADungeonModuleAct::BuildProps()
 		{
 			continue;
 		}
-		if (!Prop.Roles.IsEmpty() && !Prop.Roles.Contains(Cell.Role))
+		if (!bWarmupAllProps && !Prop.Roles.IsEmpty() && !Prop.Roles.Contains(Cell.Role))
 		{
 			continue;
 		}
-		if (Stream.FRand() > Prop.Chance)
+		if (Stream.FRand() > Prop.Chance && !bWarmupAllProps)
 		{
 			continue;
 		}
 
-		const int32 Count = Stream.RandRange(FMath::Min(Prop.MinCount, Prop.MaxCount), FMath::Max(Prop.MinCount, Prop.MaxCount));
+		const int32 RandomCount = Stream.RandRange(FMath::Min(Prop.MinCount, Prop.MaxCount), FMath::Max(Prop.MinCount, Prop.MaxCount));
+		const int32 Count = bWarmupAllProps ? FMath::Max(Prop.MinCount, Prop.MaxCount) : RandomCount;
 		for (int32 Index = 0; Index < Count; ++Index)
 		{
 			FVector Location = FVector::ZeroVector;
@@ -234,15 +376,12 @@ void ADungeonModuleAct::SpawnProp(const FDungeonModuleProp& Prop, const FVector&
 	USceneComponent* Anchor = Root;
 	if (Prop.Mesh)
 	{
-		UStaticMeshComponent* MeshComp = NewObject<UStaticMeshComponent>(this);
-		MeshComp->SetupAttachment(Root);
+		UStaticMeshComponent* MeshComp = TakeMeshComponent(PropMeshComponents, UsedPropMeshes);
 		MeshComp->SetStaticMesh(Prop.Mesh);
 		MeshComp->SetRelativeLocationAndRotation(Location, Rotation);
 		MeshComp->SetRelativeScale3D(FVector(Scale));
 		MeshComp->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 		MeshComp->SetCanEverAffectNavigation(false);
-		MeshComp->RegisterComponent();
-		AddInstanceComponent(MeshComp);
 		Anchor = MeshComp;
 	}
 
@@ -250,39 +389,35 @@ void ADungeonModuleAct::SpawnProp(const FDungeonModuleProp& Prop, const FVector&
 	const FTransform PropTransform(Rotation, Location, FVector(Scale));
 	auto PlaceChild = [&](USceneComponent* Child, const FVector& LocalOffset)
 	{
+		Child->AttachToComponent(Anchor, FAttachmentTransformRules::KeepRelativeTransform);
 		if (Anchor == Root)
 		{
-			Child->SetupAttachment(Root);
-			Child->SetRelativeLocation(PropTransform.TransformPosition(LocalOffset));
-			Child->SetRelativeRotation(Rotation);
+			Child->SetRelativeLocationAndRotation(PropTransform.TransformPosition(LocalOffset), Rotation);
 		}
 		else
 		{
-			Child->SetupAttachment(Anchor);
-			Child->SetRelativeLocation(LocalOffset);
+			Child->SetRelativeLocationAndRotation(LocalOffset, FRotator::ZeroRotator);
 		}
 	};
 
 	if (Prop.Effect)
 	{
-		UNiagaraComponent* EffectComp = NewObject<UNiagaraComponent>(this);
-		EffectComp->SetAsset(Prop.Effect);
+		UNiagaraComponent* EffectComp = TakeEffectComponent();
+		if (EffectComp->GetAsset() != Prop.Effect)
+		{
+			EffectComp->SetAsset(Prop.Effect);
+		}
 		PlaceChild(EffectComp, Prop.EffectOffset);
 		EffectComp->SetRelativeScale3D(Prop.EffectScale);
-		EffectComp->RegisterComponent();
-		AddInstanceComponent(EffectComp);
 		EffectComp->Activate(true);
 	}
 
 	if (Prop.LightIntensity > 0.f)
 	{
-		UPointLightComponent* LightComp = NewObject<UPointLightComponent>(this);
+		UPointLightComponent* LightComp = TakeLightComponent();
 		PlaceChild(LightComp, Prop.LightOffset);
 		LightComp->SetIntensity(Prop.LightIntensity);
 		LightComp->SetAttenuationRadius(Prop.LightRadius);
 		LightComp->SetLightColor(Prop.LightColor);
-		LightComp->SetCastShadows(false);
-		LightComp->RegisterComponent();
-		AddInstanceComponent(LightComp);
 	}
 }

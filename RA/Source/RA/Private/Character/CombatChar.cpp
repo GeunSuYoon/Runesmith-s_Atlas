@@ -46,14 +46,7 @@ void ACombatChar::InitializeAbilitySystem()
 
 	AbilitySystemComp->InitAbilityActorInfo(this, this);
 	AbilitySystemComp->AddLooseGameplayTags(DefaultOwnedTags);
-
-	if (InitStatsTable)
-	{
-		const float OldShield = StatAttrSet->GetShield();
-		AbilitySystemComp->InitStats(UStatAttrSet::StaticClass(), InitStatsTable);
-		// InitStats는 테이블 값을 직접 써서 속성 변경 콜백을 거치지 않는다.
-		StatAttrSet->PostAttributeChange(UStatAttrSet::GetShieldAttribute(), OldShield, StatAttrSet->GetShield());
-	}
+	InitializeStats();
 
 	for (const TSubclassOf<UGameplayAbility>& AbilityClass : StartupAbilities)
 	{
@@ -63,19 +56,7 @@ void ACombatChar::InitializeAbilitySystem()
 		}
 	}
 
-	FGameplayEffectContextHandle Context = AbilitySystemComp->MakeEffectContext();
-	Context.AddSourceObject(this);
-	for (const TSubclassOf<UGameplayEffect>& EffectClass : StartupEffects)
-	{
-		if (EffectClass)
-		{
-			const FGameplayEffectSpecHandle Spec = AbilitySystemComp->MakeOutgoingSpec(EffectClass, 1.f, Context);
-			if (Spec.IsValid())
-			{
-				AbilitySystemComp->ApplyGameplayEffectSpecToSelf(*Spec.Data.Get());
-			}
-		}
-	}
+	ApplyStartupEffects();
 
 	// Damage 실행 문맥은 Damage 변경에서 소비되므로, 방어막을 뚫은 피해의 공격자는 체력 반영 전에 기록한다.
 	AbilitySystemComp->GetGameplayAttributeValueChangeDelegate(UStatAttrSet::GetDamageAttribute())
@@ -105,6 +86,70 @@ void ACombatChar::InitializeAbilitySystem()
 	{
 		AbilitySystemComp->RegisterGameplayTagEvent(Tag, EGameplayTagEventType::NewOrRemoved)
 			.AddUObject(this, &ACombatChar::OnMoveBlockedTagChanged);
+	}
+	bMoveBlocked = AbilitySystemComp->HasAnyMatchingGameplayTags(MoveBlockedTags);
+	ApplyWalkSpeed();
+}
+
+void ACombatChar::InitializeStats()
+{
+	if (InitStatsTable)
+	{
+		const float OldShield = StatAttrSet->GetShield();
+		AbilitySystemComp->InitStats(UStatAttrSet::StaticClass(), InitStatsTable);
+		// InitStats는 테이블 값을 직접 써서 속성 변경 콜백을 거치지 않는다.
+		StatAttrSet->PostAttributeChange(UStatAttrSet::GetShieldAttribute(), OldShield, StatAttrSet->GetShield());
+	}
+}
+
+void ACombatChar::ApplyStartupEffects()
+{
+	FGameplayEffectContextHandle Context = AbilitySystemComp->MakeEffectContext();
+	Context.AddSourceObject(this);
+	for (const TSubclassOf<UGameplayEffect>& EffectClass : StartupEffects)
+	{
+		if (EffectClass)
+		{
+			const FGameplayEffectSpecHandle Spec = AbilitySystemComp->MakeOutgoingSpec(EffectClass, 1.f, Context);
+			if (Spec.IsValid())
+			{
+				AbilitySystemComp->ApplyGameplayEffectSpecToSelf(*Spec.Data.Get());
+			}
+		}
+	}
+}
+
+void ACombatChar::ResetCombatStateForPool()
+{
+	if (!AbilitySystemComp)
+	{
+		return;
+	}
+
+	AbilitySystemComp->CancelAllAbilities();
+	AbilitySystemComp->RemoveActiveEffects(FGameplayEffectQuery());
+
+	// 사망·경직·무적 등 루스 태그를 모두 지우고 기본 태그만 다시 붙인다.
+	FGameplayTagContainer OwnedTags;
+	AbilitySystemComp->GetOwnedGameplayTags(OwnedTags);
+	for (const FGameplayTag& Tag : OwnedTags)
+	{
+		AbilitySystemComp->SetLooseGameplayTagCount(Tag, 0);
+	}
+	AbilitySystemComp->AddLooseGameplayTags(DefaultOwnedTags);
+
+	AbilitySystemComp->SetNumericAttributeBase(UStatAttrSet::GetShieldAttribute(), 0.f);
+	InitializeStats();
+	ApplyStartupEffects();
+
+	LastDamageInstigator.Reset();
+	if (HitReactComp)
+	{
+		HitReactComp->ResetReactState();
+	}
+	if (StatAttrSet->GetMoveSpeed() > 0.f)
+	{
+		BaseWalkSpeed = StatAttrSet->GetMoveSpeed();
 	}
 	bMoveBlocked = AbilitySystemComp->HasAnyMatchingGameplayTags(MoveBlockedTags);
 	ApplyWalkSpeed();

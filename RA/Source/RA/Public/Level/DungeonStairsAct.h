@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
 #include "Interface/InteractIntf.h"
+#include "Interface/PoolableIntf.h"
 #include "DungeonStairsAct.generated.h"
 
 class USphereComponent;
@@ -15,11 +16,13 @@ class UStaticMeshComponent;
  * 기본 모습은 바닥에 깐 색 판(충돌 없음)이다. 메시는 이 클래스를 상속한 블루프린트에서 바꾸고 던전 정의의 StairsClass에 넣는다.
  */
 UCLASS(Blueprintable)
-class RA_API ADungeonStairsAct : public AActor, public IInteractIntf
+class RA_API ADungeonStairsAct : public AActor, public IInteractIntf, public IPoolableIntf
 {
 	GENERATED_BODY()
 
 public:
+	// IPoolableIntf (2026-12-13): 던전 풀에서 다시 쓴다
+
 	ADungeonStairsAct();
 
 	/** 스폰 직후 부른다. bDown이면 내려가는 계단 */
@@ -30,6 +33,9 @@ public:
 
 	UFUNCTION(BlueprintPure, Category = "Stairs")
 	int32 GetTargetFloor() const { return TargetFloor; }
+
+	/** 다른 층에서 이 계단으로 도착할 때 플레이어를 둘 자리(바닥 높이)와 방향. ArrivalOffset·ArrivalYaw를 계단 기준으로 적용한다 */
+	FTransform GetArrivalTransform() const;
 
 	// IInteractIntf
 	virtual bool CanInteract_Implementation(APawn* InstigatorPawn) const override;
@@ -56,6 +62,14 @@ protected:
 
 	UPROPERTY(EditDefaultsOnly, Category = "Stairs")
 	FLinearColor UpColor = FLinearColor(0.2f, 0.65f, 0.6f);
+
+	/** 도착 자리: 계단 기준 위치(바닥 높이, 0이면 계단 판 가운데) */
+	UPROPERTY(EditDefaultsOnly, Category = "Stairs|Arrival")
+	FVector ArrivalOffset = FVector::ZeroVector;
+
+	/** 도착했을 때 바라볼 방향: 계단 방향 기준 Yaw(도) */
+	UPROPERTY(EditDefaultsOnly, Category = "Stairs|Arrival")
+	float ArrivalYaw = 0.f;
 
 private:
 	void ApplyColor();

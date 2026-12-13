@@ -1,4 +1,5 @@
 #include "Framework/RAPC.h"
+#include "Framework/RAProfiling.h"
 #include "Subsystem/CinematicSubsys.h"
 #include "Widget/SystemMenuWdgt.h"
 
@@ -31,6 +32,7 @@
 #include "Subsystem/DungeonSubsys.h"
 #include "Subsystem/ExpeditionSubsys.h"
 #include "Subsystem/GameOptionSubsys.h"
+#include "Subsystem/LoadingScreenSubsys.h"
 #include "Subsystem/QuestSubsys.h"
 #include "Subsystem/TutorialSubsys.h"
 #include "Widget/QuestCompleteWdgt.h"
@@ -84,6 +86,12 @@ void ARAPC::OnLook(const FInputActionValue& Value)
 	SetControlRotation(Rotation);
 }
 
+bool ARAPC::IsInputLocked() const
+{
+	// 로딩 화면이 덮는 동안에도 잠근다(2026-12-13)
+	return bPawnDead || bCinematicPlaying || ULoadingScreenSubsys::IsInputBlocked(this);
+}
+
 bool ARAPC::IsCursorScreenOpen() const
 {
 	return (MapWidget && MapWidget->IsInViewport()) || IsFacilityOpen() || IsReportOpen() || QuestCompleteWidget
@@ -92,6 +100,7 @@ bool ARAPC::IsCursorScreenOpen() const
 
 void ARAPC::BeginPlay()
 {
+	RA_PROFILE_SCOPE(RA_PCBeginPlay);
 	Super::BeginPlay();
 	if (IsLocalController())
 	{

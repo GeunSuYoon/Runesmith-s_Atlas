@@ -58,6 +58,12 @@ void UHitReactComp::EndPlay(const EEndPlayReason::Type EndPlayReason)
 	}
 	DamagedHandle.Reset();
 
+	ResetReactState();
+	Super::EndPlay(EndPlayReason);
+}
+
+void UHitReactComp::ResetReactState()
+{
 	if (UWorld* World = GetWorld())
 	{
 		World->GetTimerManager().ClearTimer(StaggerTimer);
@@ -73,7 +79,6 @@ void UHitReactComp::EndPlay(const EEndPlayReason::Type EndPlayReason)
 			Movement->RemoveRootMotionSource(HitReactPushName);
 		}
 	}
-	Super::EndPlay(EndPlayReason);
 }
 
 void UHitReactComp::OnDamaged(const FGameplayEventData* Payload)

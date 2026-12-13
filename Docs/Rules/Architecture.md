@@ -50,7 +50,7 @@
 | :--- | :--- |
 | 구성 | `UDungeonDefinitionDA::Floors`(`FDungeonFloorDef`: 이름, 격자 프리셋 테이블(비우면 던전 기본), 필수·선택 표식 여부, 보스층 표시)에 위층부터 넣는다. 비어 있으면 1개 층 던전. 옛 광산 = 1층·2층(`DT_Dungeon_OldMine_GridPreset`, 4×4) + 보스층(`DT_Dungeon_OldMine_BossGridPreset`, 2×1: 입구 + 보스방). 격자 크기·칸 수는 CSV(`GridPreset.csv`·`BossGridPreset.csv`)에서 바꾼다. |
 | 시드 | 층 시드 = `GetFloorSeed(MapSeed, 층)`(1층은 MapSeed 그대로). 적·발견물은 `GetFloorSeed(RunSeed, 층)`. 같은 MapSeed면 모든 층이 같다. |
-| 계단 | 마지막 층이 아니면 입구·필수 칸을 뺀 칸 중 입구에서 가장 먼 칸이 아래층 계단 칸(`EDungeonCellRole::Exit`). 2층부터는 입구에 위층 계단. 계단은 `ADungeonStairsAct`(E → `RequestFloorChange`). |
+| 계단 | 마지막 층이 아니면 입구·필수 칸을 뺀 칸 중 입구에서 가장 먼 칸이 아래층 계단 칸(`EDungeonCellRole::Exit`). 2층부터는 입구에 위층 계단. 계단은 `ADungeonStairsAct`(E → `RequestFloorChange`). 층을 옮기면 플레이어를 도착한 층에서 떠나온 층으로 이어지는 계단 위(`ADungeonStairsAct::GetArrivalTransform`: 계단 기준 `ArrivalOffset`·`ArrivalYaw`, 기본 = 계단 판 가운데·계단 방향)에 두고 카메라 방향도 맞춘다(`UDungeonSubsys::MovePlayerToStairs`, 2026-12-13 사용자 요청). |
 | 월드 | 현재 층 하나만 짓는다. 층을 옮기면 다음 틱에 지우고 새 층을 지은 뒤 내려가면 입구, 올라가면 아래층 계단 칸에 플레이어를 둔다. 부순 금 간 벽은 층 기록(`OpenedWalls`)으로 기억해 다시 지을 때 통로로 둔다(보관 지도 재출정 때도 이어진다, 아래 "부순 금 간 벽은 지도에 남는다"). |
 | 기록 | `FDungeonMapRecord::Floors[층]`(방문 칸·조사 표식·부순 벽). 판매가는 전체 층 합산(`GetTotalVisitedCells`·`GetTotalSurveyedMarks`·`GetTotalOpenedWalls`). 지도 화면은 지어 본 층의 지형 사본(`FindFloorLayout`)으로 다른 층을 넘겨 본다. |
 | 귀환 | 귀환 지점은 1층 입구(M1-4). 필수 표식(경계석)은 2층. |
@@ -101,6 +101,7 @@ M1-3에서는 Tab 지도 화면 전체(지형·글자·배낭 자리)를 `Native
 | 대기 | `BuildFloor`가 `GeneratePlacements`의 적 배치를 칸별 `PendingEnemies`에 둔다(배치는 그대로 `RunSeed`로 정해진다). 적이 있는 칸의 발견물(룬 성소 등)과 표식은 `PendingRewards`에 두었다가 그 칸 잠금이 풀릴 때 스폰한다(2026-11-30 사용자 결정: 성소·표식은 전투를 끝낸 뒤 나타난다. 표식 배치는 그대로 `MapSeed`). 적이 없는 칸의 발견물은 바로 스폰. |
 | 잠금 | `UDungeonSubsys::Tick` → `UpdateCombatLock`: 플레이어 칸에 대기 적이 있고 플레이어가 네 변에서 모두 `LockInsetDistance` 이상 안쪽이면(통로에서 문에 끼지 않게) `LockCombatCell` → 통로 변마다 문(경계 중앙, 금 간 벽과 같은 자리) → 대기 적 스폰 → `OnCombatLockChanged(칸, true)`. 전투 중 그 칸의 금 간 벽을 부수면 그 틈에도 문을 세운다(`SetEdge`). |
 | 해제 | 매 틱 `UEnemyEncounterSubsys::GetAliveCount(현재 층, 칸)`가 0이면 `UnlockCombatCell` → 문 `OpenDoor`(BP `OnDoorOpened` 후 제거) → `OnCombatLockChanged(칸, false)`. 스폰된 적이 없으면 다음 틱에 바로 풀린다. |
+| 해제 나누기·미리 보이기 (2026-12-13) | `bStaggerCombatUnlock`(기본 true)면 `UnlockCombatCell`이 1프레임: 문은 닫힌 채 새 이웃 칸 보이기(`UpdateModuleStreaming`) → 2프레임: 잠금 문·봉쇄 문 열기 → 3프레임: 전투 후 발견물·표식·보스 귀환 지점과 `OnCombatLockChanged(false)`(`TickStagedUnlock`). `bPreRevealDuringCombat`(기본 true)면 잠겨 있는 동안 열리면 보일 이웃 칸을 한 틱에 한 칸씩 미리 보이게 한다(`PreRevealLockedNeighbor`, 닫힌 문 뒤라 화면에는 안 보임). 새 칸을 화면에 올리는 렌더 비용이 전투가 끝나는 한 프레임에 몰리지 않게 한다. |
 | 잠긴 동안 | `RequestFloorChange`가 거절한다(계단으로 못 나감). 긴급 귀환 부적은 쓸 수 있다(비상 탈출 아이템). |
 | 층 이동 | 층을 다시 지으면 잠금 상태와 대기 적을 버리고 다시 채운다. 단 이번 출정에서 전투를 끝낸 칸(`UnlockCombatCell` 때 기록)은 적을 다시 놓지 않고 그 칸의 발견물·표식을 바로 놓으며, 사용한 발견물(룬 성소)은 사용한 상태로 되살린다(2026-11-30 사용자 요청, `UDungeonSubsys::RunFloorStates`: 층별 끝낸 칸·사용한 배치 번호 `FDungeonPlacement::PlacementIndex`. 성소는 `NotifyPlacementUsed` → 다시 지을 때 `ARuneShrineAct::RestoreUsed`). 지도 기록과 따로 두어 재출정(새 RunSeed)에는 이어지지 않는다. |
 
@@ -493,6 +494,21 @@ Infinity Blade(전사·무기), Paragon Gruntling, Sketchfab 거미 에셋을 �
 | 레벨 빛 | `Lvl_OldMine`·테스트 035 레벨: 해(DirectionalLight) 6 → 0.15·푸른 색, SkyLight 1 → 0.08, 무한 범위 `PostProcessVolume`(`Dungeon_PostProcess`) 자동 노출 최소·최대 = 1.5(고정, 밝은 곳·어두운 곳에서 노출이 바뀌지 않게. 처음 −1은 실제 플레이에서 너무 밝았다), 로컬 노출 그림자·하이라이트 대비 1(어두운 곳을 끌어올리지 않게), 비네트 0.6. 밝기를 바꾸려면 이 볼륨의 노출 값(낮을수록 밝다)이나 등·횃불 세기를 고친다. 다른 테스트 레벨은 예전 밝기다. |
 | 장식 구조체 | `FDungeonModuleProp` 필드를 `EditAnywhere`로 바꿨다(배열 안 구조체를 에디터 스크립트로 고칠 수 있게. 소유 프로퍼티 `Props`는 그대로 `EditDefaultsOnly`). |
 
+### 던전 오브젝트 풀링과 로딩 화면 (2026-12-13, 사용자 결정, 테스트 036)
+
+층 이동·전투 칸 스폰 때 액터·컴포넌트 생성이 한 프레임에 몰리던 것을 줄이려고, 던전 액터를 지우지 않고 다시 쓴다. 맵·층을 옮길 때는 로딩 화면이 덮고 입력을 잠근다.
+
+| 항목 | 결정 |
+| :--- | :--- |
+| 풀 | `UObjectPoolSubsys`(월드 서브시스템, 게임 월드만). `IPoolableIntf`를 구현한 액터만 받는다(아니면 `ReleaseActor`가 그냥 지운다). 넣으면 `OnPoolReleased` → 숨김·충돌 끔·액터와 컴포넌트 틱 끔 → `UObjectPoolDS::StorageLocation`(기본 Z −100000)으로 옮긴다. 꺼내면 위치를 옮기고 충돌·보임·틱(클래스 기본값 `bStartWithTickEnabled`)을 되돌린 뒤 `OnPoolAcquired`. BeginPlay는 처음 만들 때 한 번만 돈다. 없으면 새로 만든다(모자란 만큼 풀이 커진다). 스위치 `UObjectPoolDS::bEnablePooling`(프로젝트 설정 > Game > Object Pool). 월드가 바뀌면 풀도 사라진다. |
+| 웜업 | `UDungeonDefinitionDA::PoolWarmup`(`FPoolWarmupEntry`: 액터 클래스 + 개수). `ADungeonGridAct::BeginPlay`가 `WarmupAsync`로 나눠 만든 뒤 `BuildDungeon`을 부른다(던전 레벨이 열린 직후, 로딩 화면 아래): 클래스를 먼저 비동기로 불러오고(`RequestAsyncLoad`) 다 오면 프레임마다 `UObjectPoolDS::WarmupFrameBudgetMs`(기본 4ms, 한 프레임 최소 하나)만큼 만든다. 로딩 화면은 웜업이 끝날 때까지(`IsWarmupPending`) 걷히지 않는다. `BuildDungeon` 안의 동기 `Warmup`은 이미 개수가 차 있어 아무것도 하지 않는다(그리드 액터 없이 지을 때만 쓰인다). 거점 레벨에서 만든 액터는 맵을 옮기면 사라지므로 던전 레벨에서 만든다. 웜업 중에는 `IsWarmingUp`이 true라 적이 칸 적 무리에 등록하지 않는다. 모듈은 `OnPoolWarmup`에서 네 변이 막힌 칸(장식 최대 개수, 확률·역할 무시)과 네 변이 금 간 벽인 칸을 한 번씩 지어 컴포넌트를 미리 만든다. |
+| 쓰는 곳 | `UDungeonSubsys::SpawnOrAcquire`(풀이 없으면 `SpawnActor` — 에디터 미리보기)로 칸 모듈·계단·귀환 지점·금 간 벽·문·표식·발견물·적을 놓고, 층을 지울 때·문이 열릴 때·벽이 부서질 때·적이 죽고 `DeathLifeSpan`이 지났을 때 `ReleaseOrDestroy`. 보스 소환(`UEnemySummonGA`)도 풀에서 꺼낸다. 이미 풀에 있는 액터는 `CellActors`·`EdgeWalls`의 보이기에서 건너뛴다. |
+| 칸 모듈 | `ADungeonModuleAct`는 바닥·벽·천장 상자, 장식 메시·나이아가라·점광원 컴포넌트를 지우지 않고 종류별 배열로 둔다. `BuildModule`이 필요한 만큼 앞에서부터 다시 쓰고(MID도 다시 씀) 남는 것은 숨긴다(상자는 충돌도 끔, 이펙트는 끔). |
+| 다시 쓸 때 초기화 | 문·계단·귀환 지점·표식은 스폰 직후 부르던 `Initialize*`가 그대로 상태를 정한다. 성소 = `bUsed` false·준비 색, 넣을 때 3지선다 구독 해제. 금 간 벽 = `bBroken`·경계 초기화 플래그 false, 받은 GE 제거. 적 = `ACombatChar::ResetCombatStateForPool`(어빌리티 취소, 모든 GE·루스 태그 제거 → `DefaultOwnedTags`·능력치 테이블·`StartupEffects` 다시, 방어막 0, 피격 반응 `UHitReactComp::ResetReactState`) → `ApplyEnemyData`(체력 = 최대) → 드롭·연출 기록·하수인·목표 초기화, 캡슐 응답(Pawn·Visibility)을 클래스 기본값으로, 메시 보임, 걷기 → 체력 바 다시 묶기 → 칸 적 무리 등록 → BT 다시 실행. 넣을 때 등록 해제·어빌리티 취소·BT 정지·몽타주 정지·이동 끔. 부여한 어빌리티는 그대로 둔다. |
+| 로딩 화면 | `ULoadingScreenSubsys`(게임 인스턴스). `BeginLoading(일)` → `UExpeditionDS::LoadingScreenClass`(`WBP_System_Loading`: 검은 배경 + "불러오는 중...") 위젯을 `LoadingFadeInTime` 동안 덮고 → 다 덮인 화면이 `LoadingCoverFrames` 프레임 그려진 뒤 일(맵 열기·층 짓기)을 실행 → 맵을 옮겼으면 새 맵이 열린 뒤 위젯을 다시 띄움 → `LoadingMinDuration` 뒤 입력을 풀고 `LoadingFadeOutTime` 동안 걷는다. 덮는 동안 `IsInputBlocked`이고 `ARAPC::IsInputLocked`가 이를 본다. 쓰는 곳: `UExpeditionSubsys::OpenLevel`(거점 → 던전, 던전 → 거점), `UDungeonSubsys` 층 이동(`RequestFloorChange` 다음 틱에 덮고 `BuildFloor`). 위젯 클래스가 비면 화면 없이 바로 옮긴다. |
+| 이펙트 예열 | `UDungeonDefinitionDA::PrewarmEffects`(나이아가라 소프트 참조 목록)를 웜업과 같이 비동기로 불러오고, 액터를 다 만든 뒤 로딩 화면 아래에서 카메라 앞(`UObjectPoolDS::EffectPrewarmDistance` 400cm)에 한 번씩 띄워 `EffectPrewarmFrames`(4)프레임 뒤 지운다. 처음 그릴 때의 셰이더(PSO) 컴파일·시스템 초기화를 플레이 중(첫 적 사망 등)이 아니라 로딩 화면 동안 치른다. 옛 광산 = 타격·흙 폭발 2종·폭발·벼락·임시 피드백 3종(8개). 새 이펙트를 던전에서 쓰면 이 목록에 더한다. |
+| 거점 미리 불러오기 | 던전을 다 지은 뒤 `ADungeonGridAct`가 `UExpeditionSubsys::PreloadTownLevel`을 불러 `UExpeditionDS::TownLevel` 패키지를 `LoadPackageAsync`로 미리 불러 월드를 잡아 둔다(`PreloadedTownWorld`). 귀환할 때 엔진 `LoadMap`이 메모리에 있는 패키지를 찾아 디스크 로드를 건너뛴다. 거점이 열리면(`PostLoadMapWithWorld`) 놓는다. 던전 레벨은 미리 불러오지 않는다(던전이 여러 개면 어느 것을 불러 둘지 알 수 없고 메모리를 차지한다, 사용자 결정). 에디터(PIE)에서는 하지 않는다. |
+
 ## 클래스 구조
 
 ### 상속 구조
@@ -549,7 +565,8 @@ UActorComponent
 └ UEquipmentComp (무기·방어구 적용·소켓 수, 본문 T023)  Component/EquipmentComp
 
 UInterface
-└ UInteractIntf / IInteractIntf (조사 키 E 대상)       Interface/InteractIntf
+├ UInteractIntf / IInteractIntf (조사 키 E 대상)       Interface/InteractIntf
+└ UPoolableIntf / IPoolableIntf (오브젝트 풀에서 다시 쓰는 액터) Interface/PoolableIntf
 
 UUserWidget
 ├ UDungeonMapWdgt (abstract, Tab 지도 화면, 바깥 정보 이벤트 갱신)   Widget/DungeonMapWdgt
@@ -646,14 +663,17 @@ UWorldSubsystem
 ├ UEnemyTelegraphSubsys (적 공격 경로 표시 스폰·제거)  Subsystem/EnemyTelegraphSubsys
 ├ UHitStopSubsys (전역 시간 배율 히트 스톱)            Subsystem/HitStopSubsys
 ├ UFeedbackSubsys (셰이크·나이아가라·사운드 피드백, 본문 T036) Subsystem/FeedbackSubsys
-└ UTutorialSubsys (훈련장 튜토리얼 진행, 본문 T037)     Subsystem/TutorialSubsys
+├ UTutorialSubsys (훈련장 튜토리얼 진행, 본문 T037)     Subsystem/TutorialSubsys
+└ UObjectPoolSubsys (던전 액터 오브젝트 풀·웜업)          Subsystem/ObjectPoolSubsys
 
 UGameInstanceSubsystem
 ├ UExpeditionSubsys (출정·귀환·지도 판매/보관·골드)   Subsystem/ExpeditionSubsys
 ├ UTownSubsys (거점 경제: 보관함·해금·제작·상점·준비물·룬 해금률, 본문 T026·T030) Subsystem/TownSubsys
 ├ USaveSubsys (자동 저장·불러오기, 슬롯 1개, 본문 T030)          Subsystem/SaveSubsys
 ├ UQuestSubsys (의뢰 진행·완료·의뢰 완료금)                       Subsystem/QuestSubsys
-└ UGameOptionSubsys (플레이어 옵션: 카메라 셰이크, GameUserSettings.ini) Subsystem/GameOptionSubsys
+├ UGameOptionSubsys (플레이어 옵션: 카메라 셰이크, GameUserSettings.ini) Subsystem/GameOptionSubsys
+├ ULoadingScreenSubsys (로딩 화면·입력 잠금: 맵 이동·층 이동) Subsystem/LoadingScreenSubsys
+└ UProfileRunSubsys (개발용 자동 프레임 측정 RA.ProfileRun, Shipping 제외) Subsystem/ProfileRunSubsys
 
 USaveGame
 └ URASG (저장 파일: FTownState + 정산 대기 지도)       Save/RASG
@@ -661,7 +681,8 @@ USaveGame
 UDeveloperSettings
 ├ UExpeditionDS (거점 레벨·출정 던전·시작 골드·보관함 크기)  Data/ExpeditionDS
 ├ UEquipmentDS (등급 테이블·새 게임 지급 장비, 본문 T023)    Data/EquipmentDS
-└ UTownDS (판매 비율·준비 칸·시작 해금 룬·시험 아이템)       Data/TownDS
+├ UTownDS (판매 비율·준비 칸·시작 해금 룬·시험 아이템)       Data/TownDS
+└ UObjectPoolDS (오브젝트 풀 스위치·보관 위치)               Data/ObjectPoolDS
 
 FTableRowBase
 ├ FDungeonGridPresetRow (격자 프리셋)               Data/DungeonDefinitionDA
@@ -857,6 +878,7 @@ UAttributeSet
 | `/Game/RA/Test/033_AttackMotion/*` | 테스트 033 | 망치 공격 모션·적 이름·적 다시 배치(위 결정): `Lvl_Test_AttackMotion`(`Lvl_Test_MeshFollow` 복제: 평지 방 5개 광산 적 5종 + 거대 거미, GameMode Override = `GM_Test_AttackMotion`), `GM_Test_AttackMotion`(`GM_Test_MeshFollow` 복제: `BP_PlayerChar`·`PC_Player`) |
 | `/Game/RA/Test/034_TownDressing/*` | 테스트 034 | 거점 꾸미기(위 결정): `Lvl_Test_TownDressing`(꾸민 `Lvl_Town` 복제, GameMode Override = `GM_Test_TownDressing`), `GM_Test_TownDressing`(`GM_Town` 복제: `BP_PlayerChar`·`PC_Player_Town`). 출정하면 `Lvl_OldMine`, 귀환하면 `Lvl_Town` |
 | `/Game/RA/Test/035_DungeonMarkers/*` | 테스트 035 | 성소·표식·계단·귀환 모습(위 결정): `Lvl_Test_DungeonMarkers`(`Lvl_Test_DungeonDressing` 복제, 무작위 MapSeed의 옛 광산, GameMode Override = `GM_Test_DungeonMarkers`), `GM_Test_DungeonMarkers`(`GM_Test_DungeonDressing` 복제: `BP_Test_WeaponSocket_Player`·`PC_Player`) |
+| `/Game/RA/Test/036_PoolLoading/*` | 테스트 036 | 오브젝트 풀링·로딩 화면(위 결정): `Lvl_Test_PoolLoading`(`Lvl_Town` 복제, GameMode Override = `GM_Test_PoolLoading`), `GM_Test_PoolLoading`(`GM_Town` 복제: `BP_PlayerChar`·`PC_Player_Town`). 출정하면 `Lvl_OldMine`, 귀환하면 `Lvl_Town`. 옛 광산 웜업 = `DA_Dungeon_OldMine.PoolWarmup`(모듈 16·문 24·금 간 벽 6·계단 2·귀환 2·표식 6·성소 3·광산 적 5종 4씩·거대 거미 1) |
 | `/Game/RA/Town/MI_Town_TrainingGround` | `M_Dungeon_WorldTiled` 인스턴스 | `MI_Dungeon_Wall` 복제, `Tint` (1.35, 1.1, 0.75), `TileSize` 350. 거점 훈련장 바닥판 |
 | `/Game/RA/Town/MI_Town_AnvilMetal` | `M_Dungeon_WorldTiled` 인스턴스 | `MI_Dungeon_Wall` 복제, `Tint` (0.16, 0.16, 0.18), `TileSize` 80, `Roughness` 0.3. 대장간 모루 |
 | `/Game/RA/Test/032_MeshFollow/*` | 테스트 032 | 겉모습 메시·적 뼈 고정(위 결정): `Lvl_Test_MeshFollow`(`Lvl_Test_EnemyNameplate` 복제: 평지 방 5개 광산 적 5종 + 거대 거미, GameMode Override = `GM_Test_MeshFollow`), `GM_Test_MeshFollow`(`GM_Test_EnemyNameplate` 복제: `BP_PlayerChar`·`PC_Player`) |
@@ -1013,6 +1035,11 @@ UAttributeSet
 | `UCombatHealthBarWdgt` | `Public/Widget/CombatHealthBarWdgt.h` | 체력 바(2026-12-03). `SetTarget(액터)` → 그 ASC의 Health·MaxHealth·Shield 변경에서만 `HealthBar`·`ShieldBar`(방어막 0이면 숨김)·`HealthText`(`HealthFormat`) 갱신. `NameText`(선택)는 `SetTarget` 때 대상이 `AEnemyChar`면 `GetEnemyDisplayName`(적 BP `DisplayName`, 2026-12-12 광산 5종에 한국어 이름), 아니면 숨김. `bFollowOwningPawn`(HUD: 소유 폰이 바뀌면 다시 묶음), `bHideWhenDead`(적). |
 | `UDamageNumberWdgt` | `Public/Widget/DamageNumberWdgt.h` | 피해 숫자 하나(2026-12-03). `Setup(월드 위치, 피해)` → 매 틱 화면 투영·위로 이동·끝에서 투명 → 스스로 제거. `ARAPC::ShowDamageNumber`(`DamageNumberClass`)가 만든다. |
 | `ATrainingDummyChar` | `Public/Character/TrainingDummyChar.h` | 훈련장 허수아비(M3-2). 피해 이벤트 뒤 `RegenDelay`초에 `RegenRatio`만큼 회복. |
+| `UObjectPoolSubsys` | `Public/Subsystem/ObjectPoolSubsys.h` | 던전 액터 오브젝트 풀(2026-12-13, 위 "던전 오브젝트 풀링과 로딩 화면"). `AcquireActor`·`Acquire<T>`·`ReleaseActor`·`ReleaseOrDestroy`(정적)·`Warmup`·`WarmupAsync`(프레임 예산으로 나눠 만들기)·`IsWarmupPending`·`IsWarmingUp`·`IsInPool`·`GetFreeCount`. 로그 `LogObjectPool`. |
+| (풀과 월드 순회) | 월드를 `TActorIterator`로 도는 곳(레이더 대상·표식 탐지, 연출 정지, 개발용 측정)은 `UObjectPoolSubsys::IsPooledActor`로 풀에서 쉬는 액터를 건너뛴다(2026-12-13: 쉬는 적이 레이더 가장자리 점으로 보이던 문제). 새로 월드를 순회하는 코드도 같이 건너뛴다. | |
+| `IPoolableIntf` | `Public/Interface/PoolableIntf.h` | 풀에서 다시 쓰는 액터. `OnPoolWarmup`(웜업으로 만든 직후)·`OnPoolAcquired`(꺼낸 뒤)·`OnPoolReleased`(넣기 전), 모두 BlueprintNativeEvent. 구현: `ADungeonModuleAct`·`ADungeonDoorAct`·`ADungeonStairsAct`·`ADungeonReturnAct`·`ADungeonMarkAct`·`ARuneShrineAct`·`ACrackedWallAct`·`AEnemyChar`. |
+| `ULoadingScreenSubsys` | `Public/Subsystem/LoadingScreenSubsys.h` | 로딩 화면(2026-12-13). `BeginLoading(일)`·`IsInputBlocked`·`IsLoading`·`OnLoadingFinished`. 맵 로드는 `PreLoadMap`·`PostLoadMapWithWorld`로 알아챈다. 수치는 `UExpeditionDS`의 `Loading*`. 로그 `LogLoadingScreen`. |
+| `UProfileRunSubsys` | `Public/Subsystem/ProfileRunSubsys.h` | 개발용 자동 측정(2026-12-13 사용자 요청). 콘솔 `RA.ProfileRun`이 입력 없이 출정 → 점광원 끄고 켜기 → 전투 칸 3곳(`UDungeonSubsys::GetNextPendingCombatCell` → `MovePlayerToCell`, 체력 0으로 처치) → 층 이동 5번 → 보스 체력 45%(연출) → 귀환 → `csvprofile stop` → 종료를 실제 시간에 맞춰 돌리고 단계마다 `PR <단계>` 표시를 남긴다. 측정 표시 매크로는 `Framework/RAProfiling.h`(`RA_PROFILE_SCOPE`·`RA_PROFILE_MARK`). 귀환 정산이 저장되므로 측정용 패키지에서만 쓴다. |
 | `URASG` | `Public/Save/RASG.h` | 저장 파일(M2-6). `SaveVersion`(현재 `CurrentVersion` 1), `TownState`, `PendingResult`. 로직 없음. |
 | `FRuneUnlockRow` | `Public/Data/RuneUnlockRow.h` | 룬 해금률 한 줄(M2-6). 행 이름 = 룬 에셋 이름, `ProgressPerReturn`(귀환 때 낀 룬 하나당 증가량 0~1). `UTownDS::RuneUnlockTable`. |
 | `UExpeditionReportWdgt` | `Public/Widget/ExpeditionReportWdgt.h` | 정산 결과창(M2-6, 본문 T031, `WBP_Town_Report`). `ShowReport(FExpeditionReport)`: 생존/구출 패널, 회수·소실 아이템 목록(`UTownItemEntryWdgt` 재사용), 제작식 해금 수, 룬 해금률 줄, 지도 소실, 잃은 장비·영구 룬, 망치 지급 안내. 문구 형식은 `EditDefaultsOnly`, 라벨은 WBP. 닫기 → `OnCloseRequested` → `ARAPC::CloseReportScreen`. |

@@ -1,4 +1,8 @@
 #include "Subsystem/DungeonSubsys.h"
+#include "GameFramework/Character.h"
+#include "Framework/RAProfiling.h"
+#include "Subsystem/ObjectPoolSubsys.h"
+#include "Subsystem/LoadingScreenSubsys.h"
 
 #include "AbilitySystemBlueprintLibrary.h"
 #include "AbilitySystemComponent.h"
@@ -17,6 +21,7 @@
 #include "Level/DungeonModuleAct.h"
 #include "Level/DungeonReturnAct.h"
 #include "Level/DungeonStairsAct.h"
+#include "EngineUtils.h"
 #include "Level/RuneShrineAct.h"
 #include "HAL/IConsoleManager.h"
 #include "Misc/Crc.h"
@@ -638,6 +643,15 @@ bool UDungeonSubsys::BuildDungeon(UDungeonDefinitionDA* InDefinition, int32 MapS
 bool UDungeonSubsys::BuildDungeonInternal(UDungeonDefinitionDA* InDefinition, int32 MapSeed, int32 InRunSeed, const FTransform& Origin,
 	const FDungeonMapRecord* CarriedRecord)
 {
+	RA_PROFILE_SCOPE(RA_BuildDungeon);
+	// 오브젝트 풀 웜업: 처음 지을 때 던전 정의의 목록만큼 미리 만든다(이미 있으면 모자란 만큼만).
+	if (InDefinition)
+	{
+		if (UObjectPoolSubsys* Pool = GetWorld() ? GetWorld()->GetSubsystem<UObjectPoolSubsys>() : nullptr)
+		{
+			Pool->Warmup(InDefinition->PoolWarmup);
+		}
+	}
 	// 호출자가 현재 던전 기록을 넘겨도 ClearDungeon 뒤에 그 기록을 쓸 수 있게 한다.
 	FDungeonMapRecord CurrentRecord;
 	if (CarriedRecord == &MapRecord)
@@ -706,6 +720,8 @@ bool UDungeonSubsys::BuildDungeonInternal(UDungeonDefinitionDA* InDefinition, in
 
 bool UDungeonSubsys::BuildFloor(int32 FloorIndex, bool bArriveAtExit)
 {
+	RA_PROFILE_SCOPE(RA_BuildFloor);
+	RA_PROFILE_MARK(TEXT("RA BuildFloor %d"), FloorIndex + 1);
 	if (!Definition)
 	{
 		return false;
@@ -835,7 +851,7 @@ AActor* UDungeonSubsys::SpawnReturnPoint(UWorld* World, const UDungeonDefinition
 
 	const ADungeonReturnAct* Defaults = ReturnClass->GetDefaultObject<ADungeonReturnAct>();
 	const FVector ReturnLocation = GridToWorld(Origin, InDefinition.CellSize, Coord) + Origin.TransformVector(Defaults->GetSpawnOffset());
-	return World->SpawnActor<ADungeonReturnAct>(ReturnClass, ReturnLocation, Origin.Rotator(), SpawnParams);
+	return SpawnOrAcquire(World, ReturnClass, FTransform(Origin.Rotator(), ReturnLocation), SpawnParams);
 }
 
 void UDungeonSubsys::SpawnBossReturnPointIfCleared()
@@ -923,6 +939,19 @@ void UDungeonSubsys::SpawnLayoutModules(UWorld* World, const UDungeonDefinitionD
 	}
 }
 
+AActor* UDungeonSubsys::SpawnOrAcquire(UWorld* World, UClass* ActorClass, const FTransform& Transform, const FActorSpawnParameters& SpawnParams)
+{
+	if (!World || !ActorClass)
+	{
+		return nullptr;
+	}
+	if (UObjectPoolSubsys* Pool = World->GetSubsystem<UObjectPoolSubsys>())
+	{
+		return Pool->AcquireActor(ActorClass, Transform, SpawnParams.SpawnCollisionHandlingOverride);
+	}
+	return World->SpawnActor<AActor>(ActorClass, Transform, SpawnParams);
+}
+
 ADungeonModuleAct* UDungeonSubsys::SpawnCellModule(UWorld* World, const UDungeonDefinitionDA& InDefinition, const FDungeonCell& Cell, const FTransform& Origin,
 	const FActorSpawnParameters& SpawnParams, bool bFillCrackedWalls)
 {
@@ -937,7 +966,7 @@ ADungeonModuleAct* UDungeonSubsys::SpawnCellModule(UWorld* World, const UDungeon
 		ModuleClass = InDefinition.Modules[Cell.ModuleIndex].ModuleClass;
 	}
 
-	ADungeonModuleAct* Module = World->SpawnActor<ADungeonModuleAct>(ModuleClass, GridToWorld(Origin, InDefinition.CellSize, Cell.Coord), Origin.Rotator(), SpawnParams);
+	ADungeonModuleAct* Module = Cast<ADungeonModuleAct>(SpawnOrAcquire(World, ModuleClass, FTransform(Origin.Rotator(), GridToWorld(Origin, InDefinition.CellSize, Cell.Coord)), SpawnParams));
 	if (Module)
 	{
 		Module->BuildModule(Cell, InDefinition.CellSize, bFillCrackedWalls);
@@ -965,7 +994,7 @@ void UDungeonSubsys::SpawnCellFixtures(UWorld* World, const UDungeonDefinitionDA
 		}
 		auto SpawnStairs = [&](bool bDown)
 		{
-			ADungeonStairsAct* Stairs = World->SpawnActor<ADungeonStairsAct>(StairsClass, GridToWorld(Origin, InDefinition.CellSize, Coord), Origin.Rotator(), SpawnParams);
+			ADungeonStairsAct* Stairs = Cast<ADungeonStairsAct>(SpawnOrAcquire(World, StairsClass, FTransform(Origin.Rotator(), GridToWorld(Origin, InDefinition.CellSize, Coord)), SpawnParams));
 			if (Stairs)
 			{
 				Stairs->InitializeStairs(bDown, InLayout.FloorIndex + (bDown ? 1 : -1));
@@ -1003,7 +1032,7 @@ AActor* UDungeonSubsys::SpawnCrackedWall(UWorld* World, UClass* CrackedWallClass
 	const FIntPoint Next = Coord + FDungeonLayout::DirOffset(Dir);
 	const FVector Location = (GridToWorld(Origin, InDefinition.CellSize, Coord) + GridToWorld(Origin, InDefinition.CellSize, Next)) * 0.5f;
 	const FRotator Rotation = Origin.Rotator() + FRotator(0.f, Dir == EDungeonDir::North ? 0.f : 90.f, 0.f);
-	AActor* Wall = World->SpawnActor<AActor>(CrackedWallClass, Location, Rotation, SpawnParams);
+	AActor* Wall = SpawnOrAcquire(World, CrackedWallClass, FTransform(Rotation, Location), SpawnParams);
 	if (ACrackedWallAct* CrackedWall = Cast<ACrackedWallAct>(Wall))
 	{
 		CrackedWall->InitializeEdge(Coord, Dir);
@@ -1039,12 +1068,17 @@ void UDungeonSubsys::SpawnModules()
 
 AActor* UDungeonSubsys::SpawnPlacement(const FDungeonPlacement& Placement)
 {
+	RA_PROFILE_SCOPE(RA_SpawnPlacement);
 	if (Placement.ActorClass.IsNull())
 	{
 		return nullptr;
 	}
 
-	UClass* ActorClass = Placement.ActorClass.LoadSynchronous();
+	UClass* ActorClass = nullptr;
+	{
+		RA_PROFILE_SCOPE(RA_SpawnPlacement_LoadClass);
+		ActorClass = Placement.ActorClass.LoadSynchronous();
+	}
 	if (!ActorClass)
 	{
 		return nullptr;
@@ -1056,7 +1090,7 @@ AActor* UDungeonSubsys::SpawnPlacement(const FDungeonPlacement& Placement)
 
 	FActorSpawnParameters SpawnParams;
 	SpawnParams.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButAlwaysSpawn;
-	AActor* Spawned = GetWorld()->SpawnActor<AActor>(ActorClass, Location, GridOrigin.Rotator(), SpawnParams);
+	AActor* Spawned = SpawnOrAcquire(GetWorld(), ActorClass, FTransform(GridOrigin.Rotator(), Location), SpawnParams);
 	if (Spawned)
 	{
 		SpawnedActors.Add(Spawned);
@@ -1095,14 +1129,14 @@ void UDungeonSubsys::DestroySpawnedActors()
 	{
 		if (IsValid(Module))
 		{
-			Module->Destroy();
+			UObjectPoolSubsys::ReleaseOrDestroy(Module);
 		}
 	}
 	for (AActor* Actor : SpawnedActors)
 	{
 		if (IsValid(Actor))
 		{
-			Actor->Destroy();
+			UObjectPoolSubsys::ReleaseOrDestroy(Actor);
 		}
 	}
 
@@ -1142,6 +1176,29 @@ bool UDungeonSubsys::MovePlayerToEntrance()
 	return MovePlayerToCell(Layout.EntranceCoord);
 }
 
+namespace
+{
+	/**
+	 * 층을 다시 지으면 폰이 서 있던 바닥 모듈이 풀에 들어갔다가 다른 칸으로 옮겨진다. 폰이 그 모듈을 바닥(Movement Base)으로
+	 * 기억한 채 순간 이동하면 다음 이동 갱신에서 바닥이 움직인 만큼 폰도 끌려가(칸 구석으로) 밀린다. 순간 이동 전에 바닥을 비운다.
+	 */
+	void TeleportPawn(APawn* Pawn, const FVector& Location, const FRotator* Facing)
+	{
+		if (ACharacter* Character = Cast<ACharacter>(Pawn))
+		{
+			Character->SetBase(static_cast<UPrimitiveComponent*>(nullptr));
+		}
+		if (Facing)
+		{
+			Pawn->SetActorLocationAndRotation(Location, *Facing, false, nullptr, ETeleportType::TeleportPhysics);
+		}
+		else
+		{
+			Pawn->SetActorLocation(Location, false, nullptr, ETeleportType::TeleportPhysics);
+		}
+	}
+}
+
 bool UDungeonSubsys::MovePlayerToCell(FIntPoint Coord)
 {
 	APawn* Pawn = UGameplayStatics::GetPlayerPawn(this, 0);
@@ -1150,8 +1207,41 @@ bool UDungeonSubsys::MovePlayerToCell(FIntPoint Coord)
 		return false;
 	}
 
-	const FVector Location = CellToWorld(Coord) + FVector(0.f, 0.f, Pawn->GetSimpleCollisionHalfHeight() + 5.f);
-	return Pawn->SetActorLocation(Location, false, nullptr, ETeleportType::TeleportPhysics);
+	TeleportPawn(Pawn, CellToWorld(Coord) + FVector(0.f, 0.f, Pawn->GetSimpleCollisionHalfHeight() + 5.f), nullptr);
+	return true;
+}
+
+bool UDungeonSubsys::MovePlayerToStairs(int32 FromFloor, FIntPoint FallbackCell)
+{
+	APawn* Pawn = UGameplayStatics::GetPlayerPawn(this, 0);
+	UWorld* World = GetWorld();
+	if (!Pawn || !World || !HasDungeon())
+	{
+		return false;
+	}
+
+	const UObjectPoolSubsys* Pool = World->GetSubsystem<UObjectPoolSubsys>();
+	for (TActorIterator<ADungeonStairsAct> It(World); It; ++It)
+	{
+		ADungeonStairsAct* Stairs = *It;
+		if (!IsValid(Stairs) || Stairs->GetTargetFloor() != FromFloor || (Pool && Pool->IsInPool(Stairs)))
+		{
+			continue;
+		}
+		const FTransform Arrival = Stairs->GetArrivalTransform();
+		const FVector Location = Arrival.GetLocation() + FVector(0.f, 0.f, Pawn->GetSimpleCollisionHalfHeight() + 5.f);
+		const FRotator Facing(0.f, Arrival.Rotator().Yaw, 0.f);
+		TeleportPawn(Pawn, Location, &Facing);
+		if (AController* Controller = Pawn->GetController())
+		{
+			FRotator Control = Controller->GetControlRotation();
+			Control.Yaw = Facing.Yaw;
+			Controller->SetControlRotation(Control);
+		}
+		return true;
+	}
+	UE_LOG(LogDungeon, Warning, TEXT("계단 도착: %d층에서 온 계단을 못 찾아 칸 (%d,%d)로"), FromFloor + 1, FallbackCell.X, FallbackCell.Y);
+	return MovePlayerToCell(FallbackCell);
 }
 
 bool UDungeonSubsys::RequestFloorChange(int32 NewFloorIndex)
@@ -1350,6 +1440,7 @@ ADungeonModuleAct* UDungeonSubsys::GetModuleAt(FIntPoint Coord) const
 void UDungeonSubsys::Tick(float DeltaTime)
 {
 	Super::Tick(DeltaTime);
+	CSV_CUSTOM_STAT_GLOBAL(RA_DungeonModules, Modules.Num(), ECsvCustomStatOp::Set);
 
 	if (!HasDungeon())
 	{
@@ -1357,17 +1448,38 @@ void UDungeonSubsys::Tick(float DeltaTime)
 	}
 
 	// 계단 이동은 상호작용 처리 중에 액터를 지우지 않도록 다음 틱에 한다.
-	if (PendingFloor != INDEX_NONE)
+	// 로딩 화면이 덮은 뒤 층을 바꾼다(2026-12-13). 덮는 동안에는 입력이 잠긴다.
+	if (PendingFloor != INDEX_NONE && !bFloorChangeLoading)
 	{
-		const int32 FromFloor = CurrentFloor;
 		const int32 ToFloor = PendingFloor;
 		PendingFloor = INDEX_NONE;
-		if (BuildFloor(ToFloor, ToFloor < FromFloor))
+		bFloorChangeLoading = true;
+		TWeakObjectPtr<UDungeonSubsys> WeakThis = this;
+		auto Change = [WeakThis, ToFloor]()
 		{
-			// 내려가면 그 층 입구, 올라가면 그 층의 아래층 계단 칸
-			MovePlayerToCell(ToFloor > FromFloor || !Layout.bHasExit ? Layout.EntranceCoord : Layout.ExitCoord);
-			UE_LOG(LogDungeon, Log, TEXT("층 이동: %d층 → %d층"), FromFloor + 1, ToFloor + 1);
+			UDungeonSubsys* Self = WeakThis.Get();
+			if (!Self)
+			{
+				return;
+			}
+			Self->bFloorChangeLoading = false;
+			const int32 FromFloor = Self->CurrentFloor;
+			if (Self->HasDungeon() && ToFloor != FromFloor && Self->BuildFloor(ToFloor, ToFloor < FromFloor))
+			{
+				// 내려가면 그 층 입구, 올라가면 그 층의 아래층 계단 칸
+				Self->MovePlayerToStairs(FromFloor, ToFloor > FromFloor || !Self->Layout.bHasExit ? Self->Layout.EntranceCoord : Self->Layout.ExitCoord);
+				UE_LOG(LogDungeon, Log, TEXT("층 이동: %d층 → %d층"), FromFloor + 1, ToFloor + 1);
+			}
+		};
+		ULoadingScreenSubsys* Loading = GetWorld()->GetGameInstance() ? GetWorld()->GetGameInstance()->GetSubsystem<ULoadingScreenSubsys>() : nullptr;
+		if (!Loading || !Loading->BeginLoading(Change))
+		{
+			Change();
 		}
+		return;
+	}
+	if (bFloorChangeLoading)
+	{
 		return;
 	}
 
@@ -1387,6 +1499,7 @@ void UDungeonSubsys::Tick(float DeltaTime)
 		HandleCellEntered(Coord);
 	}
 
+	TickStagedUnlock();
 	UpdateCombatLock(Pawn);
 
 	// 적이 없는 칸(또는 전투가 끝난 칸)은 들어간 순간 열린다(미개방 칸 봉쇄).
@@ -1441,6 +1554,7 @@ void UDungeonSubsys::UpdateCombatLock(const APawn* Pawn)
 
 void UDungeonSubsys::LockCombatCell(const FIntPoint& Coord)
 {
+	RA_PROFILE_SCOPE(RA_LockCombatCell);
 	TArray<FDungeonPlacement> Enemies;
 	if (!PendingEnemies.RemoveAndCopyValue(Coord, Enemies))
 	{
@@ -1467,18 +1581,114 @@ void UDungeonSubsys::LockCombatCell(const FIntPoint& Coord)
 		SpawnedCount += SpawnPlacement(Placement) ? 1 : 0;
 	}
 
+	RA_PROFILE_MARK(TEXT("RA CombatLock %d,%d spawned %d"), Coord.X, Coord.Y, SpawnedCount);
 	UE_LOG(LogDungeon, Log, TEXT("전투 잠금: 칸 (%d,%d) 문 %d개, 적 %d/%d 스폰"), Coord.X, Coord.Y, LockDoors.Num(), SpawnedCount, Enemies.Num());
 	OnCombatLockChanged.Broadcast(Coord, true);
 	// 스폰된 적이 없으면 다음 틱에 살아 있는 적 0으로 바로 풀린다.
 }
 
+bool UDungeonSubsys::GetNextPendingCombatCell(FIntPoint& OutCoord) const
+{
+	if (PendingEnemies.IsEmpty())
+	{
+		return false;
+	}
+	if (Layout.bHasBoss && PendingEnemies.Contains(Layout.BossCoord))
+	{
+		OutCoord = Layout.BossCoord;
+		return true;
+	}
+	FIntPoint From = Layout.EntranceCoord;
+	GetPlayerCell(From);
+	int32 Best = MAX_int32;
+	for (const TPair<FIntPoint, TArray<FDungeonPlacement>>& Pair : PendingEnemies)
+	{
+		const int32 Distance = FMath::Abs(Pair.Key.X - From.X) + FMath::Abs(Pair.Key.Y - From.Y);
+		if (Distance < Best)
+		{
+			Best = Distance;
+			OutCoord = Pair.Key;
+		}
+	}
+	return true;
+}
+
 void UDungeonSubsys::UnlockCombatCell()
 {
+	RA_PROFILE_SCOPE(RA_UnlockCombatCell);
+	RA_PROFILE_MARK(TEXT("RA CombatUnlock"));
 	if (!bCombatLocked)
 	{
 		return;
 	}
 
+	const FIntPoint Coord = LockedCell;
+	bCombatLocked = false;
+	RunFloorStates.FindOrAdd(CurrentFloor).ClearedCells.Add(Coord);
+	LockedCell = FIntPoint(INDEX_NONE, INDEX_NONE);
+
+	if (!Definition || !Definition->bStaggerCombatUnlock)
+	{
+		OpenLockDoors();
+		OpenCell(Coord);
+		FinishUnlockRewards(Coord);
+		return;
+	}
+
+	// 1단계(이 프레임): 문은 닫아 둔 채 새로 이웃이 될 칸을 보이게 한다. 닫힌 문 뒤라 화면에는 바뀐 것이 없다.
+	if (Definition->bSealUnopenedCells && !IsCellOpened(Coord))
+	{
+		RunFloorStates.FindOrAdd(CurrentFloor).OpenedCells.Add(Coord);
+		UE_LOG(LogDungeon, Log, TEXT("칸 열림 (%d,%d)"), Coord.X, Coord.Y);
+		UpdateModuleStreaming();
+	}
+	StagedUnlockCell = Coord;
+	StagedUnlockStep = 2;
+}
+
+void UDungeonSubsys::PreRevealLockedNeighbor()
+{
+	if (!bCombatLocked || !bOnDemandModules || !Definition || !Definition->bPreRevealDuringCombat || !Definition->bSealUnopenedCells)
+	{
+		return;
+	}
+	TArray<FIntPoint> Neighbors;
+	GetConnectedNeighbors(LockedCell, Neighbors);
+	for (const FIntPoint& Neighbor : Neighbors)
+	{
+		if (!IsCellVisible(Neighbor))
+		{
+			// 잠금 문·봉쇄 문이 닫혀 있어 화면에는 보이지 않는다. 한 틱에 한 칸만.
+			RA_PROFILE_SCOPE(RA_PreRevealCell);
+			BuildCell(Neighbor, true);
+			return;
+		}
+	}
+}
+
+void UDungeonSubsys::TickStagedUnlock()
+{
+	PreRevealLockedNeighbor();
+	if (StagedUnlockStep == 2)
+	{
+		// 2단계: 잠금 문과 봉쇄 문을 연다
+		RA_PROFILE_SCOPE(RA_UnlockOpenDoors);
+		OpenLockDoors();
+		RefreshSealDoors();
+		StagedUnlockStep = 3;
+	}
+	else if (StagedUnlockStep == 3)
+	{
+		// 3단계: 전투가 끝난 칸의 발견물·표식을 놓는다
+		RA_PROFILE_SCOPE(RA_UnlockRewards);
+		StagedUnlockStep = 0;
+		FinishUnlockRewards(StagedUnlockCell);
+		StagedUnlockCell = FIntPoint(INDEX_NONE, INDEX_NONE);
+	}
+}
+
+void UDungeonSubsys::OpenLockDoors()
+{
 	for (AActor* Door : LockDoors)
 	{
 		if (ADungeonDoorAct* DungeonDoor = Cast<ADungeonDoorAct>(Door))
@@ -1487,17 +1697,14 @@ void UDungeonSubsys::UnlockCombatCell()
 		}
 		else if (IsValid(Door))
 		{
-			Door->Destroy();
+			UObjectPoolSubsys::ReleaseOrDestroy(Door);
 		}
 	}
 	LockDoors.Reset();
+}
 
-	const FIntPoint Coord = LockedCell;
-	bCombatLocked = false;
-	RunFloorStates.FindOrAdd(CurrentFloor).ClearedCells.Add(Coord);
-	LockedCell = FIntPoint(INDEX_NONE, INDEX_NONE);
-	OpenCell(Coord);
-
+void UDungeonSubsys::FinishUnlockRewards(const FIntPoint& Coord)
+{
 	// 전투가 끝난 칸의 발견물(룬 성소 등)을 이제 놓는다.
 	TArray<FDungeonPlacement> Rewards;
 	if (PendingRewards.RemoveAndCopyValue(Coord, Rewards))
@@ -1536,7 +1743,7 @@ AActor* UDungeonSubsys::SpawnEdgeDoor(const FIntPoint& Coord, EDungeonDir Dir)
 
 	FActorSpawnParameters SpawnParams;
 	SpawnParams.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
-	if (AActor* Door = GetWorld()->SpawnActor<AActor>(DoorClass, Location, Rotation, SpawnParams))
+	if (AActor* Door = SpawnOrAcquire(GetWorld(), DoorClass, FTransform(Rotation, Location), SpawnParams))
 	{
 		if (ADungeonDoorAct* DungeonDoor = Cast<ADungeonDoorAct>(Door))
 		{
@@ -1559,6 +1766,8 @@ void UDungeonSubsys::ResetCombatLock()
 	LockDoors.Reset();
 	bCombatLocked = false;
 	LockedCell = FIntPoint(INDEX_NONE, INDEX_NONE);
+	StagedUnlockStep = 0;
+	StagedUnlockCell = FIntPoint(INDEX_NONE, INDEX_NONE);
 	if (bWasLocked)
 	{
 		OnCombatLockChanged.Broadcast(Coord, false);
@@ -1714,6 +1923,7 @@ void UDungeonSubsys::OpenCell(const FIntPoint& Coord)
 
 void UDungeonSubsys::RefreshSealDoors()
 {
+	RA_PROFILE_SCOPE(RA_RefreshSealDoors);
 	if (!Definition || !Definition->bSealUnopenedCells || !GetWorld())
 	{
 		return;
@@ -1757,7 +1967,7 @@ void UDungeonSubsys::RefreshSealDoors()
 		}
 		else if (AActor* Door = It.Value().Get())
 		{
-			Door->Destroy();
+			UObjectPoolSubsys::ReleaseOrDestroy(Door);
 		}
 		It.RemoveCurrent();
 	}
@@ -1816,6 +2026,7 @@ void UDungeonSubsys::GetConnectedNeighbors(const FIntPoint& Coord, TArray<FIntPo
 
 void UDungeonSubsys::UpdateModuleStreaming()
 {
+	RA_PROFILE_SCOPE(RA_UpdateModuleStreaming);
 	if (!bOnDemandModules || !Definition || !GetWorld())
 	{
 		return;
@@ -1885,6 +2096,7 @@ void UDungeonSubsys::UpdateModuleStreaming()
 
 void UDungeonSubsys::BuildCell(const FIntPoint& Coord, bool bVisible)
 {
+	RA_PROFILE_SCOPE(RA_BuildCell);
 	if (bool* bWasVisible = BuiltCells.Find(Coord))
 	{
 		if (bVisible && !*bWasVisible)
@@ -1985,11 +2197,13 @@ void UDungeonSubsys::SetCellVisible(const FIntPoint& Coord)
 	}
 	*bVisible = true;
 
+	const UObjectPoolSubsys* Pool = GetWorld() ? GetWorld()->GetSubsystem<UObjectPoolSubsys>() : nullptr;
 	if (const TArray<TWeakObjectPtr<AActor>>* Actors = CellActors.Find(Coord))
 	{
 		for (const TWeakObjectPtr<AActor>& Actor : *Actors)
 		{
-			if (Actor.IsValid())
+			// 이미 풀로 돌아간 액터(열린 문 등)는 건드리지 않는다
+			if (Actor.IsValid() && !(Pool && Pool->IsInPool(Actor.Get())))
 			{
 				Actor->SetActorHiddenInGame(false);
 			}
@@ -1999,7 +2213,7 @@ void UDungeonSubsys::SetCellVisible(const FIntPoint& Coord)
 	{
 		if (const TWeakObjectPtr<AActor>* Wall = EdgeWalls.Find(MakeEdgeKey(Coord, Dir)))
 		{
-			if (Wall->IsValid())
+			if (Wall->IsValid() && !(Pool && Pool->IsInPool(Wall->Get())))
 			{
 				(*Wall)->SetActorHiddenInGame(false);
 			}
@@ -2010,6 +2224,7 @@ void UDungeonSubsys::SetCellVisible(const FIntPoint& Coord)
 
 void UDungeonSubsys::ProcessHiddenBuildQueue()
 {
+	RA_PROFILE_SCOPE(RA_ProcessHiddenBuildQueue);
 	if (!bOnDemandModules || !Definition || HiddenBuildQueue.IsEmpty())
 	{
 		return;

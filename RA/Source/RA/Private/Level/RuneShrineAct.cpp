@@ -148,6 +148,20 @@ FText ARuneShrineAct::GetInteractLabel_Implementation(APawn* InstigatorPawn) con
 	return InteractLabel;
 }
 
+void ARuneShrineAct::OnPoolAcquired_Implementation()
+{
+	bUsed = false;
+	ApplyColor(ReadyColor);
+}
+
+void ARuneShrineAct::OnPoolReleased_Implementation()
+{
+	if (URuneChoiceSubsys* RuneChoice = GetWorld() ? GetWorld()->GetSubsystem<URuneChoiceSubsys>() : nullptr)
+	{
+		RuneChoice->OnRuneChoiceResolved.RemoveDynamic(this, &ARuneShrineAct::HandleRuneChoiceResolved);
+	}
+}
+
 void ARuneShrineAct::RestoreUsed()
 {
 	bUsed = true;

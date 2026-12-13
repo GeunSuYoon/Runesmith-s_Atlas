@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
 #include "Data/DungeonLayout.h"
+#include "Interface/PoolableIntf.h"
 #include "DungeonDoorAct.generated.h"
 
 class UStaticMeshComponent;
@@ -19,11 +20,13 @@ class UStaticMeshComponent;
  * - 크기·색은 BP 기본값에서 바꾼다.
  */
 UCLASS(Blueprintable)
-class RA_API ADungeonDoorAct : public AActor
+class RA_API ADungeonDoorAct : public AActor, public IPoolableIntf
 {
 	GENERATED_BODY()
 
 public:
+	// IPoolableIntf (2026-12-13): 던전 풀에서 다시 쓴다
+
 	ADungeonDoorAct();
 
 	void InitializeDoor(FIntPoint InCoord, EDungeonDir InDir);
