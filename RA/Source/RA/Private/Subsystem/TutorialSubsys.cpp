@@ -40,14 +40,17 @@ bool UTutorialSubsys::StartTutorial(UTutorialDefinitionDA* Definition, APawn* Pa
 				return;
 			}
 
-			GetWorld()->RemoveOnActorRemovedFromWorldHandler(*RemovalHandle);
-			if (TutorialPawn.Get(true) == RemovedActor)
+			// 핸들러를 지우면 이 람다(캡처한 this 포함)가 그 자리에서 해제된다. 필요한 값을 먼저 꺼내 둔다.
+			UTutorialSubsys* Self = this;
+			const FDelegateHandle Handle = *RemovalHandle;
+			Self->GetWorld()->RemoveOnActorRemovedFromWorldHandler(Handle);
+			if (Self->TutorialPawn.Get(true) == RemovedActor)
 			{
-				UnbindPawnEvents();
-				ActiveDefinition = nullptr;
-				StepIndex = 0;
-				StepProgress = 0;
-				OnTutorialChanged.Broadcast();
+				Self->UnbindPawnEvents();
+				Self->ActiveDefinition = nullptr;
+				Self->StepIndex = 0;
+				Self->StepProgress = 0;
+				Self->OnTutorialChanged.Broadcast();
 			}
 		}));
 
