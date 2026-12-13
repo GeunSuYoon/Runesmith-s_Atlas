@@ -4,6 +4,11 @@
 #include "Engine/AssetManager.h"
 #include "Engine/StreamableManager.h"
 #include "Engine/World.h"
+#include "GameFramework/PlayerController.h"
+#include "Kismet/GameplayStatics.h"
+#include "NiagaraComponent.h"
+#include "NiagaraFunctionLibrary.h"
+#include "NiagaraSystem.h"
 #include "HAL/PlatformTime.h"
 #include "GameFramework/Actor.h"
 #include "Interface/PoolableIntf.h"
@@ -154,7 +159,12 @@ void UObjectPoolSubsys::Warmup(const TArray<FPoolWarmupEntry>& Entries)
 
 void UObjectPoolSubsys::WarmupAsync(const TArray<FPoolWarmupEntry>& Entries, TFunction<void()> OnFinished)
 {
-	if (!IsPoolingEnabled() || Entries.IsEmpty())
+	WarmupAsync(Entries, TArray<TSoftObjectPtr<UNiagaraSystem>>(), MoveTemp(OnFinished));
+}
+
+void UObjectPoolSubsys::WarmupAsync(const TArray<FPoolWarmupEntry>& Entries, const TArray<TSoftObjectPtr<UNiagaraSystem>>& Effects, TFunction<void()> OnFinished)
+{
+	if ((!IsPoolingEnabled() || Entries.IsEmpty()) && Effects.IsEmpty())
 	{
 		if (!bAsyncWarmupActive)
 		{
@@ -178,6 +188,18 @@ void UObjectPoolSubsys::WarmupAsync(const TArray<FPoolWarmupEntry>& Entries, TFu
 			PendingWarmups.Add({ Entry.ActorClass, Entry.Count, false });
 			ToLoad.AddUnique(Entry.ActorClass.ToSoftObjectPath());
 		}
+	}
+	for (const TSoftObjectPtr<UNiagaraSystem>& Effect : Effects)
+	{
+		if (!Effect.IsNull())
+		{
+			PendingEffects.AddUnique(Effect);
+			ToLoad.AddUnique(Effect.ToSoftObjectPath());
+		}
+	}
+	if (!IsPoolingEnabled())
+	{
+		PendingWarmups.Reset();
 	}
 	if (bAsyncWarmupActive)
 	{
@@ -258,8 +280,61 @@ bool UObjectPoolSubsys::TickAsyncWarmup(float DeltaTime)
 		bSpawnedAny = true;
 	}
 
+	if (TickEffectPrewarm())
+	{
+		return true;
+	}
+
 	FinishAsyncWarmup();
 	WarmupTicker.Reset();
+	return false;
+}
+
+bool UObjectPoolSubsys::TickEffectPrewarm()
+{
+	if (PendingEffects.IsEmpty() && PrewarmComponents.IsEmpty())
+	{
+		return false;
+	}
+
+	UWorld* World = GetWorld();
+	if (!PendingEffects.IsEmpty())
+	{
+		RA_PROFILE_SCOPE(RA_EffectPrewarmSpawn);
+		// 카메라 앞(화면 안)에 띄워야 실제로 그려져 셰이더가 준비된다. 로딩 화면 위젯이 덮고 있어 보이지 않는다.
+		FVector Location = FVector::ZeroVector;
+		FRotator Rotation = FRotator::ZeroRotator;
+		if (APlayerController* PC = World ? UGameplayStatics::GetPlayerController(World, 0) : nullptr)
+		{
+			PC->GetPlayerViewPoint(Location, Rotation);
+			Location += Rotation.Vector() * GetDefault<UObjectPoolDS>()->EffectPrewarmDistance;
+		}
+		for (const TSoftObjectPtr<UNiagaraSystem>& Effect : PendingEffects)
+		{
+			UNiagaraSystem* System = Effect.Get() ? Effect.Get() : Effect.LoadSynchronous();
+			if (UNiagaraComponent* Component = System && World ? UNiagaraFunctionLibrary::SpawnSystemAtLocation(World, System, Location, Rotation, FVector(1.f), false, true, ENCPoolMethod::None, false) : nullptr)
+			{
+				PrewarmComponents.Add(Component);
+			}
+		}
+		UE_LOG(LogObjectPool, Log, TEXT("이펙트 예열: %d개 띄움"), PrewarmComponents.Num());
+		PendingEffects.Reset();
+		EffectFramesLeft = GetDefault<UObjectPoolDS>()->EffectPrewarmFrames;
+		return true;
+	}
+
+	if (--EffectFramesLeft > 0)
+	{
+		return true;
+	}
+	for (const TWeakObjectPtr<UNiagaraComponent>& Component : PrewarmComponents)
+	{
+		if (Component.IsValid())
+		{
+			Component->DestroyComponent();
+		}
+	}
+	PrewarmComponents.Reset();
 	return false;
 }
 
@@ -313,6 +388,8 @@ void UObjectPoolSubsys::Deinitialize()
 	}
 	PendingWarmups.Reset();
 	WarmupCallbacks.Reset();
+	PendingEffects.Reset();
+	PrewarmComponents.Reset();
 	bAsyncWarmupActive = false;
 	FreeActors.Reset();
 	FreeSet.Reset();

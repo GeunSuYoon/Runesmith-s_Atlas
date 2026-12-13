@@ -43,4 +43,15 @@ public:
 	 */
 	UPROPERTY(Config, EditAnywhere, BlueprintReadOnly, Category = "Pool", meta = (ClampMin = "0"))
 	float WarmupFrameBudgetMs = 4.f;
+
+	/**
+	 * 이펙트 예열(2026-12-13 사용자 결정): 던전 정의 PrewarmEffects의 나이아가라를 로딩 화면 아래에서 카메라 앞에 한 번 띄워 둘 프레임 수.
+	 * 처음 그릴 때 생기는 셰이더(PSO) 컴파일과 시스템 초기화를 플레이 중이 아니라 로딩 화면 동안 끝낸다.
+	 */
+	UPROPERTY(Config, EditAnywhere, BlueprintReadOnly, Category = "Pool", meta = (ClampMin = "1"))
+	int32 EffectPrewarmFrames = 4;
+
+	/** 이펙트 예열 때 카메라 앞 몇 cm에 띄울지(화면 안에 들어와야 그려진다) */
+	UPROPERTY(Config, EditAnywhere, BlueprintReadOnly, Category = "Pool", meta = (ClampMin = "0"))
+	float EffectPrewarmDistance = 400.f;
 };

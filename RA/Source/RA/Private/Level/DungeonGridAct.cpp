@@ -44,9 +44,9 @@ void ADungeonGridAct::BeginPlay()
 		// 던전 정의의 풀 웜업을 프레임마다 나눠 끝낸 뒤 짓는다(로딩 화면이 그동안 덮는다).
 		UObjectPoolSubsys* Pool = GetWorld() ? GetWorld()->GetSubsystem<UObjectPoolSubsys>() : nullptr;
 		const UDungeonDefinitionDA* Definition = ResolveBuildDefinition();
-		if (Pool && Definition && !Definition->PoolWarmup.IsEmpty())
+		if (Pool && Definition && (!Definition->PoolWarmup.IsEmpty() || !Definition->PrewarmEffects.IsEmpty()))
 		{
-			Pool->WarmupAsync(Definition->PoolWarmup, [WeakThis = TWeakObjectPtr<ADungeonGridAct>(this)]()
+			Pool->WarmupAsync(Definition->PoolWarmup, Definition->PrewarmEffects, [WeakThis = TWeakObjectPtr<ADungeonGridAct>(this)]()
 			{
 				if (ADungeonGridAct* Self = WeakThis.Get())
 				{

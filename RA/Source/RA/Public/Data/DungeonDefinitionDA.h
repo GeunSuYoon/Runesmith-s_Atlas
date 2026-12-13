@@ -14,6 +14,7 @@ class ADungeonDoorAct;
 class AEnemyChar;
 class UTexture2D;
 class URuneChoicePoolDA;
+class UNiagaraSystem;
 
 /** 거점 "새 지도로 출정"을 무료로 할 수 있는 조건 (2026-12-03 사용자 결정) */
 UENUM(BlueprintType)
@@ -377,6 +378,13 @@ public:
 	 */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Pool")
 	TArray<FPoolWarmupEntry> PoolWarmup;
+
+	/**
+	 * 이펙트 예열 (2026-12-13 사용자 결정): 이 던전에서 쓰는 나이아가라(적 사망·타격·룬 효과·보스 연출 등).
+	 * 웜업 끝에 로딩 화면 아래에서 카메라 앞에 한 번 띄워(UObjectPoolDS::EffectPrewarmFrames) 처음 그릴 때의 끊김을 미리 치른다.
+	 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Pool")
+	TArray<TSoftObjectPtr<UNiagaraSystem>> PrewarmEffects;
 
 	/**
 	 * 이 던전의 임시 룬 3지선다 후보 풀 (M2-1). 룬 성소(풀을 따로 지정하지 않은 것)와 전투 보상이 쓴다.

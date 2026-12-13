@@ -6,6 +6,9 @@
 #include "Containers/Ticker.h"
 #include "ObjectPoolSubsys.generated.h"
 
+class UNiagaraSystem;
+class UNiagaraComponent;
+
 /**
  * 액터 오브젝트 풀 (2026-12-13 사용자 결정: 던전의 적·성소·표식·문·계단·칸 모듈을 다시 쓴다).
  *
@@ -46,6 +49,9 @@ public:
 	 * 끝나면(또는 풀링이 꺼져 있으면 바로) OnFinished를 부른다. 진행 중에 다시 부르면 목록을 뒤에 더한다.
 	 */
 	void WarmupAsync(const TArray<FPoolWarmupEntry>& Entries, TFunction<void()> OnFinished);
+
+	/** 나눠 웜업 + 이펙트 예열: 액터를 다 만든 뒤 Effects를 카메라 앞에 UObjectPoolDS::EffectPrewarmFrames 프레임 동안 띄웠다가 지운다 */
+	void WarmupAsync(const TArray<FPoolWarmupEntry>& Entries, const TArray<TSoftObjectPtr<UNiagaraSystem>>& Effects, TFunction<void()> OnFinished);
 
 	/** 나눠 웜업이 아직 끝나지 않았는지 (로딩 화면이 이 동안 걷히지 않는다) */
 	bool IsWarmupPending() const { return bAsyncWarmupActive; }
@@ -93,6 +99,12 @@ private:
 
 	TArray<FPendingWarmup> PendingWarmups;
 	TArray<TFunction<void()>> WarmupCallbacks;
+	/** 예열할 이펙트와 띄워 둔 컴포넌트 */
+	TArray<TSoftObjectPtr<UNiagaraSystem>> PendingEffects;
+	TArray<TWeakObjectPtr<UNiagaraComponent>> PrewarmComponents;
+	int32 EffectFramesLeft = 0;
+	/** 이펙트 예열 한 프레임. 끝났으면 false */
+	bool TickEffectPrewarm();
 	TSharedPtr<struct FStreamableHandle> WarmupLoadHandle;
 	FTSTicker::FDelegateHandle WarmupTicker;
 	bool bAsyncWarmupActive = false;
