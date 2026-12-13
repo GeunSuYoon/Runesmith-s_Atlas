@@ -1474,6 +1474,7 @@ void UDungeonSubsys::Tick(float DeltaTime)
 		HandleCellEntered(Coord);
 	}
 
+	TickStagedUnlock();
 	UpdateCombatLock(Pawn);
 
 	// 적이 없는 칸(또는 전투가 끝난 칸)은 들어간 순간 열린다(미개방 칸 봉쇄).
@@ -1596,6 +1597,73 @@ void UDungeonSubsys::UnlockCombatCell()
 		return;
 	}
 
+	const FIntPoint Coord = LockedCell;
+	bCombatLocked = false;
+	RunFloorStates.FindOrAdd(CurrentFloor).ClearedCells.Add(Coord);
+	LockedCell = FIntPoint(INDEX_NONE, INDEX_NONE);
+
+	if (!Definition || !Definition->bStaggerCombatUnlock)
+	{
+		OpenLockDoors();
+		OpenCell(Coord);
+		FinishUnlockRewards(Coord);
+		return;
+	}
+
+	// 1단계(이 프레임): 문은 닫아 둔 채 새로 이웃이 될 칸을 보이게 한다. 닫힌 문 뒤라 화면에는 바뀐 것이 없다.
+	if (Definition->bSealUnopenedCells && !IsCellOpened(Coord))
+	{
+		RunFloorStates.FindOrAdd(CurrentFloor).OpenedCells.Add(Coord);
+		UE_LOG(LogDungeon, Log, TEXT("칸 열림 (%d,%d)"), Coord.X, Coord.Y);
+		UpdateModuleStreaming();
+	}
+	StagedUnlockCell = Coord;
+	StagedUnlockStep = 2;
+}
+
+void UDungeonSubsys::PreRevealLockedNeighbor()
+{
+	if (!bCombatLocked || !bOnDemandModules || !Definition || !Definition->bPreRevealDuringCombat || !Definition->bSealUnopenedCells)
+	{
+		return;
+	}
+	TArray<FIntPoint> Neighbors;
+	GetConnectedNeighbors(LockedCell, Neighbors);
+	for (const FIntPoint& Neighbor : Neighbors)
+	{
+		if (!IsCellVisible(Neighbor))
+		{
+			// 잠금 문·봉쇄 문이 닫혀 있어 화면에는 보이지 않는다. 한 틱에 한 칸만.
+			RA_PROFILE_SCOPE(RA_PreRevealCell);
+			BuildCell(Neighbor, true);
+			return;
+		}
+	}
+}
+
+void UDungeonSubsys::TickStagedUnlock()
+{
+	PreRevealLockedNeighbor();
+	if (StagedUnlockStep == 2)
+	{
+		// 2단계: 잠금 문과 봉쇄 문을 연다
+		RA_PROFILE_SCOPE(RA_UnlockOpenDoors);
+		OpenLockDoors();
+		RefreshSealDoors();
+		StagedUnlockStep = 3;
+	}
+	else if (StagedUnlockStep == 3)
+	{
+		// 3단계: 전투가 끝난 칸의 발견물·표식을 놓는다
+		RA_PROFILE_SCOPE(RA_UnlockRewards);
+		StagedUnlockStep = 0;
+		FinishUnlockRewards(StagedUnlockCell);
+		StagedUnlockCell = FIntPoint(INDEX_NONE, INDEX_NONE);
+	}
+}
+
+void UDungeonSubsys::OpenLockDoors()
+{
 	for (AActor* Door : LockDoors)
 	{
 		if (ADungeonDoorAct* DungeonDoor = Cast<ADungeonDoorAct>(Door))
@@ -1608,13 +1676,10 @@ void UDungeonSubsys::UnlockCombatCell()
 		}
 	}
 	LockDoors.Reset();
+}
 
-	const FIntPoint Coord = LockedCell;
-	bCombatLocked = false;
-	RunFloorStates.FindOrAdd(CurrentFloor).ClearedCells.Add(Coord);
-	LockedCell = FIntPoint(INDEX_NONE, INDEX_NONE);
-	OpenCell(Coord);
-
+void UDungeonSubsys::FinishUnlockRewards(const FIntPoint& Coord)
+{
 	// 전투가 끝난 칸의 발견물(룬 성소 등)을 이제 놓는다.
 	TArray<FDungeonPlacement> Rewards;
 	if (PendingRewards.RemoveAndCopyValue(Coord, Rewards))
@@ -1676,6 +1741,8 @@ void UDungeonSubsys::ResetCombatLock()
 	LockDoors.Reset();
 	bCombatLocked = false;
 	LockedCell = FIntPoint(INDEX_NONE, INDEX_NONE);
+	StagedUnlockStep = 0;
+	StagedUnlockCell = FIntPoint(INDEX_NONE, INDEX_NONE);
 	if (bWasLocked)
 	{
 		OnCombatLockChanged.Broadcast(Coord, false);

@@ -1,4 +1,5 @@
 #include "Subsystem/ProfileRunSubsys.h"
+#include "Subsystem/ObjectPoolSubsys.h"
 #include "Framework/RAProfiling.h"
 
 #include "AbilitySystemComponent.h"
@@ -184,7 +185,7 @@ void UProfileRunSubsys::KillAllEnemies() const
 	for (TActorIterator<AEnemyChar> It(World); It; ++It)
 	{
 		UAbilitySystemComponent* ASC = It->GetAbilitySystemComponent();
-		if (ASC && !It->IsDead())
+		if (ASC && !It->IsDead() && !UObjectPoolSubsys::IsPooledActor(*It))
 		{
 			ASC->SetNumericAttributeBase(UStatAttrSet::GetHealthAttribute(), 0.f);
 		}
@@ -201,7 +202,7 @@ void UProfileRunSubsys::SetBossHealthRatio(float Ratio) const
 	for (TActorIterator<AEnemyChar> It(World); It; ++It)
 	{
 		UAbilitySystemComponent* ASC = It->GetAbilitySystemComponent();
-		if (ASC && It->IsBoss() && !It->IsDead())
+		if (ASC && It->IsBoss() && !It->IsDead() && !UObjectPoolSubsys::IsPooledActor(*It))
 		{
 			const float MaxHealth = ASC->GetNumericAttribute(UStatAttrSet::GetMaxHealthAttribute());
 			ASC->SetNumericAttributeBase(UStatAttrSet::GetHealthAttribute(), MaxHealth * Ratio);

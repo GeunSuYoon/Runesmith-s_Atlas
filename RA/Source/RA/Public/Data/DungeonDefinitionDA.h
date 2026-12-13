@@ -336,6 +336,21 @@ public:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Combat Lock")
 	bool bLockCellsDuringCombat = true;
 
+	/**
+	 * 전투 해제를 세 프레임에 나눈다 (2026-12-13 사용자 요청, 첫 전투 해제 끊김).
+	 * 1프레임: 문은 닫힌 채 새로 이웃이 될 칸을 보이게 한다 → 2프레임: 잠금 문·봉쇄 문을 연다 → 3프레임: 전투 후 발견물·표식을 놓는다.
+	 * 끄면 예전처럼 한 프레임에 모두 한다.
+	 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Combat Lock", meta = (EditCondition = "bLockCellsDuringCombat"))
+	bool bStaggerCombatUnlock = true;
+
+	/**
+	 * 전투 중 미리 보이기 (2026-12-13): 잠긴 칸이 열리면 보일 이웃 칸을, 잠금 문이 닫혀 있는 전투 동안 한 틱에 한 칸씩 미리 보이게 한다.
+	 * 전투가 끝나는 순간 여러 칸을 한꺼번에 화면에 올리던 비용을 전투 중 여러 프레임에 나눈다. 필요할 때 짓기(bSpawnModulesOnDemand)일 때만.
+	 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Combat Lock", meta = (EditCondition = "bLockCellsDuringCombat"))
+	bool bPreRevealDuringCombat = true;
+
 	/** 잠금 문 클래스. 비우면 ADungeonDoorAct 기본 문 */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Combat Lock", meta = (EditCondition = "bLockCellsDuringCombat"))
 	TSoftClassPtr<ADungeonDoorAct> DoorClass;

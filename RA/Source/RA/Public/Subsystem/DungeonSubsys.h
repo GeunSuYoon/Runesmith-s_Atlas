@@ -382,6 +382,15 @@ private:
 	FIntPoint LockedCell = FIntPoint(INDEX_NONE, INDEX_NONE);
 	bool bCombatLocked = false;
 
+	/** 나눠 하는 전투 해제 (bStaggerCombatUnlock): 해제한 칸과 다음에 할 단계(0 = 없음, 2 = 문 열기, 3 = 발견물) */
+	FIntPoint StagedUnlockCell = FIntPoint(INDEX_NONE, INDEX_NONE);
+	int32 StagedUnlockStep = 0;
+	void TickStagedUnlock();
+	/** 전투 중 미리 보이기: 잠긴 칸의 이웃 중 아직 숨긴 칸 하나를 보이게 한다 */
+	void PreRevealLockedNeighbor();
+	void OpenLockDoors();
+	void FinishUnlockRewards(const FIntPoint& Coord);
+
 	/** 봉쇄 문 (경계 키 → 문, SpawnedActors에도 들어 있다) */
 	TMap<FIntVector, TWeakObjectPtr<AActor>> SealDoors;
 

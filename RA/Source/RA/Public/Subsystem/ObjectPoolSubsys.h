@@ -64,6 +64,9 @@ public:
 	/** 풀에 들어 있는(지금 쉬는) 액터인지 */
 	bool IsInPool(const AActor* Actor) const;
 
+	/** 풀에 들어 있는(쉬는) 액터인지. 월드를 순회하며 액터를 찾는 곳(레이더·연출·측정)은 이 액터를 건너뛴다 */
+	static bool IsPooledActor(const AActor* Actor);
+
 	/** 이 클래스로 쉬는 액터 수 */
 	int32 GetFreeCount(UClass* ActorClass) const;
 

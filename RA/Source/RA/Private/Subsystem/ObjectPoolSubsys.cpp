@@ -352,6 +352,13 @@ void UObjectPoolSubsys::FinishAsyncWarmup()
 	}
 }
 
+bool UObjectPoolSubsys::IsPooledActor(const AActor* Actor)
+{
+	const UWorld* World = Actor ? Actor->GetWorld() : nullptr;
+	const UObjectPoolSubsys* Pool = World ? World->GetSubsystem<UObjectPoolSubsys>() : nullptr;
+	return Pool && Pool->IsInPool(Actor);
+}
+
 bool UObjectPoolSubsys::IsWarmupPending(const UObject* WorldContext)
 {
 	const UWorld* World = WorldContext ? WorldContext->GetWorld() : nullptr;

@@ -1,4 +1,5 @@
 #include "Subsystem/CinematicSubsys.h"
+#include "Subsystem/ObjectPoolSubsys.h"
 #include "Framework/RAProfiling.h"
 
 #include "AbilitySystemComponent.h"
@@ -102,7 +103,7 @@ void UCinematicSubsys::BeginFreeze()
 	{
 		ACombatChar* Char = *It;
 		UAbilitySystemComponent* ASC = Char ? Char->GetAbilitySystemComponent() : nullptr;
-		if (!ASC || Char->IsDead())
+		if (!ASC || Char->IsDead() || UObjectPoolSubsys::IsPooledActor(Char))
 		{
 			continue;
 		}
