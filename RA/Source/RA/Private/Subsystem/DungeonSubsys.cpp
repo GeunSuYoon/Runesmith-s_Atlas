@@ -1,4 +1,5 @@
 #include "Subsystem/DungeonSubsys.h"
+#include "GameFramework/Character.h"
 #include "Framework/RAProfiling.h"
 #include "Subsystem/ObjectPoolSubsys.h"
 #include "Subsystem/LoadingScreenSubsys.h"
@@ -1175,6 +1176,29 @@ bool UDungeonSubsys::MovePlayerToEntrance()
 	return MovePlayerToCell(Layout.EntranceCoord);
 }
 
+namespace
+{
+	/**
+	 * 층을 다시 지으면 폰이 서 있던 바닥 모듈이 풀에 들어갔다가 다른 칸으로 옮겨진다. 폰이 그 모듈을 바닥(Movement Base)으로
+	 * 기억한 채 순간 이동하면 다음 이동 갱신에서 바닥이 움직인 만큼 폰도 끌려가(칸 구석으로) 밀린다. 순간 이동 전에 바닥을 비운다.
+	 */
+	void TeleportPawn(APawn* Pawn, const FVector& Location, const FRotator* Facing)
+	{
+		if (ACharacter* Character = Cast<ACharacter>(Pawn))
+		{
+			Character->SetBase(static_cast<UPrimitiveComponent*>(nullptr));
+		}
+		if (Facing)
+		{
+			Pawn->SetActorLocationAndRotation(Location, *Facing, false, nullptr, ETeleportType::TeleportPhysics);
+		}
+		else
+		{
+			Pawn->SetActorLocation(Location, false, nullptr, ETeleportType::TeleportPhysics);
+		}
+	}
+}
+
 bool UDungeonSubsys::MovePlayerToCell(FIntPoint Coord)
 {
 	APawn* Pawn = UGameplayStatics::GetPlayerPawn(this, 0);
@@ -1183,8 +1207,8 @@ bool UDungeonSubsys::MovePlayerToCell(FIntPoint Coord)
 		return false;
 	}
 
-	const FVector Location = CellToWorld(Coord) + FVector(0.f, 0.f, Pawn->GetSimpleCollisionHalfHeight() + 5.f);
-	return Pawn->SetActorLocation(Location, false, nullptr, ETeleportType::TeleportPhysics);
+	TeleportPawn(Pawn, CellToWorld(Coord) + FVector(0.f, 0.f, Pawn->GetSimpleCollisionHalfHeight() + 5.f), nullptr);
+	return true;
 }
 
 bool UDungeonSubsys::MovePlayerToStairs(int32 FromFloor, FIntPoint FallbackCell)
@@ -1207,7 +1231,7 @@ bool UDungeonSubsys::MovePlayerToStairs(int32 FromFloor, FIntPoint FallbackCell)
 		const FTransform Arrival = Stairs->GetArrivalTransform();
 		const FVector Location = Arrival.GetLocation() + FVector(0.f, 0.f, Pawn->GetSimpleCollisionHalfHeight() + 5.f);
 		const FRotator Facing(0.f, Arrival.Rotator().Yaw, 0.f);
-		Pawn->SetActorLocationAndRotation(Location, Facing, false, nullptr, ETeleportType::TeleportPhysics);
+		TeleportPawn(Pawn, Location, &Facing);
 		if (AController* Controller = Pawn->GetController())
 		{
 			FRotator Control = Controller->GetControlRotation();
@@ -1216,6 +1240,7 @@ bool UDungeonSubsys::MovePlayerToStairs(int32 FromFloor, FIntPoint FallbackCell)
 		}
 		return true;
 	}
+	UE_LOG(LogDungeon, Warning, TEXT("계단 도착: %d층에서 온 계단을 못 찾아 칸 (%d,%d)로"), FromFloor + 1, FallbackCell.X, FallbackCell.Y);
 	return MovePlayerToCell(FallbackCell);
 }
 
