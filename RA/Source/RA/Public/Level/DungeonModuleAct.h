@@ -20,6 +20,8 @@ enum class EDungeonPropPlacement : uint8
 	Corner,
 	/** 바닥 가장자리 띠(칸 중심의 적·표식 자리를 피한다) */
 	FloorEdge,
+	/** 칸 가운데 (Offset만 더한다). 천장 등 */
+	Center,
 };
 
 /**
@@ -32,66 +34,66 @@ struct FDungeonModuleProp
 	GENERATED_BODY()
 
 	/** 비워도 된다(이펙트·조명만 놓을 때) */
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Prop")
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Prop")
 	TObjectPtr<UStaticMesh> Mesh;
 
 	/** 붙여 두는 나이아가라 이펙트(횃불 불꽃 등, 반복 재생 가능) */
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Prop")
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Prop")
 	TObjectPtr<UNiagaraSystem> Effect;
 
 	/** 이펙트 위치 (장식 기준 로컬, cm) */
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Prop")
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Prop")
 	FVector EffectOffset = FVector::ZeroVector;
 
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Prop")
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Prop")
 	FVector EffectScale = FVector::OneVector;
 
 	/** 0보다 크면 점광원을 붙인다(그림자 없음) */
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Prop|Light", meta = (ClampMin = "0"))
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Prop|Light", meta = (ClampMin = "0"))
 	float LightIntensity = 0.f;
 
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Prop|Light", meta = (ClampMin = "0"))
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Prop|Light", meta = (ClampMin = "0"))
 	float LightRadius = 1200.f;
 
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Prop|Light")
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Prop|Light")
 	FLinearColor LightColor = FLinearColor(1.f, 0.6f, 0.3f);
 
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Prop|Light")
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Prop|Light")
 	FVector LightOffset = FVector::ZeroVector;
 
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Prop|Placement")
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Prop|Placement")
 	EDungeonPropPlacement Placement = EDungeonPropPlacement::WallSide;
 
 	/** 이 종류를 놓을 확률 (칸마다 한 번 판정) */
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Prop|Placement", meta = (ClampMin = "0", ClampMax = "1"))
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Prop|Placement", meta = (ClampMin = "0", ClampMax = "1"))
 	float Chance = 1.f;
 
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Prop|Placement", meta = (ClampMin = "0"))
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Prop|Placement", meta = (ClampMin = "0"))
 	int32 MinCount = 1;
 
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Prop|Placement", meta = (ClampMin = "0"))
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Prop|Placement", meta = (ClampMin = "0"))
 	int32 MaxCount = 1;
 
 	/** 자리 기준 로컬 오프셋. WallSide면 X = 벽에서 안쪽으로, Z = 높이 */
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Prop|Placement")
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Prop|Placement")
 	FVector Offset = FVector::ZeroVector;
 
 	/** 장식 기본 회전 (자리 방향 위에 더한다) */
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Prop|Placement")
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Prop|Placement")
 	FRotator Rotation = FRotator::ZeroRotator;
 
 	/** 켜면 Yaw를 무작위로 더 돌린다 (FloorEdge·Corner용) */
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Prop|Placement")
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Prop|Placement")
 	bool bRandomYaw = false;
 
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Prop|Placement", meta = (ClampMin = "0.01"))
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Prop|Placement", meta = (ClampMin = "0.01"))
 	float ScaleMin = 1.f;
 
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Prop|Placement", meta = (ClampMin = "0.01"))
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Prop|Placement", meta = (ClampMin = "0.01"))
 	float ScaleMax = 1.f;
 
 	/** 비우면 모든 칸, 채우면 이 역할의 칸에만 놓는다 */
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Prop|Placement")
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Prop|Placement")
 	TArray<EDungeonCellRole> Roles;
 };
 
@@ -181,6 +183,21 @@ protected:
 
 	UPROPERTY(EditDefaultsOnly, Category = "Module|Size", meta = (ClampMin = "0"))
 	float WallHeight = 600.f;
+
+	/** 켜면 벽 위에 칸 전체를 덮는 천장을 만든다 (2026-12-13, 던전 조명) */
+	UPROPERTY(EditDefaultsOnly, Category = "Module|Ceiling")
+	bool bBuildCeiling = false;
+
+	/** 비우면 WallMaterial(없으면 BaseMaterial + WallColor) */
+	UPROPERTY(EditDefaultsOnly, Category = "Module|Ceiling")
+	TObjectPtr<UMaterialInterface> CeilingMaterial;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Module|Ceiling", meta = (ClampMin = "1"))
+	float CeilingThickness = 20.f;
+
+	/** 끄면 천장이 그림자를 만들지 않아 레벨의 해·하늘 빛이 천장을 지나 바닥까지 들어온다 */
+	UPROPERTY(EditDefaultsOnly, Category = "Module|Ceiling")
+	bool bCeilingCastShadow = false;
 
 	/** 벽 두께. 이웃 칸도 같은 변에 벽을 세우므로 실제 벽은 이 값의 두 배가 된다. */
 	UPROPERTY(EditDefaultsOnly, Category = "Module|Size", meta = (ClampMin = "1"))

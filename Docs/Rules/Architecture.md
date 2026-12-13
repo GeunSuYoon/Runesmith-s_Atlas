@@ -425,7 +425,7 @@ Infinity Blade(전사·무기), Paragon Gruntling, Sketchfab 거미 에셋을 �
 | 반복 이펙트 | 피드백 칸에 반복(루프) 나이아가라를 넣으면 끝나지 않으므로 `FImpactFeedback::LoopingEffectDuration`(기본 1초) 뒤 `UFeedbackSubsys`가 끈다(`Deactivate`, 남은 입자는 사라질 때까지 둔다). 한 번 터지는 이펙트에는 영향이 없다. |
 | 아이콘 | 룬 6종·아이템(부산물 6·재료 2·조명탄·귀환 부적·제작서 5)의 `Icon` = `_ExternalAssets/Icons/{RuneIcons,BeastTrophies}`. 회복 물약 3종·강철 주괴는 아직 없다. |
 | 던전 바닥·벽 | `ADungeonModuleAct::FloorMaterial`·`WallMaterial`(지정하면 색 대신 그 머티리얼). `M_Dungeon_WorldTiled`(월드 좌표 타일: `Albedo`·`Normal` 텍스처, `TileSize`, `Tint`, `Roughness`) → `MI_Dungeon_Floor`(석탄 바닥, 300)·`MI_Dungeon_Wall`(광산 암벽, 400). 머티리얼을 넣으면 역할별 바닥 색 구분(입구 초록 등)은 보이지 않는다. |
-| 던전 장식 | `ADungeonModuleAct::Props`(`FDungeonModuleProp`: 메시·나이아가라·점광원(그림자 없음), 놓는 곳 `EDungeonPropPlacement` WallSide(막힌 벽 앞, `WallPropSpread`)/Corner(구석, 가운데를 봄)/FloorEdge(막힌 벽에서 `PropEdgeInset` 안쪽), 확률·개수·오프셋·회전·무작위 Yaw·배율 범위, 역할 제한). 난수는 칸 좌표 + `PropSeedSalt`라 같은 칸은 다시 지어도 같은 장식이고 지형·적 난수열과 무관하다. 장식은 충돌·내비 영향이 없다. `BP_DungeonModuleAct_OldMine`(`Content/RA/Dungeon/Module/`): 횃불(`TorchFire` 불 + 주황 빛, 벽 높이 280), 나무 기둥(`OldMine` 각목 세움), 구석 수정(`StylizedCrystal` + 푸른 빛), 바닥 가장자리 수정·곡괭이·돌. `DA_Dungeon_OldMine.Modules` 네 역할 모두 이 BP. |
+| 던전 장식 | `ADungeonModuleAct::Props`(`FDungeonModuleProp`: 메시·나이아가라·점광원(그림자 없음), 놓는 곳 `EDungeonPropPlacement` WallSide(막힌 벽 앞, `WallPropSpread`)/Corner(구석, 가운데를 봄)/FloorEdge(막힌 벽에서 `PropEdgeInset` 안쪽)/Center(칸 가운데, 2026-12-13), 확률·개수·오프셋·회전·무작위 Yaw·배율 범위, 역할 제한). 난수는 칸 좌표 + `PropSeedSalt`라 같은 칸은 다시 지어도 같은 장식이고 지형·적 난수열과 무관하다. 장식은 충돌·내비 영향이 없다. `BP_DungeonModuleAct_OldMine`(`Content/RA/Dungeon/Module/`): 횃불(`TorchFire` 불 + 주황 빛, 벽 높이 280), 나무 기둥(`OldMine` 각목 세움), 구석 수정(`StylizedCrystal` + 푸른 빛), 바닥 가장자리 수정·곡괭이·돌. `DA_Dungeon_OldMine.Modules` 네 역할 모두 이 BP. |
 
 ### 창 공격 모션: 타별 애니메이션 (2026-12-12, 사용자 요청, 테스트 030)
 
@@ -482,6 +482,16 @@ Infinity Blade(전사·무기), Paragon Gruntling, Sketchfab 거미 에셋을 �
 | 귀환 지점 `BP_DungeonReturnAct`(새 BP, `Marker/`) | 빛나는 금색 바닥 판 + 각목 문틀 + 양쪽 횃불(`NS_TorchFire_Standard`) + 주황 점광원. `DA_Dungeon_OldMine.ReturnClass`(보스방 귀환 지점도 같다). |
 
 컴포넌트 이름이 `Deco_`로 시작하는 것이 꾸밈이고, 상호작용 범위(`InteractSphere`)는 바꾸지 않았다. 더미 던전(테스트 020)도 같은 BP를 쓴다(표식·성소는 표 행의 `ActorClass`, 계단·귀환은 `DA_Dungeon_Dummy`가 비어 있어 기본 클래스).
+
+### 던전 어둡게·천장·조명 (2026-12-13, 사용자 요청, 테스트 035)
+
+| 항목 | 결정 |
+| :--- | :--- |
+| 천장 | `ADungeonModuleAct::bBuildCeiling`(기본 false)이면 벽 위(`WallHeight`)에 칸 전체를 덮는 판(`CeilingThickness` 20, 머티리얼 `CeilingMaterial`, 비면 벽 머티리얼)을 놓는다. `bCeilingCastShadow`(기본 false)가 꺼져 있으면 그림자를 만들지 않아 레벨의 해·하늘 빛이 천장을 지나 들어온다. 카메라 채널은 무시하고 내비에 영향이 없다. `BP_DungeonModuleAct_OldMine` = 켬, `MI_Dungeon_Wall`. |
+| 천장 등 | 장식 자리 `EDungeonPropPlacement::Center`(칸 가운데 + `Offset`)를 더했다. 옛 광산 모듈 `Props` 맨 끝 = 작업등 `SM_Ind_War_Light_Bulkhead_Metal_Caged_01`(Z 585, ×1.5) + 점광원 20000·반경 2000·따뜻한 색. 모든 칸에 하나. |
+| 벽 횃불 | 횃불 장식(`Props[0]`)을 확률 1·칸마다 2~3개·반경 1500·세기 7000으로 늘렸다(막힌 벽이 있는 칸만). |
+| 레벨 빛 | `Lvl_OldMine`·테스트 035 레벨: 해(DirectionalLight) 6 → 0.6·푸른 색, SkyLight 1 → 0.25, 무한 범위 `PostProcessVolume`(`Dungeon_PostProcess`) 자동 노출 최소·최대 = −1(고정, 밝은 곳·어두운 곳에서 노출이 바뀌지 않게), 비네트 0.6. 밝기를 바꾸려면 이 볼륨의 노출 값(낮을수록 밝다)이나 등·횃불 세기를 고친다. 다른 테스트 레벨은 예전 밝기다. |
+| 장식 구조체 | `FDungeonModuleProp` 필드를 `EditAnywhere`로 바꿨다(배열 안 구조체를 에디터 스크립트로 고칠 수 있게. 소유 프로퍼티 `Props`는 그대로 `EditDefaultsOnly`). |
 
 ## 클래스 구조
 

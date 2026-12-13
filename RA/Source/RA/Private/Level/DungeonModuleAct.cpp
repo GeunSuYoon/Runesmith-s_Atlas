@@ -55,6 +55,17 @@ void ADungeonModuleAct::BuildModule(const FDungeonCell& InCell, float InCellSize
 		BuildSide((EDungeonDir)DirIndex, bFillCrackedWalls);
 	}
 
+	if (bBuildCeiling)
+	{
+		UStaticMeshComponent* Ceiling = AddBox(WallMesh, FVector(0.f, 0.f, WallHeight + CeilingThickness * 0.5f), FVector(CellSize, CellSize, CeilingThickness), WallColor, CeilingMaterial ? CeilingMaterial.Get() : WallMaterial.Get());
+		if (Ceiling)
+		{
+			Ceiling->SetCastShadow(bCeilingCastShadow);
+			Ceiling->SetCollisionResponseToChannel(ECC_Camera, ECR_Ignore);
+			Ceiling->SetCanEverAffectNavigation(false);
+		}
+	}
+
 	BuildProps();
 	OnModuleBuilt();
 }
@@ -167,7 +178,11 @@ void ADungeonModuleAct::BuildProps()
 			FVector Location = FVector::ZeroVector;
 			FRotator Facing = FRotator::ZeroRotator;
 
-			if (Prop.Placement == EDungeonPropPlacement::Corner)
+			if (Prop.Placement == EDungeonPropPlacement::Center)
+			{
+				Location = Prop.Offset;
+			}
+			else if (Prop.Placement == EDungeonPropPlacement::Corner)
 			{
 				const float SignX = Stream.FRand() < 0.5f ? -1.f : 1.f;
 				const float SignY = Stream.FRand() < 0.5f ? -1.f : 1.f;
