@@ -7,7 +7,7 @@
 
 ## 1. 작업 전에 읽을 것 (순서대로)
 
-1. **`README.md`** — 게임 기획서. 규칙과 수치의 의미는 여기가 기준이다.
+1. **`Docs/Overview.md`** — 게임 기획서 원본. 규칙과 수치의 의미는 여기가 기준이다. `README.md`는 같은 내용으로 시작한 소개용 사본이라 꾸밈이 더해질 수 있고, 둘이 다르면 `Docs/Overview.md`를 따른다. 다른 문서의 "README N장" 표기는 두 문서에 같은 장 번호로 있다.
 2. **`Docs/Rules/GenerateRules.md`** — 폴더, C++ 클래스, 에셋 명명 규칙. 새 파일을 만들기 전에 반드시 확인한다.
 3. **`Docs/Rules/Architecture.md`** — 클래스 상속 구조와 실제 구현 구조.
 4. **`Docs/Milestones.md`** — 3주 일정과 작업 ID. 지금 어느 마일스톤인지, 맡은 작업이 무엇에 막혀 있는지 확인한다.
@@ -22,9 +22,10 @@
 ```
 Runesmith-s_Atlas/          ← 저장소 루트 (에이전트 문서 위치)
 ├ AGENTS.md / CLAUDE.md / GEMINI.md
-├ README.md                 ← 기획서
+├ README.md                 ← 소개용 기획서 사본
 ├ Docs/
 │ ├ Rules/                  ← 명명 규칙, 아키텍처
+│ ├ Overview.md             ← 기획서 원본
 │ ├ Milestones.md           ← 3주 일정과 작업 ID
 │ └ Tasks/                  ← 작업 요청서 (5장 참고)
 └ RA/                       ← 언리얼 프로젝트 (RA.uproject)
